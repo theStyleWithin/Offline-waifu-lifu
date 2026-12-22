@@ -555,3 +555,53 @@ test('free building costs nothing and stays apart from the town', () => {
   store.act('freeReset');
   assert.strictEqual(store.state.freeTown, null);
 });
+
+test('farmhands grow crops that can be sold, eaten or sent to town', () => {
+  const store = fighterStore();
+  store.act('foundTown');
+  const id = store.state.characters[0].id;
+  store.act('farmBuild', { index: 0, type: 'rv' });
+  store.act('farmBuild', { index: 1, type: 'field' });
+  store.act('farmBuild', { index: 2, type: 'barn' });
+  assert.throws(() => store.act('farmBuild', { index: 3, type: 'cafe' }), /cannot/);
+  assert.throws(() => store.act('build', { index: 0, type: 'field' }), /cannot/);
+  assert.throws(() => store.act('farmWork', { characterId: id, working: true }), /live on the farm/);
+  store.act('farmPlant', { crop: 'strawberry' });
+  // Nobody works yet, so nothing grows.
+  store.act('endDay');
+  assert.strictEqual(store.state.farm.tiles[1].age, 0);
+  store.act('moveIn', { map: 'farm', index: 0, characterId: id });
+  store.act('farmWork', { characterId: id, working: true });
+  assert.throws(() => store.act('farmHarvest', {}), /ready/);
+  store.act('endDay');
+  store.act('endDay');
+  assert.deepStrictEqual(new Store(store.dir).state.farm, store.state.farm);
+  store.act('farmHarvest', {});
+  assert.strictEqual(store.state.farm.store.strawberry, 4);
+  const gold = store.state.gold;
+  store.act('farmSell', { crop: 'strawberry' });
+  assert.strictEqual(store.state.gold, gold + 32);
+  assert.throws(() => store.act('farmSell', { crop: 'strawberry' }), /none/);
+
+  // Moving to town ends the farm job.
+  const plot = store.state.town.tiles.findIndex((t) => !t);
+  store.act('build', { index: plot, type: 'rv' });
+  store.act('moveIn', { map: 'town', index: plot, characterId: id });
+  assert.deepStrictEqual(store.state.farm.tiles[0].residents, []);
+  assert.deepStrictEqual(store.state.farm.workers, []);
+});
+
+test('the free farm paints ripe fields for nothing', () => {
+  const store = fighterStore();
+  store.act('foundTown');
+  const gold = store.state.gold;
+  store.act('freePaint', { map: 'farm', index: 0, type: 'field', crop: 'chili' });
+  assert.deepStrictEqual(store.state.freeFarm.tiles[0], { type: 'field', level: 1, crop: 'chili', age: 3 });
+  assert.throws(() => store.act('freePaint', { map: 'farm', index: 1, type: 'cafe' }), /cannot/);
+  assert.throws(() => store.act('freePaint', { index: 1, type: 'barn' }), /cannot/);
+  assert.strictEqual(store.state.gold, gold);
+  assert.strictEqual(store.state.farm, null);
+  assert.deepStrictEqual(new Store(store.dir).state.freeFarm, store.state.freeFarm);
+  store.act('freeReset', { map: 'farm' });
+  assert.strictEqual(store.state.freeFarm, null);
+});

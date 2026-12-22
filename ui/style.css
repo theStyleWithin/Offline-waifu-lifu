@@ -110,3 +110,4 @@ button.guest:hover, button.guest:focus-visible { background: #25213a; }
 .resident button:first-of-type { flex: 1; text-align: left; }
 .map .home { pointer-events: none; }
 .brushes button { padding: 5px 9px; font-size: 13px; }
+.map .soil { fill: #8a6240; }

@@ -61,7 +61,9 @@ levels and stats. Search, filter and sort them, and click one to visit, feed,
 give gifts or release.
 
 Under **Town** you can buy homes with gold and move your characters into them.
-**Free Build** is a separate town where everything is free.
+On the **Farm**, residents work the fields; harvests can be sold, fed to
+characters or sent to town. **Free Build** has its own town and farm where
+everything is free.
 
 In the Card Maker, **Copy** puts a card in another profile and keeps it here.
 **Move** takes the card, and the characters collected from it, to the other one.
