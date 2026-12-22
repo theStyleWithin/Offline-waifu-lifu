@@ -19,6 +19,39 @@ function cogIcon() {
   return icon;
 }
 
+function closeMenu() {
+  document.querySelector('.menu')?.remove();
+}
+
+// Gives a node a right-click menu of [label, action] pairs. The keyboard's menu
+// key opens it too.
+function withMenu(node, items) {
+  node.oncontextmenu = (event) => {
+    event.preventDefault();
+    closeMenu();
+    const menu = el('div', { className: 'menu', role: 'menu' }, ...items.map(([label, action]) => {
+      const item = button(label, () => { closeMenu(); action(); });
+      item.role = 'menuitem';
+      return item;
+    }));
+    document.querySelector('#view').append(menu);
+    // Opened from the keyboard there is no pointer, so use the node's corner.
+    const box = node.getBoundingClientRect();
+    const x = event.clientX || box.left + 16;
+    const y = event.clientY || box.top + 16;
+    menu.style.left = `${Math.min(x, window.innerWidth - menu.offsetWidth - 8)}px`;
+    menu.style.top = `${Math.min(y, window.innerHeight - menu.offsetHeight - 8)}px`;
+    menu.firstChild.focus();
+  };
+  return node;
+}
+
+window.addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu')) closeMenu(); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+window.addEventListener('blur', closeMenu);
+window.addEventListener('resize', closeMenu);
+window.addEventListener('wheel', closeMenu);
+
 // The screen before the game: pick a profile, make one, or play as a guest.
 async function startScreen() {
   session = null;
@@ -43,7 +76,7 @@ async function startScreen() {
   const form = el('form', { className: 'new-profile' }, name, el('button', { className: 'primary', textContent: 'Create profile' }));
   form.onsubmit = (e) => { e.preventDefault(); open(() => game.createProfile(name.value))(); };
 
-  const rows = profiles.map((p, i) => el('div', { className: 'profile' },
+  const rows = profiles.filter((p) => !p.hidden).map((p, i) => withMenu(el('div', { className: 'profile', tabIndex: 0 },
     el('div', {}, el('strong', { textContent: p.name }),
       el('small', { textContent: p.lastPlayed ? `Last played ${new Date(p.lastPlayed).toLocaleString()}` : '' })),
     button(i === 0 ? `Continue as ${p.name}` : `Play as ${p.name}`, open(() => game.openProfile(p.id)), i === 0 ? 'primary' : ''),
@@ -51,7 +84,18 @@ async function startScreen() {
       if (!confirm(`Delete the profile "${p.name}" with all its cards, pictures and progress? This cannot be undone.`)) return;
       try { await game.deleteProfile(p.id); } catch (error) { say(error.message); }
       startScreen();
-    }, 'quiet')));
+    }, 'quiet')), [
+    ['Open', open(() => game.openProfile(p.id))],
+    ['Hide', async () => {
+      try {
+        await game.setHidden(p.id, true);
+        await startScreen();
+        say(`${p.name} is hidden. You can bring the profile back in Settings.`);
+      } catch (error) {
+        say(error.message);
+      }
+    }],
+  ]));
 
   // An SVG cog, so that it looks the same on every system.
   const cog = button('', settingsScreen, 'cog');

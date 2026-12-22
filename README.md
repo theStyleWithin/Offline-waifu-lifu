@@ -51,7 +51,8 @@ npm run dist:win
 ## Playing
 
 Pick a profile on the first screen, make one, or play as a guest. The cog there
-opens Settings. Every change
+opens Settings. Right-click a user to open or hide them; hidden users are listed
+in Settings. Every change
 is saved as you go and the game reopens where you left it. A guest game is
 thrown away unless you press **Save game** and name it.
 

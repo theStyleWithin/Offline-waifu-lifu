@@ -134,6 +134,7 @@ app.whenReady().then(() => {
     if (store && store.profile.id === id) throw new Error('Leave that profile first.');
     profiles.remove(id);
   });
+  handle('setHidden', (id, hidden) => profiles.setHidden(id, !!hidden));
   handle('save', () => current().write());
   handle('sendCard', (cardId, target, move) => {
     const to = profiles.send(current(), cardId, { id: target.id, name: target.name }, !!move);

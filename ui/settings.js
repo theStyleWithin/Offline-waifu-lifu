@@ -7,8 +7,10 @@ let settings = { size: 100, fullscreen: false, animations: true };
 async function settingsScreen() {
   say('');
   let about;
+  let hidden;
   try {
     ({ settings, ...about } = await game.settings());
+    hidden = (await game.profiles()).filter((p) => p.hidden);
   } catch (error) {
     say(error.message);
     return;
@@ -35,6 +37,17 @@ async function settingsScreen() {
     el('label', { htmlFor: 'set-size', textContent: 'Interface size' }), size,
     tick('fullscreen', 'Full screen'),
     tick('animations', 'Spin the prize wheels'),
+    el('h3', { textContent: 'Hidden users' }),
+    ...(hidden.length ? hidden.map((p) => el('div', { className: 'profile' },
+      el('strong', { textContent: p.name }),
+      button(`Unhide ${p.name}`, async () => {
+        try {
+          await game.setHidden(p.id, false);
+          await settingsScreen();
+        } catch (error) {
+          say(error.message);
+        }
+      }))) : [el('small', { textContent: 'Nobody is hidden. Right-click a user on the first screen to hide one.' })]),
     el('h3', { textContent: 'About' }),
     el('small', { textContent: `Offline Waifu Life ${about.version} · REE Open Source License 2.0` }),
     el('small', { textContent: `Your profiles are kept in ${about.folder}` }),

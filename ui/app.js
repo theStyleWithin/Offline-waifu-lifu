@@ -67,7 +67,7 @@ const row = (item, detail, ...controls) => el('div', { className: 'item' },
 async function pickDestination(cardId, move) {
   try {
     say('');
-    const others = (await game.profiles()).filter((p) => p.id !== session.id);
+    const others = (await game.profiles()).filter((p) => p.id !== session.id && !p.hidden);
     sending = { cardId, move, others };
     editing = null;
     render();

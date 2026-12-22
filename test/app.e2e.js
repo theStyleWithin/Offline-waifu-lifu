@@ -48,7 +48,19 @@ async function open(errors) {
   await page.getByText('Tester is now a profile').waitFor();
   await page.getByRole('button', { name: 'Switch profile' }).click();
   if (shots) await page.screenshot({ path: path.join(shots, 'start.png') });
-  await page.getByRole('button', { name: 'Continue as Tester' }).click();
+  // Right-click hides a user; Settings brings them back.
+  await page.locator('.profile').filter({ hasText: 'Tester' }).click({ button: 'right' });
+  if (shots) await page.screenshot({ path: path.join(shots, 'menu.png') });
+  await page.getByRole('menuitem', { name: 'Hide' }).click();
+  await page.getByText('Tester is hidden').waitFor();
+  assert.strictEqual(await page.locator('.profile').count(), 0);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  if (shots) await page.screenshot({ path: path.join(shots, 'hidden.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Unhide Tester' }).click();
+  await page.getByText('Nobody is hidden').waitFor();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.locator('.profile').filter({ hasText: 'Tester' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open' }).click();
   await page.getByText('You have no cards yet').waitFor();
   await page.getByRole('button', { name: 'Make a card' }).click();
   await page.fill('#field-name', 'Mira');

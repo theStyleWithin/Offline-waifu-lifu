@@ -482,3 +482,16 @@ test('settings are remembered, and nonsense falls back', () => {
   assert.deepStrictEqual(Settings.load(dir), { size: 125, fullscreen: true, animations: false });
   assert.deepStrictEqual(Settings.save(dir, { size: 5000, fullscreen: 'yes' }), plain);
 });
+
+test('a hidden profile stays hidden, keeps its game and its name', () => {
+  const profiles = new Profiles(tmp());
+  const id = profiles.create('Ann');
+  add(profiles.open(id), { name: 'Mira' });
+  profiles.setHidden(id, true);
+  assert.strictEqual(profiles.list()[0].hidden, true);
+  assert.strictEqual(profiles.open(id).state.cards.length, 1);
+  assert.strictEqual(profiles.list()[0].hidden, true);
+  assert.throws(() => profiles.create('Ann'), /taken/);
+  profiles.setHidden(id, false);
+  assert.strictEqual(profiles.list()[0].hidden, false);
+});

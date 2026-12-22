@@ -43,14 +43,14 @@ class Profiles {
   info(id) {
     try {
       const raw = JSON.parse(fs.readFileSync(path.join(this.dir(id), 'profile.json'), 'utf8'));
-      return { id, name: cleanName(raw.name), lastPlayed: Number(raw.lastPlayed) || 0 };
+      return { id, name: cleanName(raw.name), lastPlayed: Number(raw.lastPlayed) || 0, hidden: raw.hidden === true };
     } catch {
-      return fs.existsSync(path.join(this.dir(id), 'save.json')) ? { id, name: 'Recovered profile', lastPlayed: 0 } : null;
+      return fs.existsSync(path.join(this.dir(id), 'save.json')) ? { id, name: 'Recovered profile', lastPlayed: 0, hidden: false } : null;
     }
   }
 
   write(id, info) {
-    fs.writeFileSync(path.join(this.dir(id), 'profile.json'), JSON.stringify({ name: info.name, lastPlayed: info.lastPlayed }));
+    fs.writeFileSync(path.join(this.dir(id), 'profile.json'), JSON.stringify({ name: info.name, lastPlayed: info.lastPlayed, hidden: !!info.hidden }));
   }
 
   // Most recently played first.
@@ -109,6 +109,13 @@ class Profiles {
       if (made) this.remove(made);
       throw error;
     }
+  }
+
+  // A hidden profile keeps its game; it is only left off the list of players.
+  setHidden(id, hidden) {
+    const info = this.info(id);
+    if (!info) throw new Error('No such profile.');
+    this.write(id, { ...info, hidden: !!hidden });
   }
 
   remove(id) {
