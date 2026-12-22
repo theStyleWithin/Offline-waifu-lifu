@@ -1,25 +1,26 @@
 **An offline gacha game with no money in it.** No accounts, no tracking, nothing to buy. You start with no cards and make your own.
 
-## What's new in 0.2.0
+## What's new in 3.0
 
-**Build your own games**
-- **Story:** make card RPGs with several maps, doors, treasure, locked cards, turn-based battles and endings. Share them as one file; your characters stay yours.
-- **Visual Novel:** play what you make with Sudo Make Visual Novel. Each one gets its own slot and saves.
+**Games against your characters**
+- Chess, checkers, solitaire and Chinese checkers. Winning pays gold, playing raises their affection, and losing gets you called a loser.
+- **Waifu Stack-Off:** a two-minute falling-block race for the high score, with banter.
+- **Save** keeps your place and **Exit** leaves, so you can switch games and come back.
 
-**Town and farm**
-- Six homes to buy, from an RV to a castle, each decorated room by room.
-- Residents go about their days: watch them work, rest and head home.
-- A farm whose crops you can sell for gold.
-- Free Build: design a town and farm where everything is free.
+**Mouse, keyboard and controller**
+- Drag or click to move pieces, or play from the keyboard or a game controller.
+- The controller also moves around the app, and stays inside a game, story or visual novel until you leave it.
 
-**Cards and profiles**
-- The Hotel lists the characters you have kept.
-- Skip and back/forward in the Swiper.
-- An eye button blurs any card's art everywhere.
-- **Move** and **Copy** send a card to another profile.
-- Hide users and blur their names; a cog on the first screen opens Settings.
+**Make it yours**
+- Dark or light background and eight colors.
+- Drag the menu buttons into any order. **Settings** is now in the menu too.
+- Keep several parties and drag parties and characters into the order you like.
+- Drag cards to reorder them, file them in folders, and tag them by series and keyword, then search by either.
 
-**Updating from 0.1.0:** your profiles, cards and town carry over. Saving a backup first is still a good idea.
+**Fixes**
+- Hidden users now have an **Open** button.
+
+**Updating from 0.1.0 or 0.2.0:** your profiles, cards and town carry over. Saving a backup first is still a good idea.
 
 ## Downloads
 
