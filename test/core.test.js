@@ -335,3 +335,40 @@ test('quests pay once per goal and then ask for more', () => {
   assert.throws(() => store.act('claim', { questId: 'cards' }), /not finished/);
   assert.deepStrictEqual(new Store(store.dir).state.claimed, { cards: 1 });
 });
+
+const Wheels = require('../src/wheels');
+const Items = require('../src/items');
+
+test('a spin costs gold and pays the slice it lands on', () => {
+  const store = owned({ rng: () => 0 });
+  store.act('spin', { wheelId: 'lucky', times: 1 });
+  assert.strictEqual(store.state.gold, 99900);
+  assert.strictEqual(store.state.inventory.cookies, 2);
+  store.act('spin', { wheelId: 'lucky', times: 10 });
+  assert.strictEqual(store.state.inventory.cookies, 22);
+  assert.throws(() => store.act('spin', { wheelId: 'lucky', times: -1 }), /spin/);
+  store.state.gold = 799;
+  assert.throws(() => store.act('spin', { wheelId: 'grand', times: 1 }), /gold/);
+});
+
+test('no wheel pays back more than it costs, even with full luck', () => {
+  for (const wheel of Wheels.WHEELS) {
+    const list = Wheels.weights(wheel, 1000);
+    const total = list.reduce((a, b) => a + b, 0);
+    const value = wheel.slices.reduce((sum, s, i) =>
+      sum + (list[i] / total) * s.quantity * (s.prize === 'gold' ? 1 : Items.byId(s.prize).price), 0);
+    assert.ok(value < wheel.cost, `${wheel.id}: ${value}`);
+  }
+});
+
+test('the daily reward is once a day and a gap does not reset it', () => {
+  let now = new Date(2026, 11, 22, 12).getTime();
+  const store = owned({ now: () => now });
+  store.act('claimDaily');
+  assert.throws(() => store.act('claimDaily'), /already/);
+  now += 30 * 86400000;
+  store.act('claimDaily');
+  assert.strictEqual(store.state.daily.count, 2);
+  assert.strictEqual(store.state.inventory.cake, 3);
+  assert.deepStrictEqual(new Store(store.dir).state.daily, store.state.daily);
+});

@@ -1,4 +1,4 @@
-/* global Core, Items, townView, battleView, questView, game */
+/* global Core, Items, townView, battleView, questView, wheelView, game */
 'use strict';
 
 let state;
@@ -216,6 +216,7 @@ const views = {
   town: () => townView(),
   battle: () => battleView(),
   quests: () => questView(),
+  wheels: () => wheelView(),
 
   cards() {
     const card = cardById(editing) || {};
