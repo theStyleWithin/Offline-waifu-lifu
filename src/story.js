@@ -20,7 +20,12 @@
     mountain: { name: 'Mountain', icon: '⛰️', blocks: true },
   };
 
-  const blank = () => ({ title: 'Untitled story', tiles: Array(SIZE).fill(null), start: null, play: null });
+  const MAX_GAMES = 50;
+
+  // `play` is the player's progress in a finished game and `test` is a
+  // playtest of one still being built, so testing never touches progress.
+  const name = (value) => String(value || '').trim().slice(0, 60);
+  const blank = (id, title) => ({ id, title: name(title) || 'Untitled story', done: false, cast: [], tiles: Array(SIZE).fill(null), start: null, play: null, test: null });
   const kind = (id) => (Object.hasOwn(KINDS, id) ? KINDS[id] : null);
   const walkable = (tile) => !!tile && !tile.blocks;
   const playable = (story) => !!story && story.start !== null && walkable(story.tiles[story.start]);
@@ -39,7 +44,7 @@
   // Forgets a start or a game in progress that the map no longer allows.
   function settle(story) {
     if (story.start !== null && !story.tiles[story.start]) story.start = null;
-    if (story.play && !walkable(story.tiles[story.play.at])) story.play = null;
+    for (const run of ['play', 'test']) if (story[run] && !walkable(story.tiles[story[run].at])) story[run] = null;
   }
 
   // Changing the terrain keeps what is written on the card. No kind lifts it off.
@@ -65,7 +70,6 @@
     story.tiles[from] = other;
     if (story.start === from) story.start = to;
     else if (story.start === to) story.start = other ? from : null;
-    story.play = null;
     settle(story);
   }
 
@@ -78,12 +82,16 @@
     else delete tile[key];
   }
 
+  // A character comes from the player's own cards, or from the cast an imported
+  // game brought with it. The cast wins, so a shared game looks as its maker made it.
+  const person = (story, cards, id) => story.cast.find((c) => c.id === id) || cards.find((c) => c.id === id);
+
   function edit(story, index, changes, cards) {
     const tile = cardAt(story, index);
     if ('text' in changes) set(tile, 'text', words(changes.text).trim());
     if ('lines' in changes) set(tile, 'lines', lines(changes.lines));
     if ('cardId' in changes) {
-      if (changes.cardId && !cards.some((c) => c.id === changes.cardId)) throw new Error('That card no longer exists.');
+      if (changes.cardId && !person(story, cards, changes.cardId)) throw new Error('That card no longer exists.');
       set(tile, 'cardId', changes.cardId);
     }
     if ('blocks' in changes) set(tile, 'blocks', !!changes.blocks);
@@ -94,7 +102,6 @@
   function setStart(story, index) {
     if (!walkable(cardAt(story, index))) throw new Error('The piece cannot stand there.');
     story.start = index;
-    story.play = null;
   }
 
   // The cards around the piece, including the corners.
@@ -112,50 +119,60 @@
 
   const adjacent = (a, b) => Math.abs((a % WIDTH) - (b % WIDTH)) + Math.abs(Math.floor(a / WIDTH) - Math.floor(b / WIDTH)) === 1;
 
-  function begin(story) {
+  function begin(story, run) {
     if (!playable(story)) throw new Error('Lay a card and choose where the piece starts.');
-    story.play = { at: story.start, seen: around(story.start) };
+    story[run] = { at: story.start, seen: around(story.start) };
   }
 
-  function step(story, index) {
-    const { play } = story;
-    if (!play) throw new Error('The story has not started.');
-    if (!adjacent(play.at, index) || !walkable(story.tiles[index])) throw new Error('The piece cannot go there.');
-    play.at = index;
-    play.seen = [...new Set([...play.seen, ...around(index)])];
+  function step(story, index, run) {
+    const now = story[run];
+    if (!now) throw new Error('The story has not started.');
+    if (!adjacent(now.at, index) || !walkable(story.tiles[index])) throw new Error('The piece cannot go there.');
+    now.at = index;
+    now.seen = [...new Set([...now.seen, ...around(index)])];
   }
 
   // Forgets characters whose card has been deleted.
-  function prune(story, cards) {
-    for (const tile of story ? story.tiles : []) {
-      if (tile && tile.cardId && !cards.some((c) => c.id === tile.cardId)) delete tile.cardId;
+  function prune(stories, cards) {
+    for (const story of stories) {
+      for (const tile of story.tiles) {
+        if (tile && tile.cardId && !person(story, cards, tile.cardId)) delete tile.cardId;
+      }
     }
   }
 
-  const pictures = (story) => (story ? story.tiles.filter((t) => t && t.art).map((t) => t.art) : []);
+  const pictures = (stories) => stories.flatMap((story) => [
+    ...story.tiles.filter((t) => t && t.art).map((t) => t.art), ...story.cast.map((c) => c.art)]);
 
-  // Rebuilds a story from untrusted save data.
-  function normalize(raw, cards) {
+  // Rebuilds one game from untrusted save data.
+  function normalize(raw, cards, id) {
     if (!raw || !Array.isArray(raw.tiles) || raw.tiles.length !== SIZE) return null;
-    const story = blank();
-    story.title = String(raw.title || story.title).slice(0, 60);
+    const story = blank(id, raw.title);
+    for (const c of Array.isArray(raw.cast) ? raw.cast.slice(0, SIZE) : []) {
+      if (c && /^[A-Za-z0-9-]{1,64}$/.test(c.id || '') && ART.test(c.art || '') && !story.cast.some((o) => o.id === c.id)) {
+        story.cast.push({ id: c.id, name: name(c.name) || 'Someone', art: c.art });
+      }
+    }
     raw.tiles.forEach((t, i) => {
       if (!t || !kind(t.kind)) return;
       story.tiles[i] = { kind: t.kind };
       edit(story, i, {
         text: t.text, lines: t.lines, blocks: t.blocks === true, art: String(t.art || ''),
-        cardId: cards.some((c) => c.id === t.cardId) ? t.cardId : '',
+        cardId: person(story, cards, t.cardId) ? t.cardId : '',
       }, cards);
     });
     if (Number.isInteger(raw.start) && walkable(story.tiles[raw.start])) story.start = raw.start;
-    const play = raw.play;
-    if (play && playable(story) && walkable(story.tiles[play.at]) && Array.isArray(play.seen)) {
-      story.play = { at: play.at, seen: [...new Set(play.seen.filter((i) => Number.isInteger(i) && i >= 0 && i < SIZE))] };
+    for (const run of ['play', 'test']) {
+      const was = raw[run];
+      if (was && playable(story) && walkable(story.tiles[was.at]) && Array.isArray(was.seen)) {
+        story[run] = { at: was.at, seen: [...new Set(was.seen.filter((i) => Number.isInteger(i) && i >= 0 && i < SIZE))] };
+      }
     }
+    story.done = raw.done === true && playable(story);
     return story;
   }
 
-  const api = { WIDTH, HEIGHT, KINDS, blank, walkable, playable, paint, move, edit, setStart, around, adjacent, begin, step, prune, pictures, normalize };
+  const api = { MAX_GAMES, name, person, WIDTH, HEIGHT, KINDS, blank, walkable, playable, paint, move, edit, setStart, around, adjacent, begin, step, prune, pictures, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Story = api;
 })(this);

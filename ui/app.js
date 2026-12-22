@@ -451,7 +451,7 @@ function enter(loaded) {
   tab = 'food';
   Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' });
   Object.assign(hotelFilters, { ...filters, sort: 'level' });
-  Object.assign(storyUi, { mode: 'edit', brush: null, at: null, holding: null, line: 0, turned: new Set() });
+  Object.assign(storyUi, { id: null, mode: 'edit', brush: null, at: null, holding: null, line: 0, turned: new Set() });
   Object.assign(townUi, { sim: 'town', tab: 'map', plot: null, brush: null, freeMap: 'town', crop: 'lemon' });
   battleUi.stage = null;
   wheelUi.angle = {};
