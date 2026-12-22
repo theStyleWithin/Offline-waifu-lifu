@@ -136,8 +136,19 @@ async function open(errors) {
   await page.getByText(/XP\./).first().waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'character.png') });
   await page.getByRole('button', { name: 'My Party' }).click();
-  await page.getByLabel('Slot 1').selectOption({ label: 'Mira #1' });
+  await page.getByLabel('Party 1 slot 1').selectOption({ label: 'Mira #1' });
   await page.getByText('Mira #1 · Lv.').waitFor();
+  // A second party; drag it above the first, then drag a character to another slot.
+  await page.getByRole('button', { name: '+ New party' }).click();
+  const parties = page.locator('.party');
+  await parties.nth(1).waitFor();
+  await parties.nth(1).locator('.handle').dragTo(parties.nth(0).locator('.filters'));
+  await page.waitForFunction(() => document.querySelector('.party').ariaLabel === 'Party 2');
+  const first = page.locator('.party[aria-label="Party 1"] .card');
+  await first.nth(0).locator('img').evaluate((img) => img.decode());
+  await first.nth(0).locator('strong').dragTo(first.nth(3));
+  await page.waitForFunction(() => document.querySelector('[aria-label="Party 1 slot 4"]').value !== '');
+  if (shots) await page.screenshot({ path: path.join(shots, 'parties.png'), fullPage: true });
   await page.getByRole('button', { name: 'Hotel', exact: true }).click();
   await page.locator('.guest').getByText('Mira #1').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'hotel.png') });

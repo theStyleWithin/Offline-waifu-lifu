@@ -1062,3 +1062,31 @@ test('a story joins maps with doors, hides items, locks cards and ends', () => {
   assert.deepStrictEqual([story().tiles.length, story().tiles[13].door, story().test], [Story.SIZE, undefined, null]);
   assert.throws(() => store.act('storyMapDelete', { id, map: 0 }), /one map/);
 });
+
+test('several parties: one active, kept in order, and old saves become one', () => {
+  const core = require('../src/core');
+  const store = owned();
+  const { id } = store.state.characters[0];
+  const first = store.state.activeParty;
+  store.act('setParty', { slot: 0, characterId: id });
+  store.act('partyNew');
+  const second = store.state.parties[1].id;
+  assert.strictEqual(store.state.parties[1].name, 'Party 2');
+  store.act('setParty', { party: second, slot: 2, characterId: id });
+  assert.deepStrictEqual(store.state.party[0], id);
+  store.act('partyActivate', { id: second });
+  assert.deepStrictEqual([store.state.party.indexOf(id), core.partySlots(store.state, first).indexOf(id)], [2, 0]);
+  store.act('partySwap', { id: second, from: 2, to: 5 });
+  store.act('partyMove', { id: second, to: 0 });
+  store.act('partyName', { id: first, name: 'Reserves' });
+  assert.throws(() => store.act('partyDelete', { id: second }), /another party active/);
+  const again = new Store(store.dir);
+  assert.deepStrictEqual(again.state.parties.map((p) => p.name), ['Party 2', 'Reserves']);
+  assert.deepStrictEqual([again.state.activeParty, again.state.party.indexOf(id)], [second, 5]);
+  again.act('release', { id });
+  assert.ok([...again.state.party, ...core.partySlots(again.state, first)].every((p) => p === null));
+  again.act('partyDelete', { id: first });
+  assert.strictEqual(again.state.parties.length, 1);
+  const old = core.normalize({ version: 1, cards: [], characters: [], party: [] });
+  assert.deepStrictEqual([old.parties.length, old.activeParty], [1, 'party-1']);
+});

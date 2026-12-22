@@ -13,6 +13,7 @@
   const TRAITS = ['Strong', 'Perceptive', 'Enduring', 'Charismatic', 'Intelligent', 'Agile', 'Lucky'];
   const NATURES = ['Bashful', 'Calm', 'Cheerful', 'Docile', 'Impish', 'Jolly', 'Modest', 'Quiet', 'Relaxed', 'Serious', 'Timid'];
   const PARTY_SIZE = 6;
+  const MAX_PARTIES = 20;
   const STATS = ['Strength', 'Perception', 'Endurance', 'Charisma', 'Intelligence', 'Agility', 'Luck'];
   const MAX_LEVEL = 100;
   const MAX_BOND = 100;
@@ -34,7 +35,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -107,7 +108,7 @@
     const gone = new Set(state.characters.filter((c) => c.cardId === id).map((c) => c.id));
     state.cards = state.cards.filter((c) => c.id !== id);
     state.characters = state.characters.filter((c) => !gone.has(c.id));
-    state.party = state.party.map((p) => (gone.has(p) ? null : p));
+    dropMembers(state, gone);
     Town.prune(state);
     state.battle = null;
     if (state.encounter && state.encounter.cardId === id) state.encounter = null;
@@ -208,7 +209,7 @@
     const ch = findCharacter(state, id);
     state.gold += sellPrice(state, findCard(state, ch.cardId));
     state.characters = state.characters.filter((c) => c !== ch);
-    state.party = state.party.map((p) => (p === id ? null : p));
+    dropMembers(state, new Set([id]));
     Town.prune(state);
     counted(state, 'sold');
   }
@@ -607,13 +608,75 @@
     return message;
   }
 
-  function setParty(state, slot, characterId) {
+  // state.party holds the slots of the active party, which is what the game
+  // plays with. Every other party keeps its own in the list.
+  function findParty(state, id) {
+    const found = state.parties.find((p) => p.id === id);
+    if (!found) throw new Error('That party is gone.');
+    return found;
+  }
+
+  const partySlots = (state, id) => (id === state.activeParty ? state.party : findParty(state, id).slots);
+
+  function keepSlots(state, id, slots) {
+    if (id === state.activeParty) state.party = slots;
+    else findParty(state, id).slots = slots;
+  }
+
+  function dropMembers(state, gone) {
+    for (const party of state.parties) {
+      keepSlots(state, party.id, partySlots(state, party.id).map((p) => (gone.has(p) ? null : p)));
+    }
+  }
+
+  function checkSlot(slot) {
     if (!Number.isInteger(slot) || slot < 0 || slot >= PARTY_SIZE) throw new Error('No such party slot.');
+  }
+
+  // A character stands once in a party, and may be in several parties.
+  function setParty(state, slot, characterId, partyId = state.activeParty) {
+    checkSlot(slot);
     if (characterId !== null && !state.characters.some((c) => c.id === characterId)) {
       throw new Error('That character is not in your collection.');
     }
-    state.party = state.party.map((p) => (p === characterId ? null : p));
-    state.party[slot] = characterId;
+    const slots = partySlots(state, partyId).map((p) => (p === characterId ? null : p));
+    slots[slot] = characterId;
+    keepSlots(state, partyId, slots);
+  }
+
+  const partyName = (value, fallback) => String(value || '').trim().slice(0, 40) || fallback;
+
+  function partyAction(state, action, args, newId) {
+    if (action === 'partyNew') {
+      if (state.parties.length >= MAX_PARTIES) throw new Error(`There is room for ${MAX_PARTIES} parties. Delete one first.`);
+      let n = state.parties.length + 1;
+      while (state.parties.some((p) => p.name === `Party ${n}`)) n += 1;
+      state.parties.push({ id: newId(), name: partyName(args.name, `Party ${n}`), slots: Array(PARTY_SIZE).fill(null) });
+    } else if (action === 'partyName') {
+      const party = findParty(state, args.id);
+      party.name = partyName(args.name, party.name);
+    } else if (action === 'partyActivate') {
+      const next = findParty(state, args.id);
+      if (next.id === state.activeParty) return;
+      findParty(state, state.activeParty).slots = state.party;
+      state.party = next.slots;
+      next.slots = null;
+      state.activeParty = next.id;
+    } else if (action === 'partyDelete') {
+      const party = findParty(state, args.id);
+      if (party.id === state.activeParty) throw new Error('Make another party active before deleting this one.');
+      state.parties = state.parties.filter((p) => p !== party);
+    } else if (action === 'partyMove') {
+      const from = state.parties.indexOf(findParty(state, args.id));
+      if (!Number.isInteger(args.to) || args.to < 0 || args.to >= state.parties.length) throw new Error('No such place in the list.');
+      state.parties.splice(args.to, 0, ...state.parties.splice(from, 1));
+    } else if (action === 'partySwap') {
+      checkSlot(args.from);
+      checkSlot(args.to);
+      const slots = [...partySlots(state, args.id)];
+      [slots[args.from], slots[args.to]] = [slots[args.to], slots[args.from]];
+      keepSlots(state, args.id, slots);
+    } else throw new Error('Unknown action.');
   }
 
   // Characters joined with their cards, filtered and sorted for the collection screen.
@@ -664,9 +727,26 @@
         obtainedAt: count(c.obtainedAt),
       });
     }
-    (Array.isArray(raw.party) ? raw.party : []).slice(0, PARTY_SIZE).forEach((id, slot) => {
-      if (state.characters.some((c) => c.id === id)) setParty(state, slot, id);
-    });
+    const slotsFrom = (list) => {
+      const slots = Array(PARTY_SIZE).fill(null);
+      (Array.isArray(list) ? list : []).slice(0, PARTY_SIZE).forEach((id, slot) => {
+        if (state.characters.some((c) => c.id === id) && !slots.includes(id)) slots[slot] = id;
+      });
+      return slots;
+    };
+    state.party = slotsFrom(raw.party);
+    // Saves made before there were several parties hold just the one.
+    const saved = [];
+    for (const p of Array.isArray(raw.parties) ? raw.parties.slice(0, MAX_PARTIES) : []) {
+      if (!p || !ID.test(p.id || '') || saved.some((q) => q.id === p.id)) continue;
+      saved.push({ id: p.id, name: partyName(p.name, `Party ${saved.length + 1}`), slots: slotsFrom(p.slots) });
+    }
+    if (saved.length) {
+      const active = saved.find((p) => p.id === raw.activeParty) || saved[0];
+      active.slots = null;
+      state.parties = saved;
+      state.activeParty = active.id;
+    }
     for (const item of Items.ITEMS) {
       const owned = Math.min(count((raw.inventory || {})[item.id]), MAX_ITEMS);
       if (owned) state.inventory[item.id] = owned;
@@ -724,7 +804,7 @@
   // Every picture file the save points at.
   const artNames = (state) => [...new Set([...state.cards.map((c) => c.art), ...Story.pictures(state.stories)])];
 
-  const api = { vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
+  const api = { MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);
