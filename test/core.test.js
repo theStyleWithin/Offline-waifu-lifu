@@ -495,3 +495,16 @@ test('a hidden profile stays hidden, keeps its game and its name', () => {
   profiles.setHidden(id, false);
   assert.strictEqual(profiles.list()[0].hidden, false);
 });
+
+test('a blurred name stays blurred through hiding, playing and a restart', () => {
+  const dir = tmp();
+  const profiles = new Profiles(dir);
+  const id = profiles.create('Ann');
+  profiles.setHidden(id, true);
+  profiles.setBlurred(id, true);
+  profiles.open(id);
+  profiles.setHidden(id, false);
+  assert.strictEqual(new Profiles(dir).list()[0].blurred, true);
+  profiles.setBlurred(id, false);
+  assert.strictEqual(new Profiles(dir).list()[0].blurred, false);
+});

@@ -95,3 +95,4 @@ label.tick input { width: auto; }
 .menu button { text-align: left; border: 0; background: transparent; }
 .menu button:hover, .menu button:focus { background: #454064; }
 body.at-start #message { margin-right: 64px; }
+.profile strong.blurred { filter: blur(8px); user-select: none; justify-self: start; }

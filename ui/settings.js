@@ -41,16 +41,27 @@ async function settingsScreen(tab = 'general') {
     el('small', { textContent: `Your profiles are kept in ${about.folder}` }),
     button('Open that folder', () => game.openDataFolder().catch((error) => say(error.message))),
   ];
-  const hiddenUsers = () => (hidden.length ? hidden.map((p) => el('div', { className: 'profile' },
-    el('strong', { textContent: p.name }),
-    button(`Unhide ${p.name}`, async () => {
-      try {
-        await game.setHidden(p.id, false);
-        await settingsScreen('hidden');
-      } catch (error) {
-        say(error.message);
-      }
-    }))) : [el('small', { textContent: 'Nobody is hidden. Right-click a user on the first screen to hide one.' })]);
+  const redo = (call) => async () => {
+    try {
+      await call();
+      await settingsScreen('hidden');
+    } catch (error) {
+      say(error.message);
+    }
+  };
+  const hiddenRow = (p, i) => {
+    // A blurred name must not be given away by a button label or a screen reader.
+    const who = p.blurred ? `hidden user ${i + 1}` : p.name;
+    const name = el('strong', { textContent: p.name, className: p.blurred ? 'blurred' : '' });
+    if (p.blurred) name.ariaHidden = 'true';
+    const unhide = button('Unhide', redo(() => game.setHidden(p.id, false)));
+    unhide.ariaLabel = `Unhide ${who}`;
+    const blur = button(p.blurred ? 'Show name' : 'Blur name', redo(() => game.setBlurred(p.id, !p.blurred)));
+    blur.ariaLabel = `${p.blurred ? 'Show the name of' : 'Blur the name of'} ${who}`;
+    return el('div', { className: 'profile' }, name, blur, unhide);
+  };
+  const hiddenUsers = () => (hidden.length ? hidden.map(hiddenRow)
+    : [el('small', { textContent: 'Nobody is hidden. Right-click a user on the first screen to hide one.' })]);
   const tabs = el('div', { className: 'filters', role: 'tablist' }, ...[['general', 'General'], ['hidden', 'Hidden users']].map(([key, label]) => {
     const node = button(label, () => settingsScreen(key), tab === key ? 'primary' : '');
     node.role = 'tab';

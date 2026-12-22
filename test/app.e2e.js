@@ -56,9 +56,19 @@ async function open(errors) {
   assert.strictEqual(await page.locator('.profile').count(), 0);
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('tab', { name: 'Hidden users' }).click();
-  await page.getByRole('button', { name: 'Unhide Tester' }).waitFor();
+  await page.getByRole('button', { name: 'Blur the name of Tester' }).click();
+  await page.locator('strong.blurred').waitFor();
   assert.strictEqual(await page.getByLabel('Interface size').count(), 0);
   if (shots) await page.screenshot({ path: path.join(shots, 'hidden.png') });
+  // The blur is still there after the app is closed and opened again.
+  await app.close();
+  ({ app, page } = await open(errors));
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: 'Hidden users' }).click();
+  await page.locator('strong.blurred').waitFor();
+  assert.strictEqual(await page.getByRole('button', { name: /Tester/ }).count(), 0);
+  if (shots) await page.screenshot({ path: path.join(shots, 'blurred.png') });
+  await page.getByRole('button', { name: 'Show the name of hidden user 1' }).click();
   await page.getByRole('button', { name: 'Unhide Tester' }).click();
   await page.getByText('Nobody is hidden').waitFor();
   await page.getByRole('button', { name: 'Back' }).click();
