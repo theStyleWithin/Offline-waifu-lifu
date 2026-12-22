@@ -40,7 +40,7 @@ function createWindow() {
     height: 800,
     minWidth: 700,
     minHeight: 560,
-    backgroundColor: '#14121c',
+    backgroundColor: settings.mode === 'light' ? '#f0eff5' : '#14121c',
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
