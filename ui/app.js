@@ -127,6 +127,72 @@ function openCharacter(id) {
 // A blurred card stays blurred wherever its picture shows.
 const artClass = (art) => (state.cards.some((c) => c.blurred && c.art === art) ? 'blurred' : '');
 
+// What is being dragged on the My Party screen.
+let dragged = null;
+
+// Lets `node` take a drop of one kind of thing.
+function dropZone(node, accepts, dropped) {
+  node.addEventListener('dragover', (e) => {
+    if (!dragged || !accepts(dragged)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    node.classList.add('drop');
+  });
+  node.addEventListener('dragleave', () => node.classList.remove('drop'));
+  node.addEventListener('drop', (e) => {
+    node.classList.remove('drop');
+    if (!dragged || !accepts(dragged)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const what = dragged;
+    dragged = null;
+    dropped(what);
+  });
+}
+
+function dragSource(node, what, picture = node) {
+  node.draggable = true;
+  node.addEventListener('dragstart', (e) => {
+    e.stopPropagation();
+    dragged = what;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', what.kind);
+    e.dataTransfer.setDragImage(picture, 20, 20);
+  });
+  node.addEventListener('dragend', () => { dragged = null; });
+}
+
+// One party: its name and buttons, then its six slots.
+function partyBlock(party, index, owned) {
+  const active = party.id === state.activeParty;
+  const slots = Core.partySlots(state, party.id).map((id, slot) => {
+    const picker = el('select', { ariaLabel: `${party.name} slot ${slot + 1}` }, el('option', { value: '', textContent: 'Empty' }),
+      ...owned.map((c) => el('option', { value: c.id, textContent: `${c.card.name} #${c.serial}` })));
+    picker.value = id || '';
+    picker.onchange = () => act('setParty', { party: party.id, slot, characterId: picker.value || null });
+    const member = owned.find((c) => c.id === id);
+    const node = member
+      ? tile(member.card, `${member.card.name} #${member.serial} · Lv.${member.level}`, picker, button('Open', () => openCharacter(id)))
+      : el('article', { className: 'card empty' }, el('div', { className: 'body' }, el('strong', { textContent: `Slot ${slot + 1}` }), picker));
+    if (member) dragSource(node, { kind: 'slot', party: party.id, slot });
+    dropZone(node, (what) => what.kind === 'slot' && what.party === party.id && what.slot !== slot,
+      (what) => act('partySwap', { id: party.id, from: what.slot, to: slot }));
+    return node;
+  });
+  const name = el('input', { value: party.name, maxLength: 40, ariaLabel: `Name of ${party.name}` });
+  name.onchange = () => act('partyName', { id: party.id, name: name.value });
+  const handle = el('span', { className: 'handle', textContent: '⠿', title: 'Drag to reorder' });
+  const block = el('section', { className: `party ${active ? 'active' : 'inactive'}`, ariaLabel: party.name });
+  dragSource(handle, { kind: 'party', id: party.id }, block);
+  block.append(el('div', { className: 'filters' }, handle, name,
+    ...(active ? [el('strong', { className: 'badge', textContent: 'Active' })]
+      : [el('small', { textContent: 'Inactive' }), button('Make active', () => act('partyActivate', { id: party.id }), 'primary'),
+        button('Delete', () => { if (confirm(`Delete ${party.name}? Your characters stay in your collection.`)) act('partyDelete', { id: party.id }); })])),
+  el('div', { className: 'grid' }, ...slots));
+  dropZone(block, (what) => what.kind === 'party' && what.id !== party.id, (what) => act('partyMove', { id: what.id, to: index }));
+  return block;
+}
+
 function tile(card, title, ...extra) {
   const node = el('article', { className: `card ${artClass(card.art)}`.trim() },
     el('img', { src: `art://card/${card.art}`, alt: card.name }),
@@ -228,22 +294,15 @@ const views = {
 
   party() {
     const owned = Core.collection(state, { sort: 'name' });
-    const slots = state.party.map((id, slot) => {
-      const picker = el('select', { ariaLabel: `Slot ${slot + 1}` }, el('option', { value: '', textContent: 'Empty' }),
-        ...owned.map((c) => el('option', { value: c.id, textContent: `${c.card.name} #${c.serial}` })));
-      picker.value = id || '';
-      picker.onchange = () => act('setParty', { slot, characterId: picker.value || null });
-      const member = owned.find((c) => c.id === id);
-      return member
-        ? tile(member.card, `${member.card.name} #${member.serial} · Lv.${member.level}`, picker, button('Open', () => openCharacter(id)))
-        : el('article', { className: 'card empty' }, el('div', { className: 'body' }, el('strong', { textContent: `Slot ${slot + 1}` }), picker));
-    });
-    const stats = Core.partyStats(state);
-    const boxes = el('div', { className: 'stats' }, ...Object.entries(stats).map(([name, value]) =>
+    const boxes = el('div', { className: 'stats' }, ...Object.entries(Core.partyStats(state)).map(([name, value]) =>
       el('div', {}, el('b', { textContent: value }), el('small', { textContent: name }))));
+    const add = button('+ New party', () => act('partyNew'));
+    add.disabled = state.parties.length >= Core.MAX_PARTIES;
     return [el('h2', { textContent: 'My Party' }), boxes,
-      el('p', { textContent: 'Luck finds rarer characters, Perception raises sale prices and Charisma lowers shop prices.' }),
-      el('div', { className: 'grid' }, ...slots)];
+      el('p', { textContent: 'The active party is the one you play with. Luck finds rarer characters, Perception raises sale prices and Charisma lowers shop prices.' }),
+      el('p', { className: 'hint', textContent: 'Drag ⠿ to reorder your parties, and drag a character onto another slot to swap them.' }),
+      ...state.parties.map((party, index) => partyBlock(party, index, owned)),
+      el('div', { className: 'filters' }, add)];
   },
 
   character() {
