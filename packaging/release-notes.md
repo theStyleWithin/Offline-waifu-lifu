@@ -1,0 +1,15 @@
+First test release. No accounts, no tracking, nothing to buy. You start with no cards and make your own.
+
+| System | Download |
+| --- | --- |
+| Any Linux | `.AppImage` |
+| Debian, Ubuntu, Mint | `.deb` |
+| Fedora, openSUSE | `.rpm` |
+| Arch, CachyOS | `.pacman` |
+| Other Linux | `.tar.gz` |
+| Windows installer | `setup.exe` |
+| Windows, no install | `portable.exe` |
+
+`x86_64`, `x64` or `amd64` is for ordinary PCs; `arm64` or `aarch64` is for ARM. Only the x86-64 Linux packages are tested by starting them.
+
+The Windows files are not code-signed, so Windows may warn before running them.
