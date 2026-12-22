@@ -184,7 +184,9 @@ async function open(errors) {
   await page.evaluate(() => { navigator.getGamepads = () => []; });
   // A game saved on the way out is still there to continue.
   await page.getByRole('button', { name: 'Checkers', exact: true }).click();
-  await page.getByRole('button', { name: 'Save & exit' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Game saved.').waitFor();
+  await page.getByRole('button', { name: 'Exit', exact: true }).click();
   await page.getByRole('button', { name: /^Continue Checkers with Mira/ }).click();
   await page.getByRole('button', { name: 'Give up' }).click();
   await page.getByRole('button', { name: 'Really give up?' }).click();
@@ -220,6 +222,24 @@ async function open(errors) {
       await square(next.from).focus();
       for (const press of ['press', ...walk(next).map((d) => d.toLowerCase()), 'press']) await page.evaluate((p) => padDo(p), press);
       await moved(was);
+      // However far the pad is pushed, it stays with the game.
+      const inGame = () => page.evaluate(() => Boolean(document.activeElement.closest('#view .mg')));
+      for (const press of [...Array(14).fill('left'), ...Array(14).fill('down'), 'next', 'previous']) await page.evaluate((p) => padDo(p), press);
+      assert.ok(await inGame(), 'the pad left the game');
+      assert.strictEqual(await page.getByRole('heading', { name: 'Chess' }).count(), 1);
+      // Even after the mouse has been in the menu.
+      await page.getByRole('button', { name: 'Hotel', exact: true }).focus();
+      await page.evaluate(() => padDo('press'));
+      assert.ok(await inGame(), 'A pressed a menu button');
+      // Leaving hands the menu back.
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('Game saved.').waitFor();
+      await page.getByRole('button', { name: 'Exit', exact: true }).click();
+      await page.getByRole('heading', { name: 'Games', exact: true }).waitFor();
+      await page.getByRole('button', { name: /^Continue Chess with Mira/ }).focus();
+      for (let i = 0; i < 6; i++) await page.evaluate(() => padDo('left'));
+      assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest('nav'))), 'the menu stayed locked');
+      await page.getByRole('button', { name: /^Continue Chess with Mira/ }).click();
     }
     if (name === 'Checkers') {
       await page.locator('[data-key="s40"]').dragTo(page.locator('[data-key="s33"]'));

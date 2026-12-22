@@ -191,6 +191,23 @@ function opponent(ch) {
     bar(`Affection ${ch.bond}/${Core.MAX_BOND}`, ch.bond, Core.MAX_BOND));
 }
 
+// Leaves the game. Anything not saved is lost, so that is asked about first.
+function exitButton(match) {
+  const node = button('Exit', () => {
+    const kept = state.saved.find((m) => m.kind === match.kind && m.characterId === match.characterId);
+    if (!node.dataset.sure && (!kept || JSON.stringify(kept.pos) !== JSON.stringify(state.match.pos))) {
+      node.dataset.sure = 'yes';
+      node.textContent = 'Exit without saving?';
+      return null;
+    }
+    gamesUi.picked = [];
+    return act('gameExit');
+  });
+  node.dataset.key = 'exit';
+  node.addEventListener('blur', () => { delete node.dataset.sure; node.textContent = 'Exit'; });
+  return node;
+}
+
 // Asked twice in the page itself: a controller cannot answer a pop-up.
 function giveUp() {
   const node = button('Give up', () => {
@@ -217,9 +234,9 @@ function gamesView() {
           ...(match.over
             ? [button('Play again', () => act('gameStart', { kind: match.kind, characterId: ch.id }), 'primary'),
               button('Back to games', () => act('gameLeave'))]
-            : [button('Save & exit', () => { gamesUi.picked = []; act('gameSave'); }, 'primary'), giveUp()])),
+            : [button('Save', () => act('gameSave'), 'primary'), exitButton(match), giveUp()])),
         el('div', { className: 'mg-table' }, ...BOARDS[match.kind](match),
-          el('p', { className: 'hint', textContent: `Mouse: click or drag, right-click to put down. Keyboard: arrows, Enter, Esc${match.kind === 'solitaire' ? ', D to draw, F to foundation' : ''}. Controller: direction pad, A, B${match.kind === 'solitaire' ? ', X to draw, Y to foundation' : ''}.` })))];
+          el('p', { className: 'hint', textContent: `Mouse: click or drag, right-click to put down. Keyboard: arrows, Enter, Esc${match.kind === 'solitaire' ? ', D to draw, F to foundation' : ''}. Controller (stays on this screen until you exit or finish): direction pad, A, B${match.kind === 'solitaire' ? ', X to draw, Y to foundation' : ''}.` })))];
   }
   const owned = Core.collection(state, { sort: 'bond' });
   const out = [el('h2', { textContent: 'Games' })];

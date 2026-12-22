@@ -105,10 +105,12 @@ In the Card Maker, **Copy** puts a card in another profile and keeps it here.
 3. **Collection**: search, filter and sort what you kept.
 - **Games**: pick a character and play chess, checkers, solitaire or Chinese
   checkers. Playing raises their affection, winning pays gold, and losing gets
-  you called a loser. **Save & exit** sets a game aside to continue later. Play with the mouse (click or drag), the keyboard
+  you called a loser. **Save** keeps your place in a game and **Exit** leaves it, to be continued from
+  that place later. Play with the mouse (click or drag), the keyboard
   (arrows, Enter, Esc) or a game controller, which also works on every screen:
   direction pad to move, A to press, B to back out, shoulder buttons to change
-  screen.
+  screen. During a mini game the pad stays with the game until you exit,
+  give up or finish.
 - **Folders and order**: drag cards in the Card Maker or the Collection to
   reorder them, or onto a folder to file them. Cards take tags and a series.
 4. **My Party**: keep several parties of up to six and choose which is active;
