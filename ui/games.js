@@ -1,4 +1,4 @@
-/* global state, Core, Games, act, el, button, tile, bar, cardById, render, artClass, dragSource, dropZone */
+/* global state, Core, Games, act, el, button, tile, bar, cardById, render, artClass, dragSource, dropZone, stackTable, stackStop */
 'use strict';
 
 // Who was picked to play, and the squares clicked so far.
@@ -210,16 +210,22 @@ function gamesView() {
     const ch = state.characters.find((c) => c.id === match.characterId);
     const kind = Games.KINDS.find((k) => k.id === match.kind);
     const verdict = { won: `You won ${kind.gold} gold.`, lost: 'You lost.', draw: 'A draw.' }[match.over];
+    const quote = el('blockquote', { textContent: match.line });
+    const stacking = match.kind === 'stack';
+    // Saving waits for the board on screen to be written down first.
+    const save = async () => { gamesUi.picked = []; if (stacking) await stackStop(); act('gameSave'); };
     return [el('h2', { textContent: kind.name }),
       el('div', { className: 'mg' },
-        el('div', { className: 'mg-side' }, opponent(ch), el('blockquote', { textContent: match.line }),
+        el('div', { className: 'mg-side' }, opponent(ch), quote,
           verdict ? el('strong', { className: 'verdict', textContent: verdict }) : null,
           ...(match.over
             ? [button('Play again', () => act('gameStart', { kind: match.kind, characterId: ch.id }), 'primary'),
               button('Back to games', () => act('gameLeave'))]
-            : [button('Save & exit', () => { gamesUi.picked = []; act('gameSave'); }, 'primary'), giveUp()])),
-        el('div', { className: 'mg-table' }, ...BOARDS[match.kind](match),
-          el('p', { className: 'hint', textContent: `Mouse: click or drag, right-click to put down. Keyboard: arrows, Enter, Esc${match.kind === 'solitaire' ? ', D to draw, F to foundation' : ''}. Controller: direction pad, A, B${match.kind === 'solitaire' ? ', X to draw, Y to foundation' : ''}.` })))];
+            : [button('Save & exit', save, 'primary'), giveUp()])),
+        el('div', { className: 'mg-table' }, ...(stacking ? stackTable(match, quote) : BOARDS[match.kind](match)),
+          el('p', { className: 'hint', textContent: stacking
+            ? 'Mouse: move to steer, click to drop, right-click or wheel to turn. Keyboard: arrows (up turns), Space drops, P pauses. Controller: direction pad, A turns, X drops, B pauses. Clear rows with hearts for more points.'
+            : `Mouse: click or drag, right-click to put down. Keyboard: arrows, Enter, Esc${match.kind === 'solitaire' ? ', D to draw, F to foundation' : ''}. Controller: direction pad, A, B${match.kind === 'solitaire' ? ', X to draw, Y to foundation' : ''}.` })))];
   }
   const owned = Core.collection(state, { sort: 'bond' });
   const out = [el('h2', { textContent: 'Games' })];

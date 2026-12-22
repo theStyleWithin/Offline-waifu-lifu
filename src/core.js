@@ -473,6 +473,13 @@
       state.match = null;
       return;
     }
+    if (action === 'gameSync') {
+      // The falling blocks run on screen, which hands the boards back to keep.
+      const { match } = state;
+      const kept = match && match.kind === 'stack' && !match.over && Games.normalize({ kind: 'stack', pos: args.pos });
+      if (kept && kept.pos.stamp === match.pos.stamp) match.pos = kept.pos;
+      return;
+    }
     if (!state.match) throw new Error('There is no game going.');
     if (action === 'gameResign') {
       if (state.match.over) return;

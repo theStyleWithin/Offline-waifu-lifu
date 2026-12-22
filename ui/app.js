@@ -1,4 +1,4 @@
-/* global keepFocus, gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
+/* global stackStop, keepFocus, gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -625,6 +625,7 @@ function remember() {
 }
 
 function show(name) {
+  stackStop();
   view = name;
   editing = null;
   sending = null;
@@ -661,6 +662,7 @@ $('#save').onclick = () => saveGame();
 $('#switch').onclick = async () => {
   if (session && session.guest && state.cards.length && !confirm('Leave the guest game? It will be thrown away.')) return;
   try {
+    await stackStop();
     await game.leave();
     say('');
     startScreen();

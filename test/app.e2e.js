@@ -189,6 +189,20 @@ async function open(errors) {
   await page.getByRole('button', { name: 'Give up' }).click();
   await page.getByRole('button', { name: 'Really give up?' }).click();
   await page.getByRole('button', { name: 'Back to games' }).click();
+  // Waifu Stack-Off: play a few moves, save on the way out, and come back to it.
+  await page.getByRole('button', { name: 'Waifu Stack-Off', exact: true }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowUp', 'Space', 'ArrowRight', 'ArrowRight', 'Space']) await page.keyboard.press(key);
+  await page.getByRole('img', { name: 'Your board' }).click({ position: { x: 20, y: 100 } });
+  await page.waitForTimeout(3500);
+  if (shots) await page.screenshot({ path: path.join(shots, 'stack.png') });
+  await page.getByRole('button', { name: 'Save & exit' }).click();
+  await page.getByRole('button', { name: /^Continue Waifu Stack-Off with Mira/ }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).waitFor();
+  assert.notStrictEqual(await page.locator('.stack strong').first().innerText(), 'You: 0');
+  await page.getByRole('button', { name: 'Give up' }).click();
+  await page.getByRole('button', { name: 'Really give up?' }).click();
+  await page.getByRole('button', { name: 'Back to games' }).click();
   // Every game's name fits inside its button.
   assert.ok(await page.locator('.menu-games button').evaluateAll((all) => all.every((b) => b.scrollWidth <= b.clientWidth)));
   if (shots) await page.screenshot({ path: path.join(shots, 'games-menu.png') });

@@ -317,3 +317,11 @@ img.blurred { filter: blur(8px); }
 .mg-board .square:focus-visible, .mg-board .square:focus { outline: 4px solid #fff; outline-offset: -4px; }
 .star .hole:focus-visible, .solitaire .pc:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 body.pad :focus { outline: 4px solid #ffd978; outline-offset: 1px; }
+
+.mg-table:has(.stack) { max-width: 720px; }
+.stack { display: flex; gap: 14px; align-items: flex-start; justify-content: center; }
+.stack > div { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.stack-board { width: min(30vw, 270px, calc((100vh - 250px) * 9 / 17)); aspect-ratio: 9 / 17; background: #17131f; border: 3px solid var(--border-strong); border-radius: 10px; }
+.stack > div:first-child .stack-board { cursor: pointer; border-color: var(--accent); }
+.stack-middle { min-width: 80px; }
+.stack-clock { font-size: 20px; text-align: center; }

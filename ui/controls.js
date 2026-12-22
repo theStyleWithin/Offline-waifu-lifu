@@ -1,4 +1,4 @@
-/* global view:writable, session, show, render, gamesUi, closeMenu */
+/* global view:writable, session, show, render, gamesUi, closeMenu, stackPlaying, stackDo, pauseStack */
 'use strict';
 
 // Keyboard and game controller play, shared by every screen.
@@ -57,6 +57,15 @@ const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], Arrow
 
 window.addEventListener('keydown', (e) => {
   if (!session) return;
+  // While blocks are falling the keys belong to them.
+  if (stackPlaying() && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    const name = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'turn', ArrowDown: 'down', ' ': 'drop', p: 'pause', P: 'pause', Escape: 'pause' }[e.key];
+    if (name) {
+      e.preventDefault();
+      if (name !== 'drop' || !e.repeat) stackDo(name);
+      return;
+    }
+  }
   if (e.key === 'Escape') { cancel(); return; }
   if (view !== 'games' || e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.target.matches('input, select, textarea')) return;
@@ -78,7 +87,7 @@ window.addEventListener('contextmenu', (e) => {
 // ---- Controllers. Any pad the system knows about is read, whoever made it. ----
 
 // Standard buttons: A, B, X, left and right shoulder, then the direction pad.
-const PAD = { 0: 'press', 1: 'back', 2: 'draw', 3: 'home', 4: 'previous', 5: 'next', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const PAD = { 0: 'press', 1: 'back', 2: 'draw', 3: 'home', 4: 'previous', 5: 'next', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 
 // What a pad is asking for right now.
 function padHeld(pad) {
@@ -107,6 +116,11 @@ function padPress() {
 
 function padDo(name) {
   document.body.classList.add('pad');
+  // While blocks are falling the pad moves them; start pauses, to reach the buttons.
+  if (stackPlaying()) {
+    const act = { left: 'left', right: 'right', down: 'down', up: 'turn', press: 'turn', draw: 'drop', back: 'pause', pause: 'pause' }[name];
+    if (act && !(document.querySelector('.stack-clock').textContent.includes('paused') && name !== 'pause' && name !== 'draw')) return stackDo(act);
+  }
   if (name === 'press') padPress();
   else if (name === 'back') cancel();
   else if (name === 'draw') document.querySelector('[data-key="stock"]')?.click();

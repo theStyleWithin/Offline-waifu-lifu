@@ -3,11 +3,14 @@
 (function (root) {
   'use strict';
 
+  const Stack = typeof require === 'function' && typeof module !== 'undefined' ? require('./stack') : root.Stack;
+
   const KINDS = [
     { id: 'chess', name: 'Chess', gold: 150, about: 'You play white.' },
     { id: 'checkers', name: 'Checkers', gold: 100, about: 'Jumps must be taken.' },
     { id: 'solitaire', name: 'Solitaire', gold: 80, about: 'Draw one, while they watch.' },
     { id: 'chinese', name: 'Chinese Checkers', gold: 100, about: 'Race your pegs to the far point.' },
+    { id: 'stack', name: 'Waifu Stack-Off', gold: 120, about: 'Stack blocks against them for the high score.' },
   ];
 
   const pick = (list, rng) => list[Math.floor(rng() * list.length)];
@@ -434,6 +437,7 @@
     if (kind === 'checkers') return { kind, pos: checkersStart(), over: '', last: [] };
     if (kind === 'chinese') return { kind, pos: chineseStart(), over: '', last: [] };
     if (kind === 'solitaire') return { kind, pos: solitaireStart(rng), over: '', last: [] };
+    if (kind === 'stack') return { kind, pos: Stack.start(rng), over: '', last: [] };
     throw new Error('No such game.');
   }
 
@@ -445,7 +449,12 @@
   function play(match, move, rng) {
     if (match.over) throw new Error('That game is over.');
     const next = { ...match, last: [] };
-    if (match.kind === 'solitaire') {
+    if (match.kind === 'stack') {
+      // It is played out on screen; this takes the finished boards.
+      const pos = Stack.normalize(move.pos);
+      next.over = (pos && pos.stamp === match.pos.stamp && Stack.result(pos)) || refuse();
+      next.pos = pos;
+    } else if (match.kind === 'solitaire') {
       next.pos = solitaireMove(match.pos, move) || refuse();
       if (solitaireWon(next.pos)) next.over = 'won';
     } else if (match.kind === 'chess') {
@@ -498,6 +507,10 @@
   function normalize(raw, rng = Math.random) {
     if (!raw || !KINDS.some((k) => k.id === raw.kind) || !raw.pos) return null;
     const { kind, pos } = raw;
+    if (kind === 'stack') {
+      const boards = Stack.normalize(pos);
+      return boards && { kind, pos: boards, over: ['won', 'lost', 'draw'].includes(raw.over) ? raw.over : '', last: [] };
+    }
     const board = (size, pieces) => Array.isArray(pos.board) && pos.board.length === size && pos.board.every((p) => pieces.includes(p));
     const cards = (list) => Array.isArray(list) && list.every((c) => Number.isInteger(c) && c >= 0 && c < 52);
     let good = false;
