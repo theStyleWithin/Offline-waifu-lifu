@@ -1,6 +1,7 @@
 // The town. It moves forward only when the player ends a day: no real-time timers.
 (function (root) {
   'use strict';
+  const Home = typeof require === 'function' && typeof module !== 'undefined' ? require('./home') : root.Home;
   const SIZE = 12;
   const HALL = 5 * SIZE + 5;
   const MAX_TILE_LEVEL = 3;
@@ -119,7 +120,7 @@
   function clear(town, index, wallet) {
     const tile = tileAt(town, index);
     if (!tile || tile.type === 'hall') throw new Error('That cannot be cleared.');
-    if (TYPES[tile.type].home) wallet.gold += Math.floor(TYPES[tile.type].gold / 2);
+    if (TYPES[tile.type].home) wallet.gold += Math.floor(TYPES[tile.type].gold / 2) + Home.worth(tile);
     else if (tile.type === 'rock') town.supplies += 15;
     else if (tile.type === 'grove') town.supplies += tile.level * 4;
     else town.supplies += Math.floor(cost(tile.type) / 2);
@@ -281,6 +282,8 @@
       if (info.home) {
         if (t.free) tile.free = true;
         tile.level = 1;
+        const inside = Home.normalize(t.inside, t.type);
+        if (inside) tile.inside = inside;
         tile.residents = (Array.isArray(t.residents) ? t.residents : [])
           .filter((id) => characterIds.includes(id) && !housed.has(id) && housed.add(id)).slice(0, info.room);
       }

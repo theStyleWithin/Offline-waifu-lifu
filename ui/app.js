@@ -1,4 +1,4 @@
-/* global vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, battleUi, wheelUi, game */
+/* global vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -457,7 +457,8 @@ function enter(loaded) {
   Object.assign(hotelFilters, { ...filters, sort: 'level' });
   vnStop();
   Object.assign(storyUi, { id: null, mode: 'edit', brush: null, at: null, holding: null, line: 0, turned: new Set() });
-  Object.assign(townUi, { sim: 'town', tab: 'map', plot: null, brush: null, freeMap: 'town', crop: 'lemon' });
+  stopWatching();
+  Object.assign(townUi, { sim: 'town', tab: 'map', plot: null, brush: null, freeMap: 'town', crop: 'lemon', inside: null, room: 0, piece: 'bed', phase: 1, freeDay: 1, seen: {} });
   battleUi.stage = null;
   wheelUi.angle = {};
   view = state.place.view;

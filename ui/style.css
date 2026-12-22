@@ -175,3 +175,13 @@ img.blurred { filter: blur(8px); }
 .side-name { text-align: center; color: #aaa3c2; margin: 0 0 4px; }
 .vn-screen.vnp { width: 100%; height: calc(100vh - 110px); min-height: 360px; border-radius: 12px; overflow: hidden; }
 .game > input { max-width: 260px; }
+.map .figure { pointer-events: none; }
+.map .figure image.blurred, .room .figure image.blurred { filter: blur(3px); }
+.map .asleep { font-size: 12px; pointer-events: none; }
+.room { width: 100%; max-width: 640px; border-radius: 12px; }
+.room .spot { cursor: pointer; outline: none; }
+.room .hit { fill: transparent; }
+.room .spot:hover .hit, .room .spot:focus .hit { fill: rgba(255, 255, 255, .18); stroke: #fff; }
+.room .seam { fill: rgba(0, 0, 0, .2); }
+.room .trim { fill: rgba(0, 0, 0, .35); }
+.room .figure { pointer-events: none; }

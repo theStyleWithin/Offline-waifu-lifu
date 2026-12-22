@@ -19,6 +19,7 @@
   const MAX_ITEMS = 999;
   const Items = typeof require === 'function' && typeof module !== 'undefined' ? require('./items') : root.Items;
   const Town = typeof require === 'function' && typeof module !== 'undefined' ? require('./town') : root.Town;
+  const Home = typeof require === 'function' && typeof module !== 'undefined' ? require('./home') : root.Home;
   const Story = typeof require === 'function' && typeof module !== 'undefined' ? require('./story') : root.Story;
   const Farm = typeof require === 'function' && typeof module !== 'undefined' ? require('./farm') : root.Farm;
   const Battle = typeof require === 'function' && typeof module !== 'undefined' ? require('./battle') : root.Battle;
@@ -259,6 +260,8 @@
       if (state[other]) Town.moveOut(state[other], args.characterId);
     }
     else if (action === 'freeMoveOut') Town.moveOut(map, args.characterId);
+    else if (action === 'freeDecorate') Home.decorate(map.tiles[args.index], args.room, args.cell, args.item, null);
+    else if (action === 'freeSurface') Home.surface(map.tiles[args.index], args.room, args.wall, args.floor);
     else throw new Error('Unknown action.');
     state[key] = map;
     return '';
@@ -299,6 +302,15 @@
     return '';
   }
 
+  // Furniture, wallpaper and floors in a home in the town or on the farm.
+  function insideHome(state, action, args) {
+    const map = args.map === 'farm' ? state.farm : state.town;
+    if (!map) throw new Error('There is no home there.');
+    if (action === 'decorate') Home.decorate(map.tiles[args.index], args.room, args.cell, args.item, state);
+    else Home.surface(map.tiles[args.index], args.room, args.wall, args.floor);
+    return '';
+  }
+
   // One change to the town. Returns what to tell the player.
   function townAction(state, action, args, rng) {
     if (action === 'foundTown') {
@@ -310,6 +322,7 @@
     const town = state.town;
     if (!town) throw new Error('There is no town yet.');
     if (action.startsWith('farm')) return farmAction(state, action, args);
+    if (action === 'decorate' || action === 'surface') return insideHome(state, action, args);
     if (action === 'moveIn' || action === 'moveOut') return moveHome(state, action, args);
     if (action === 'build') {
       Town.build(town, args.index, args.type, state);

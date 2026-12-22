@@ -951,3 +951,55 @@ test('each visual novel keeps its own saves through update, export and backup', 
   store.act('vnDelete', { id });
   assert.deepStrictEqual(fs.readdirSync(store.vnDir), []);
 });
+
+test('homes can be decorated, and the gold comes back', () => {
+  const Home = require('../src/home');
+  const store = owned();
+  const who = store.state.characters[0].id;
+  store.act('foundTown');
+  const index = store.state.town.tiles.findIndex((t) => !t);
+  store.act('build', { index, type: 'cottage' });
+  const gold = store.state.gold;
+  const at = { map: 'town', index, room: 1 };
+  store.act('decorate', { ...at, cell: 20, item: 'bed' });
+  store.act('decorate', { ...at, cell: 1, item: 'window' });
+  store.act('surface', { ...at, wall: 'sage', floor: 'tatami' });
+  assert.strictEqual(store.state.gold, gold - 80);
+  assert.throws(() => store.act('decorate', { ...at, cell: 2, item: 'bed' }), /floor/);
+  assert.throws(() => store.act('decorate', { ...at, room: 2, cell: 20, item: 'bed' }), /room/);
+  store.act('decorate', { ...at, cell: 20, item: 'sofa' });
+  assert.strictEqual(store.state.gold, gold - 70);
+  const again = new Store(store.dir);
+  assert.deepStrictEqual(again.state.town.tiles[index].inside[1].items[20], { id: 'sofa', paid: 50 });
+  assert.strictEqual(again.state.town.tiles[index].inside[1].wall, 'sage');
+  assert.strictEqual(Home.rooms(again.state.town.tiles[index]).length, 2);
+  again.act('moveIn', { map: 'town', index, characterId: who });
+  again.act('clearPlot', { index });
+  assert.strictEqual(again.state.gold, gold - 70 + 300 + 70);
+
+  // Free Build never touches gold.
+  again.act('freePaint', { map: 'town', index, type: 'castle' });
+  const before = again.state.gold;
+  again.act('freeDecorate', { map: 'town', index, room: 7, cell: 30, item: 'piano' });
+  assert.strictEqual(again.state.gold, before);
+  assert.strictEqual(again.state.freeTown.tiles[index].inside[7].items[30].paid, 0);
+});
+
+test('residents have a day of their own that changes nothing', () => {
+  const Life = require('../src/life');
+  const store = owned();
+  const who = store.state.characters[0].id;
+  store.act('foundTown');
+  const index = store.state.town.tiles.findIndex((t) => !t);
+  store.act('build', { index, type: 'cottage' });
+  store.act('moveIn', { map: 'town', index, characterId: who });
+  const before = JSON.stringify(store.state);
+  const days = [0, 1, 2, 3].map((phase) => Life.schedule(store.state.town, 1, phase));
+  assert.strictEqual(JSON.stringify(store.state), before);
+  assert.deepStrictEqual(Life.schedule(store.state.town, 1, 1), days[1]);
+  for (const [phase, lines] of days.entries()) {
+    assert.strictEqual(lines.length, 1);
+    assert.ok(lines[0].text.length > 3 && lines[0].home === index, `phase ${phase}`);
+  }
+  assert.strictEqual(days[3][0].at, index);
+});

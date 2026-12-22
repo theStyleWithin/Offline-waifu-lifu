@@ -300,6 +300,22 @@ async function open(errors) {
   await page.getByRole('button', { name: 'Move in', exact: true }).click();
   await page.getByText('1 of 12 living here').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'free.png') });
+  await page.locator('.daily').waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'daily.png'), fullPage: true });
+  // Inside the castle: furniture, wallpaper and whoever is home.
+  await page.getByRole('button', { name: 'Go inside' }).click();
+  await page.getByRole('button', { name: 'Spot 4,3: empty' }).click();
+  await page.getByRole('button', { name: 'Spot 4,3: Bed' }).waitFor();
+  for (const [piece, spot] of [['Window', '1,2'], ['Sofa', '4,6'], ['Fireplace', '3,8'], ['Plant', '5,1']]) {
+    await page.getByRole('button', { name: piece, exact: true }).click();
+    await page.getByRole('button', { name: `Spot ${spot}: empty` }).click();
+    await page.getByRole('button', { name: `Spot ${spot}: ${piece}` }).waitFor();
+  }
+  await page.getByLabel('Wallpaper').selectOption('sage');
+  await page.getByRole('button', { name: 'Night', exact: true }).click();
+  await page.getByRole('button', { name: 'Morning', exact: true }).click();
+  if (shots) await page.screenshot({ path: path.join(shots, 'inside.png'), fullPage: true });
+  await page.getByRole('button', { name: '◀ Back to the map' }).click();
   await page.getByRole('button', { name: 'Free farm' }).click();
   await page.getByRole('button', { name: /Watermelons$/ }).click();
   await plot(5, 5).click({ force: true });
