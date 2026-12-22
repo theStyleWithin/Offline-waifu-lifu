@@ -27,15 +27,18 @@ npm run dist
 1. **Card Maker**: add a picture, name, rarity and the other details.
 2. **Swiper**: keep, sell or discard whoever shows up (arrow keys or drag).
 3. **Collection**: search, filter and sort what you kept.
-4. **My Party**: pick up to six.
-5. **Backup**: save everything, pictures included, to one file.
+4. **My Party**: pick up to six. Their combined Luck, Perception and Charisma
+   improve your odds, sale prices and shop prices.
+5. **Trader**: spend gold earned by playing. Five items are on sale each day.
+6. **Characters**: open one to feed it (XP and levels) or give gifts (bond).
+7. **Backup**: save everything, pictures included, to one file.
 
 Only use pictures you have the right to use, especially if you share a backup.
 
 ## Stages
 
 - [x] 1: card maker, swiper, collection, party
-- [ ] 2: items, daily trader, feeding, gifts, leveling
+- [x] 2: items, daily trader, feeding, gifts, leveling
 - [ ] 3: quests and battles
 - [ ] 4: town, farms, missions
 - [ ] 5: prize wheels, daily rewards

@@ -13,11 +13,18 @@
   const TRAITS = ['Strong', 'Perceptive', 'Enduring', 'Charismatic', 'Intelligent', 'Agile', 'Lucky'];
   const NATURES = ['Bashful', 'Calm', 'Cheerful', 'Docile', 'Impish', 'Jolly', 'Modest', 'Quiet', 'Relaxed', 'Serious', 'Timid'];
   const PARTY_SIZE = 6;
+  const STATS = ['Strength', 'Perception', 'Endurance', 'Charisma', 'Intelligence', 'Agility', 'Luck'];
+  const MAX_LEVEL = 100;
+  const MAX_BOND = 100;
+  const MAX_ITEMS = 999;
+  const Items = typeof require === 'function' && typeof module !== 'undefined' ? require('./items') : root.Items;
+  // Which stat each trait leans towards.
+  const TRAIT_STAT = { Strong: 0, Perceptive: 1, Enduring: 2, Charismatic: 3, Intelligent: 4, Agile: 5, Lucky: 6 };
   const ART_NAME = /^[a-z0-9-]+\.(png|jpg|gif|webp)$/;
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {} };
   }
 
   function text(value, max) {
@@ -75,29 +82,178 @@
   }
 
   // Picks a rarity by weight among those you have cards for, then a card of that rarity.
+  // Party luck raises the odds of anything above Common by up to 20%.
+  function pickCard(state, rng, rareOnly = false) {
+    const boost = 1 + Math.min(partyStats(state).Luck, 20) / 100;
+    let present = RARITIES.filter((r) => state.cards.some((c) => c.rarity === r.name));
+    const rare = present.filter((r) => r.name !== 'Common' && r.name !== 'Uncommon');
+    if (rareOnly && rare.length) present = rare;
+    const weight = (r) => (r.name === 'Common' ? r.weight : r.weight * boost);
+    let roll = rng() * present.reduce((sum, r) => sum + weight(r), 0);
+    const rarity = present.find((r) => (roll -= weight(r)) < 0) || present[present.length - 1];
+    const pool = state.cards.filter((c) => c.rarity === rarity.name);
+    return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
+  }
+
   function draw(state, rng) {
     if (state.encounter || !state.cards.length) return;
-    const present = RARITIES.filter((r) => state.cards.some((c) => c.rarity === r.name));
-    let roll = rng() * present.reduce((sum, r) => sum + r.weight, 0);
-    const rarity = present.find((r) => (roll -= r.weight) < 0) || present[present.length - 1];
-    const pool = state.cards.filter((c) => c.rarity === rarity.name);
-    const card = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
+    const card = pickCard(state, rng);
     card.minted += 1;
     state.encounter = { cardId: card.id, serial: card.minted };
+  }
+
+  function newCharacter(card, serial, id, now) {
+    return { id, cardId: card.id, serial, level: 1, xp: 0, bond: 0, stats: STATS.map(() => 0), obtainedAt: now };
+  }
+
+  const rarityOf = (card) => RARITIES.find((r) => r.name === card.rarity);
+
+  // Party perception raises what a sale pays by up to 50%.
+  function sellPrice(state, card) {
+    return Math.round(rarityOf(card).price * (1 + Math.min(partyStats(state).Perception, 50) / 100));
   }
 
   function resolve(state, choice, newId, now) {
     const met = state.encounter;
     if (!met) throw new Error('There is nobody to choose.');
-    if (choice === 'keep') {
-      state.characters.push({ id: newId(), cardId: met.cardId, serial: met.serial, level: 1, obtainedAt: now });
-    } else if (choice === 'sell') {
-      const card = findCard(state, met.cardId);
-      state.gold += RARITIES.find((r) => r.name === card.rarity).price;
-    } else if (choice !== 'discard') {
-      throw new Error('Unknown choice.');
-    }
+    const card = findCard(state, met.cardId);
+    if (choice === 'keep') state.characters.push(newCharacter(card, met.serial, newId(), now));
+    else if (choice === 'sell') state.gold += sellPrice(state, card);
+    else if (choice !== 'discard') throw new Error('Unknown choice.');
     state.encounter = null;
+  }
+
+  function findCharacter(state, id) {
+    const found = state.characters.find((c) => c.id === id);
+    if (!found) throw new Error('That character is not in your collection.');
+    return found;
+  }
+
+  function release(state, id) {
+    const ch = findCharacter(state, id);
+    state.gold += sellPrice(state, findCard(state, ch.cardId));
+    state.characters = state.characters.filter((c) => c !== ch);
+    state.party = state.party.map((p) => (p === id ? null : p));
+  }
+
+  const xpNeeded = (level) => 20 + level * 10;
+
+  // Half of all points go to the trait's stat, the rest anywhere.
+  function dealPoint(ch, card, rng) {
+    const stat = rng() < 0.5 ? TRAIT_STAT[card.trait] : Math.floor(rng() * STATS.length);
+    ch.stats[Math.min(stat, STATS.length - 1)] += 1;
+  }
+
+  function levelUp(ch, card, rng) {
+    ch.level += 1;
+    dealPoint(ch, card, rng);
+  }
+
+  function gainXp(ch, card, amount, rng) {
+    if (ch.level >= MAX_LEVEL) return;
+    ch.xp += amount;
+    while (ch.level < MAX_LEVEL && ch.xp >= xpNeeded(ch.level)) {
+      ch.xp -= xpNeeded(ch.level);
+      levelUp(ch, card, rng);
+    }
+    if (ch.level >= MAX_LEVEL) ch.xp = 0;
+  }
+
+  // Each nature has one favourite flavor, worth double.
+  function favoriteFlavor(nature) {
+    return Items.FLAVORS[NATURES.indexOf(nature) % Items.FLAVORS.length];
+  }
+
+  function partyStats(state) {
+    const members = state.party.map((id) => state.characters.find((c) => c.id === id)).filter(Boolean);
+    const out = { Level: members.length ? Math.round(members.reduce((n, c) => n + c.level, 0) / members.length) : 0 };
+    STATS.forEach((name, i) => { out[name] = members.reduce((n, c) => n + c.stats[i], 0); });
+    return out;
+  }
+
+  // A small, repeatable shuffle so that each date has its own deals.
+  function seeded(text) {
+    let h = 2166136261;
+    for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return () => {
+      h = Math.imul(h ^ (h >>> 15), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return ((h ^= h >>> 16) >>> 0) / 4294967296;
+    };
+  }
+
+  function dailyDeals(day) {
+    const rng = seeded(day);
+    const pool = Items.ITEMS.map((i) => i.id);
+    return Array.from({ length: 5 }, () => pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  }
+
+  // Deals take 35% off; party charisma takes up to 15% more.
+  function buyPrice(state, itemId, day) {
+    const item = Items.byId(itemId);
+    if (!item) throw new Error('The trader does not sell that.');
+    const deal = dailyDeals(day).includes(itemId) ? 0.65 : 1;
+    const charm = 1 - Math.min(partyStats(state).Charisma, 15) / 100;
+    return Math.max(1, Math.round(item.price * deal * charm));
+  }
+
+  function buy(state, itemId, quantity, day) {
+    if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Choose how many to buy.');
+    const cost = buyPrice(state, itemId, day) * quantity;
+    const owned = state.inventory[itemId] || 0;
+    if (owned + quantity > MAX_ITEMS) throw new Error(`You can hold ${MAX_ITEMS} of an item.`);
+    if (state.gold < cost) throw new Error('Not enough gold.');
+    state.gold -= cost;
+    state.inventory[itemId] = owned + quantity;
+  }
+
+  // Uses one item and says what happened. A use that would do nothing is refused.
+  function useItem(state, itemId, characterId, rng, newId, now) {
+    const item = Items.byId(itemId);
+    if (!item || !state.inventory[itemId]) throw new Error('You do not have that item.');
+    let message;
+    if (item.effect === 'pack' || item.effect === 'rarepack') {
+      if (!state.cards.length) throw new Error('Make a card first.');
+      const names = [];
+      for (let i = 0; i < item.amount; i++) {
+        const card = pickCard(state, rng, item.effect === 'rarepack');
+        card.minted += 1;
+        state.characters.push(newCharacter(card, card.minted, newId(), now));
+        names.push(`${card.name} #${card.minted} (${card.rarity})`);
+      }
+      message = `You got ${names.join(', ')}.`;
+    } else {
+      const ch = findCharacter(state, characterId);
+      const card = findCard(state, ch.cardId);
+      const before = ch.level;
+      if (item.kind === 'food') {
+        if (ch.level >= MAX_LEVEL) throw new Error(`${card.name} is already at the top level.`);
+        const loved = item.flavor === favoriteFlavor(card.nature);
+        // A close bond adds up to 50% more experience.
+        const xp = Math.round(item.xp * (loved ? 2 : 1) * (1 + ch.bond / 200));
+        gainXp(ch, card, xp, rng);
+        message = `${card.name} ${loved ? 'loved' : 'ate'} the ${item.name}: +${xp} XP.`;
+      } else if (item.kind === 'gift') {
+        if (ch.bond >= MAX_BOND) throw new Error(`Your bond with ${card.name} is already full.`);
+        ch.bond = Math.min(MAX_BOND, ch.bond + item.bond);
+        message = `${card.name} liked the ${item.name}. Bond ${ch.bond}/${MAX_BOND}.`;
+      } else if (item.effect === 'level') {
+        if (ch.level >= MAX_LEVEL) throw new Error(`${card.name} is already at the top level.`);
+        levelUp(ch, card, rng);
+        if (ch.level >= MAX_LEVEL) ch.xp = 0;
+        message = `${card.name} grew a level.`;
+      } else if (item.effect === 'retrain') {
+        const points = ch.stats.reduce((a, b) => a + b, 0);
+        if (!points) throw new Error(`${card.name} has no stat points yet.`);
+        ch.stats = STATS.map(() => 0);
+        for (let i = 0; i < points; i++) dealPoint(ch, card, rng);
+        message = `${card.name} retrained.`;
+      }
+      if (ch.level > before) message += ` Now level ${ch.level}!`;
+    }
+    state.inventory[itemId] -= 1;
+    if (!state.inventory[itemId]) delete state.inventory[itemId];
+    return message;
   }
 
   function setParty(state, slot, characterId) {
@@ -124,6 +280,8 @@
     const by = {
       newest: (a, b) => b.order - a.order,
       oldest: (a, b) => a.order - b.order,
+      level: (a, b) => b.level - a.level || b.order - a.order,
+      bond: (a, b) => b.bond - a.bond || b.order - a.order,
       name: (a, b) => a.card.name.localeCompare(b.card.name) || a.serial - b.serial,
       rarity: (a, b) => rank(b.card.rarity) - rank(a.card.rarity) || a.card.name.localeCompare(b.card.name),
     };
@@ -143,17 +301,31 @@
     }
     for (const c of raw.characters) {
       if (!ID.test(c.id || '') || !findCard(state, c.cardId)) continue;
-      state.characters.push({ id: c.id, cardId: c.cardId, serial: count(c.serial), level: count(c.level) || 1, obtainedAt: count(c.obtainedAt) });
+      // Saves from before leveling have no xp, bond or stats.
+      state.characters.push({
+        id: c.id,
+        cardId: c.cardId,
+        serial: count(c.serial),
+        level: Math.min(count(c.level) || 1, MAX_LEVEL),
+        xp: count(c.xp),
+        bond: Math.min(count(c.bond), MAX_BOND),
+        stats: STATS.map((_, i) => count((c.stats || [])[i])),
+        obtainedAt: count(c.obtainedAt),
+      });
     }
     (Array.isArray(raw.party) ? raw.party : []).slice(0, PARTY_SIZE).forEach((id, slot) => {
       if (state.characters.some((c) => c.id === id)) setParty(state, slot, id);
     });
+    for (const item of Items.ITEMS) {
+      const owned = Math.min(count((raw.inventory || {})[item.id]), MAX_ITEMS);
+      if (owned) state.inventory[item.id] = owned;
+    }
     const met = raw.encounter;
     if (met && findCard(state, met.cardId)) state.encounter = { cardId: met.cardId, serial: count(met.serial) };
     return state;
   }
 
-  const api = { RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
+  const api = { STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

@@ -1,7 +1,10 @@
-/* global Core, game */
+/* global Core, Items, game */
 'use strict';
 
 let state;
+let day;
+let viewing = null;
+let tab = 'food';
 let view = 'swiper';
 let editing = null;
 const filters = { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' };
@@ -29,13 +32,40 @@ function select(name, options, value, blank) {
 async function act(action, args) {
   try {
     say('');
-    state = await game.act(action, args);
+    const reply = await game.act(action, args);
+    ({ state, day } = reply);
     render();
+    say(reply.result);
     return true;
   } catch (error) {
     say(error.message);
     return false;
   }
+}
+
+const bar = (label, value, max) => el('div', { className: 'meter' },
+  el('small', { textContent: label }), el('progress', { value, max, ariaLabel: label }));
+
+const tabs = () => el('div', { className: 'filters' },
+  ...[['food', 'Food'], ['gift', 'Gifts'], ['usable', 'Usable']].map(([kind, label]) =>
+    button(label, () => { tab = kind; render(); }, tab === kind ? 'primary' : '')));
+
+const describe = (item) => {
+  if (item.kind === 'food') return `${item.flavor} · ${item.xp} XP`;
+  return item.kind === 'gift' ? `+${item.bond} bond` : item.about;
+};
+
+const row = (item, detail, ...controls) => el('div', { className: 'item' },
+  el('span', { className: 'icon', textContent: item.icon }),
+  el('div', {}, el('strong', { textContent: item.name }), el('small', { textContent: detail })),
+  ...controls);
+
+const isPack = (item) => item.effect === 'pack' || item.effect === 'rarepack';
+
+function openCharacter(id) {
+  viewing = id;
+  show('character');
+  $('main').scrollTop = 0;
 }
 
 function tile(card, title, ...extra) {
@@ -75,7 +105,7 @@ const views = {
       node.style.transform = '';
       if (Math.abs(moved) > 120) choose(moved > 0 ? 'keep' : 'discard');
     };
-    const price = Core.RARITIES.find((r) => r.name === card.rarity).price;
+    const price = Core.sellPrice(state, card);
     out.push(node, el('div', { className: 'choices' },
       button('🗑 Discard (←)', () => choose('discard')),
       button(`$ Sell for ${price} (↓)`, () => choose('sell')),
@@ -92,10 +122,73 @@ const views = {
       picker.onchange = () => act('setParty', { slot, characterId: picker.value || null });
       const member = owned.find((c) => c.id === id);
       return member
-        ? tile(member.card, `${member.card.name} #${member.serial} · Lv.${member.level}`, picker)
+        ? tile(member.card, `${member.card.name} #${member.serial} · Lv.${member.level}`, picker, button('Open', () => openCharacter(id)))
         : el('article', { className: 'card empty' }, el('div', { className: 'body' }, el('strong', { textContent: `Slot ${slot + 1}` }), picker));
     });
-    return [el('h2', { textContent: 'My Party' }), el('div', { className: 'grid' }, ...slots)];
+    const stats = Core.partyStats(state);
+    const boxes = el('div', { className: 'stats' }, ...Object.entries(stats).map(([name, value]) =>
+      el('div', {}, el('b', { textContent: value }), el('small', { textContent: name }))));
+    return [el('h2', { textContent: 'My Party' }), boxes,
+      el('p', { textContent: 'Luck finds rarer characters, Perception raises sale prices and Charisma lowers shop prices.' }),
+      el('div', { className: 'grid' }, ...slots)];
+  },
+
+  character() {
+    const ch = state.characters.find((c) => c.id === viewing);
+    if (!ch) return views.collection();
+    const card = cardById(ch.cardId);
+    const need = Core.xpNeeded(ch.level);
+    const top = ch.level >= Core.MAX_LEVEL;
+    const info = el('div', { className: 'info' },
+      bar(top ? 'Top level' : `XP ${ch.xp}/${need}`, top ? 1 : ch.xp, top ? 1 : need),
+      bar(`Bond ${ch.bond}/${Core.MAX_BOND}`, ch.bond, Core.MAX_BOND),
+      el('div', { className: 'stats' }, ...Core.STATS.map((name, i) =>
+        el('div', {}, el('b', { textContent: ch.stats[i] }), el('small', { textContent: name })))),
+      el('p', { textContent: `Favorite flavor: ${Core.favoriteFlavor(card.nature)}` }),
+      button(`Release for ${Core.sellPrice(state, card)} gold`, () => {
+        if (confirm(`Release ${card.name} #${ch.serial}? This cannot be undone.`)) act('release', { id: ch.id });
+      }));
+    const owned = Items.ITEMS.filter((i) => i.kind === tab && !isPack(i) && state.inventory[i.id]);
+    return [
+      el('h2', { textContent: `${card.name} #${ch.serial} · Lv.${ch.level}` }),
+      el('div', { className: 'detail' }, tile(card, card.name), info),
+      el('h3', { textContent: 'Give something' }),
+      tabs(),
+      ...(owned.length
+        ? owned.map((item) => row(item, `${describe(item)} · you have ${state.inventory[item.id]}`,
+          button(`Give ${item.name}`, () => act('useItem', { itemId: item.id, characterId: ch.id }))))
+        : [el('p', { textContent: 'You have none of these.' }), button('Visit the trader', () => show('trader'))]),
+    ];
+  },
+
+  items() {
+    const owned = Items.ITEMS.filter((i) => i.kind === tab && state.inventory[i.id]);
+    return [el('h2', { textContent: 'Items' }), tabs(),
+      el('p', { textContent: tab === 'usable' ? 'Packs open here. Use everything else from a character’s page.' : 'Open a character from your collection to use these.' }),
+      ...(owned.length
+        ? owned.map((item) => row(item, `${describe(item)} · you have ${state.inventory[item.id]}`,
+          isPack(item) ? button(`Open ${item.name}`, () => act('useItem', { itemId: item.id }), 'primary') : null))
+        : [el('p', { textContent: 'Nothing here yet.' })])];
+  },
+
+  trader() {
+    const deals = Core.dailyDeals(day);
+    const stock = Items.ITEMS.filter((i) => i.kind === tab)
+      .sort((a, b) => deals.includes(b.id) - deals.includes(a.id));
+    return [el('h2', { textContent: 'Trader' }),
+      el('p', { textContent: 'Gold only comes from playing. Five items are 35% off each day, and nothing runs out.' }),
+      tabs(),
+      ...stock.map((item) => {
+        const price = Core.buyPrice(state, item.id, day);
+        const buyButton = (quantity) => {
+          const node = button(`Buy ${quantity} · ${price * quantity}g`, () => act('buy', { itemId: item.id, quantity }));
+          node.ariaLabel = `Buy ${quantity} ${item.name}`;
+          node.disabled = state.gold < price * quantity;
+          return node;
+        };
+        const detail = `${deals.includes(item.id) ? 'Today’s deal · ' : ''}${describe(item)} · you have ${state.inventory[item.id] || 0}`;
+        return row(item, detail, buyButton(1), buyButton(10));
+      })];
   },
 
   collection() {
@@ -104,18 +197,19 @@ const views = {
     const fill = () => {
       const rows = Core.collection(state, filters);
       total.textContent = `${rows.length} of ${state.characters.length}`;
-      grid.replaceChildren(...rows.map((c) => tile(c.card, `${c.card.name} #${c.serial} · Lv.${c.level}`)));
+      grid.replaceChildren(...rows.map((c) => tile(c.card, `${c.card.name} #${c.serial} · Lv.${c.level}`,
+        button('Open', () => openCharacter(c.id)))));
     };
-    const bar = el('div', { className: 'filters' },
+    const controls = el('div', { className: 'filters' },
       el('input', { name: 'search', placeholder: 'Search name, artist or tag', value: filters.search }),
       select('rarity', Core.RARITIES.map((r) => r.name), filters.rarity, 'Any rarity'),
       select('element', Core.ELEMENTS, filters.element, 'Any element'),
       select('trait', Core.TRAITS, filters.trait, 'Any trait'),
       select('nature', Core.NATURES, filters.nature, 'Any nature'),
-      select('sort', ['newest', 'oldest', 'name', 'rarity'], filters.sort));
-    bar.oninput = (e) => { filters[e.target.name] = e.target.value; fill(); };
+      select('sort', ['newest', 'oldest', 'name', 'rarity', 'level', 'bond'], filters.sort));
+    controls.oninput = (e) => { filters[e.target.name] = e.target.value; fill(); };
     fill();
-    return [el('h2', { textContent: 'Collection' }), bar, total, grid];
+    return [el('h2', { textContent: 'Collection' }), controls, total, grid];
   },
 
   cards() {
@@ -209,7 +303,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 game.load().then((loaded) => {
-  state = loaded.state;
+  ({ state, day } = loaded);
   render();
   say(loaded.notice);
 });

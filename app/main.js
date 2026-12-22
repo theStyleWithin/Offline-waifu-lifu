@@ -55,8 +55,11 @@ app.whenReady().then(() => {
     return file ? net.fetch(pathToFileURL(file).href) : new Response(null, { status: 404 });
   });
 
-  handle('load', () => ({ state: store.state, notice: store.notice }));
-  handle('act', (action, args) => store.act(action, args));
+  handle('load', () => ({ state: store.state, notice: store.notice, day: store.today() }));
+  handle('act', (action, args) => {
+    const state = store.act(action, args);
+    return { state, result: store.result, day: store.today() };
+  });
   handle('backup', async () => {
     const pick = await dialog.showSaveDialog(window, { defaultPath: 'waifu-life-backup.json', filters: [{ name: 'Backup', extensions: ['json'] }] });
     if (pick.canceled) return false;

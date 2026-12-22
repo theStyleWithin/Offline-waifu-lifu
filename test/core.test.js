@@ -93,3 +93,84 @@ test('a damaged save is set aside, not overwritten', () => {
   assert.match(store.notice, /could not be read/);
   assert.ok(fs.readdirSync(dir).some((n) => n.startsWith('save.json.damaged-')));
 });
+
+const owned = (options) => {
+  const store = new Store(tmp(), options);
+  add(store, { name: 'Mira', nature: 'Bashful', trait: 'Lucky' });
+  store.act('draw');
+  store.act('resolve', { choice: 'keep' });
+  store.state.gold = 100000;
+  return store;
+};
+
+test('buy food, feed it and level up', () => {
+  const store = owned({ rng: () => 0 });
+  const { id } = store.state.characters[0];
+  store.act('buy', { itemId: 'cake', quantity: 2 });
+  store.act('useItem', { itemId: 'cake', characterId: id });
+  const ch = store.state.characters[0];
+  assert.ok(ch.level > 1);
+  assert.strictEqual(ch.stats.reduce((a, b) => a + b), ch.level - 1);
+  assert.strictEqual(store.state.inventory.cake, 1);
+  assert.match(store.result, /Mira/);
+});
+
+test('a favorite flavor is worth double', () => {
+  const store = owned({ rng: () => 0 });
+  assert.strictEqual(core.favoriteFlavor('Bashful'), 'Sweet');
+  store.act('buy', { itemId: 'cookies', quantity: 1 });
+  store.act('useItem', { itemId: 'cookies', characterId: store.state.characters[0].id });
+  assert.match(store.result, /loved.*\+50 XP/);
+});
+
+test('gifts raise the bond up to its limit', () => {
+  const store = owned();
+  const { id } = store.state.characters[0];
+  store.act('buy', { itemId: 'keepsake-ring', quantity: 3 });
+  store.act('useItem', { itemId: 'keepsake-ring', characterId: id });
+  store.act('useItem', { itemId: 'keepsake-ring', characterId: id });
+  assert.strictEqual(store.state.characters[0].bond, 100);
+  assert.throws(() => store.act('useItem', { itemId: 'keepsake-ring', characterId: id }), /full/);
+  assert.strictEqual(store.state.inventory['keepsake-ring'], 1);
+});
+
+test('a pack adds three numbered characters', () => {
+  const store = owned();
+  store.act('buy', { itemId: 'booster-pack', quantity: 1 });
+  store.act('useItem', { itemId: 'booster-pack' });
+  assert.deepStrictEqual(store.state.characters.map((c) => c.serial), [1, 2, 3, 4]);
+});
+
+test('no buying without gold, or a negative amount', () => {
+  const store = owned();
+  assert.throws(() => store.act('buy', { itemId: 'cake', quantity: -5 }), /how many/);
+  store.state.gold = 0;
+  assert.throws(() => store.act('buy', { itemId: 'cake', quantity: 1 }), /gold/);
+});
+
+test('deals are the same all day and five different items', () => {
+  const deals = core.dailyDeals('2026-12-22');
+  assert.deepStrictEqual(deals, core.dailyDeals('2026-12-22'));
+  assert.strictEqual(new Set(deals).size, 5);
+  assert.notDeepStrictEqual(deals, core.dailyDeals('2026-12-23'));
+});
+
+test('releasing pays gold and leaves the party', () => {
+  const store = owned();
+  const { id } = store.state.characters[0];
+  store.act('setParty', { slot: 0, characterId: id });
+  const gold = store.state.gold;
+  store.act('release', { id });
+  assert.ok(store.state.gold > gold);
+  assert.strictEqual(store.state.party[0], null);
+});
+
+test('a stage 1 save still loads', () => {
+  const store = owned();
+  const old = structuredClone(store.state);
+  delete old.inventory;
+  for (const c of old.characters) { delete c.xp; delete c.bond; delete c.stats; }
+  const loaded = core.normalize(old);
+  assert.deepStrictEqual(loaded.characters[0].stats, Array(7).fill(0));
+  assert.deepStrictEqual(loaded.inventory, {});
+});

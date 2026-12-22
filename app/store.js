@@ -70,10 +70,17 @@ class Store {
     }
   }
 
+  // The date on this computer's clock, which decides the trader's deals.
+  today() {
+    const d = new Date(this.now());
+    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  }
+
   // Applies one change to a copy, so a refused change leaves the game as it was.
   act(action, args = {}) {
     const next = structuredClone(this.state);
     const newId = () => crypto.randomUUID();
+    let result = '';
     if (action === 'saveCard') {
       const art = args.bytes ? this.addArt(args.bytes) : args.card.art;
       try {
@@ -85,9 +92,13 @@ class Store {
     } else if (action === 'deleteCard') core.deleteCard(next, args.id);
     else if (action === 'draw') core.draw(next, this.rng);
     else if (action === 'resolve') core.resolve(next, args.choice, newId, this.now());
+    else if (action === 'buy') core.buy(next, args.itemId, args.quantity, this.today());
+    else if (action === 'useItem') result = core.useItem(next, args.itemId, args.characterId, this.rng, newId, this.now());
+    else if (action === 'release') core.release(next, args.id);
     else if (action === 'setParty') core.setParty(next, args.slot, args.characterId);
     else throw new Error('Unknown action.');
     this.state = next;
+    this.result = result;
     this.write();
     if (action === 'saveCard' || action === 'deleteCard') this.removeUnusedArt();
     return this.state;
