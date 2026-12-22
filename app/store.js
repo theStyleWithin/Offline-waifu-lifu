@@ -96,6 +96,10 @@ class Store {
     else if (action === 'useItem') result = core.useItem(next, args.itemId, args.characterId, this.rng, newId, this.now());
     else if (action === 'release') core.release(next, args.id);
     else if (action === 'setParty') core.setParty(next, args.slot, args.characterId);
+    else if (action === 'battleStart') core.battleStart(next, args.stage, this.rng);
+    else if (action === 'battleMove') core.battleMove(next, args, this.rng);
+    else if (action === 'battleEnd') next.battle = null;
+    else if (action === 'claim') result = core.claim(next, args.questId);
     else result = core.townAction(next, action, args, this.rng);
     this.state = next;
     this.result = result;

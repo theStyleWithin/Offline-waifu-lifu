@@ -54,3 +54,7 @@ button:disabled { opacity: .45; cursor: default; }
 .map text.size-1 { font-size: 17px; }
 .map text.size-2 { font-size: 22px; }
 .map text.size-3 { font-size: 27px; }
+.arena { display: flex; gap: 24px; align-items: center; margin-bottom: 14px; }
+.side { width: 220px; background: #25213a; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.side img, .foe { width: 100%; height: 220px; object-fit: cover; border-radius: 8px; }
+.foe { display: flex; align-items: center; justify-content: center; font-size: 100px; background: #1d1a29; }

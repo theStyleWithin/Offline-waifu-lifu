@@ -256,3 +256,82 @@ test('the town survives a save and reload', () => {
   store.act('renameTown', { name: 'Harbor' });
   assert.deepStrictEqual(new Store(store.dir).state.town, store.state.town);
 });
+
+const Battle = require('../src/battle');
+const Quests = require('../src/quests');
+const fighterStore = () => {
+  const store = owned({ rng: () => 0.5 });
+  store.act('setParty', { slot: 0, characterId: store.state.characters[0].id });
+  return store;
+};
+const fight = (store, move = 'strike') => {
+  for (let i = 0; i < 100 && !store.state.battle.over; i++) store.act('battleMove', { move });
+  return store.state.battle.over;
+};
+
+test('a new character can win stage 1 and is paid once', () => {
+  const store = fighterStore();
+  store.act('battleStart', { stage: 1 });
+  const gold = store.state.gold;
+  assert.strictEqual(fight(store), 'won');
+  assert.strictEqual(store.state.gold, gold + 40);
+  assert.strictEqual(store.state.stage, 1);
+  assert.throws(() => store.act('battleMove', { move: 'strike' }), /no fight/);
+  assert.strictEqual(store.state.gold, gold + 40);
+});
+
+test('stages open one at a time and need a party', () => {
+  const store = fighterStore();
+  assert.throws(() => store.act('battleStart', { stage: 2 }), /earlier/);
+  store.act('setParty', { slot: 0, characterId: null });
+  assert.throws(() => store.act('battleStart', { stage: 1 }), /party/);
+});
+
+test('losing costs nothing', () => {
+  const store = fighterStore();
+  store.state.stage = 29;
+  store.act('battleStart', { stage: 30 });
+  const gold = store.state.gold;
+  assert.strictEqual(fight(store), 'lost');
+  assert.strictEqual(store.state.gold, gold);
+  assert.strictEqual(store.state.characters.length, 1);
+});
+
+test('PP runs out, potions heal and are used up', () => {
+  const store = fighterStore();
+  store.state.stage = 9;
+  store.act('buy', { itemId: 'health-potion', quantity: 1 });
+  store.act('battleStart', { stage: 10 });
+  assert.throws(() => store.act('battleMove', { move: 'item', itemId: 'health-potion' }), /not hurt/);
+  assert.strictEqual(store.state.inventory['health-potion'], 1);
+  store.act('battleMove', { move: 'guard' });
+  store.act('battleMove', { move: 'item', itemId: 'health-potion' });
+  assert.strictEqual(store.state.inventory['health-potion'], undefined);
+  store.state.battle.team[0].pp = 0;
+  assert.throws(() => store.act('battleMove', { move: 'skill' }), /PP/);
+});
+
+test('elements and town defense change damage', () => {
+  assert.strictEqual(Battle.multiplier('Fire', 'Nature'), 1.5);
+  assert.strictEqual(Battle.multiplier('Nature', 'Fire'), 0.75);
+  assert.strictEqual(Battle.multiplier('None', 'Fire'), 1);
+  const taken = (defense) => {
+    const team = [Battle.fighter({ id: 'a', serial: 1, level: 1, stats: Array(7).fill(0) }, { name: 'M', element: 'None' })];
+    const battle = Battle.start(team, 9, defense, () => 0.5);
+    Battle.move(battle, { move: 'guard' }, () => 0.5);
+    return team[0].maxHp - team[0].hp;
+  };
+  assert.ok(taken(40) < taken(0));
+});
+
+test('quests pay once per goal and then ask for more', () => {
+  const store = owned();
+  assert.throws(() => store.act('claim', { questId: 'cards' }), /not finished/);
+  for (let i = 0; i < 4; i++) add(store, { name: `Card ${i}` });
+  const gold = store.state.gold;
+  store.act('claim', { questId: 'cards' });
+  assert.strictEqual(store.state.gold, gold + 200);
+  assert.strictEqual(Quests.progress(store.state, Quests.QUESTS[0]).goal, 10);
+  assert.throws(() => store.act('claim', { questId: 'cards' }), /not finished/);
+  assert.deepStrictEqual(new Store(store.dir).state.claimed, { cards: 1 });
+});

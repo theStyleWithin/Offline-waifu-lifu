@@ -64,6 +64,19 @@ async function open(errors) {
   await page.getByRole('button', { name: /End day/ }).click();
   await page.getByText('Day 2', { exact: true }).waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'missions.png') });
+  await page.getByRole('button', { name: 'Battle', exact: true }).click();
+  await page.getByRole('button', { name: /Fight/ }).click();
+  if (shots) await page.screenshot({ path: path.join(shots, 'battle.png') });
+  const over = page.getByRole('button', { name: 'Continue' });
+  for (let turn = 0; turn < 40 && !(await over.count()); turn++) {
+    await page.getByRole('button', { name: 'Strike' }).click();
+    await page.waitForTimeout(50);
+  }
+  await over.click();
+  await page.getByText('Highest stage cleared').waitFor();
+  await page.getByRole('button', { name: 'Quests' }).click();
+  await page.getByText('Win fights').waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'quests.png') });
   await app.close();
 
   ({ app, page } = await open(errors));
