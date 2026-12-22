@@ -43,14 +43,14 @@ class Profiles {
   info(id) {
     try {
       const raw = JSON.parse(fs.readFileSync(path.join(this.dir(id), 'profile.json'), 'utf8'));
-      return { id, name: cleanName(raw.name), lastPlayed: Number(raw.lastPlayed) || 0, hidden: raw.hidden === true };
+      return { id, name: cleanName(raw.name), lastPlayed: Number(raw.lastPlayed) || 0, hidden: raw.hidden === true, blurred: raw.blurred === true };
     } catch {
-      return fs.existsSync(path.join(this.dir(id), 'save.json')) ? { id, name: 'Recovered profile', lastPlayed: 0, hidden: false } : null;
+      return fs.existsSync(path.join(this.dir(id), 'save.json')) ? { id, name: 'Recovered profile', lastPlayed: 0, hidden: false, blurred: false } : null;
     }
   }
 
   write(id, info) {
-    fs.writeFileSync(path.join(this.dir(id), 'profile.json'), JSON.stringify({ name: info.name, lastPlayed: info.lastPlayed, hidden: !!info.hidden }));
+    fs.writeFileSync(path.join(this.dir(id), 'profile.json'), JSON.stringify({ name: info.name, lastPlayed: info.lastPlayed, hidden: !!info.hidden, blurred: !!info.blurred }));
   }
 
   // Most recently played first.
@@ -113,9 +113,19 @@ class Profiles {
 
   // A hidden profile keeps its game; it is only left off the list of players.
   setHidden(id, hidden) {
+    this.change(id, { hidden: !!hidden });
+  }
+
+  // Whether the name is smudged in the list of hidden users. Only the screen
+  // changes: the name is still stored as it is.
+  setBlurred(id, blurred) {
+    this.change(id, { blurred: !!blurred });
+  }
+
+  change(id, part) {
     const info = this.info(id);
     if (!info) throw new Error('No such profile.');
-    this.write(id, { ...info, hidden: !!hidden });
+    this.write(id, { ...info, ...part });
   }
 
   remove(id) {

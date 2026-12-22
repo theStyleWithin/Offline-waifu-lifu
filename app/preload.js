@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('game', {
   keepGuest: (name) => call('keepGuest', name),
   leave: () => call('leave'),
   setHidden: (id, hidden) => call('setHidden', id, hidden),
+  setBlurred: (id, blurred) => call('setBlurred', id, blurred),
   save: () => call('save'),
   sendCard: (cardId, target, move) => call('sendCard', cardId, target, move),
   act: (action, args) => call('act', action, args),

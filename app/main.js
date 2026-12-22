@@ -135,6 +135,7 @@ app.whenReady().then(() => {
     profiles.remove(id);
   });
   handle('setHidden', (id, hidden) => profiles.setHidden(id, !!hidden));
+  handle('setBlurred', (id, blurred) => profiles.setBlurred(id, !!blurred));
   handle('save', () => current().write());
   handle('sendCard', (cardId, target, move) => {
     const to = profiles.send(current(), cardId, { id: target.id, name: target.name }, !!move);
