@@ -8,7 +8,9 @@ make every card and add your own pictures. (The name is a working title.)
 
 ## Download
 
-Builds are made by the **Packages** workflow (Actions tab, newest run).
+Get the files from the
+[latest release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/latest).
+`SHA256SUMS` there lets you check a download.
 
 | System | File |
 |---|---|
@@ -18,7 +20,7 @@ Builds are made by the **Packages** workflow (Actions tab, newest run).
 | Arch, CachyOS, EndeavourOS, Manjaro | `.pacman` (`sudo pacman -U file.pacman`) |
 | Windows | `setup` `.exe` installs it; `portable` `.exe` runs as is and saves beside itself |
 
-Linux comes in x86_64 and ARM64. Android is planned. The builds are not code
+Linux comes in x86_64 and ARM64 (the ARM builds are untested). Android is planned. The builds are not code
 signed, so Windows may warn before running them.
 
 Flathub and AUR handoff notes are in [`packaging/`](packaging/). The author
