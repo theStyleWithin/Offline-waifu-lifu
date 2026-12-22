@@ -310,3 +310,19 @@ img.blurred { filter: blur(8px); }
 .tags button { padding: 1px 8px; font-size: 12px; border-radius: 999px; }
 .card[draggable="true"] { cursor: grab; }
 .card .body select { min-width: 0; width: 100%; }
+
+.mg-board .square, .star .hole, .solitaire .pc { user-select: none; }
+[draggable="true"].square, [draggable="true"].hole, [draggable="true"].pc { cursor: grab; }
+.mg-board .drop, .star .drop, .solitaire .drop { outline: 3px solid #fff; outline-offset: -3px; }
+.mg-board .square:focus-visible, .mg-board .square:focus { outline: 4px solid #fff; outline-offset: -4px; }
+.star .hole:focus-visible, .solitaire .pc:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+body.pad :focus { outline: 4px solid #ffd978; outline-offset: 1px; }
+
+.mg-table:has(.stack) { max-width: 720px; }
+.stack { display: flex; gap: 14px; align-items: flex-start; justify-content: center; }
+.stack > div { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.stack-board { width: min(30vw, 270px, calc((100vh - 250px) * 9 / 17)); aspect-ratio: 9 / 17; background: #17131f; border: 3px solid var(--border-strong); border-radius: 10px; }
+.stack > div:first-child .stack-board { cursor: pointer; border-color: var(--accent); }
+.stack-middle { min-width: 80px; }
+.stack-clock { font-size: 20px; text-align: center; }
+nav button.drop { outline: 3px dashed #ffd978; }

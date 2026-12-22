@@ -1,4 +1,4 @@
-/* global gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
+/* global settingsScreen, stackStop, keepFocus, gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -360,6 +360,8 @@ const makerCard = (redraw) => (c) => {
 };
 
 const views = {
+  // Settings draws itself; drawing again leaves it as it is.
+  settings: () => [...$('#view').children],
   swiper() {
     const out = [el('h2', { textContent: 'Swiper' })];
     if (!state.cards.length) {
@@ -608,12 +610,37 @@ async function choose(choice) {
   choosing = false;
 }
 
+const menuButtons = () => [...document.querySelectorAll('nav button[data-view]')];
+const usualMenu = menuButtons().map((n) => n.dataset.view);
+
+// Puts the menu in this player's order.
+function orderMenu() {
+  const nodes = new Map(menuButtons().map((n) => [n.dataset.view, n]));
+  const order = [...new Set([...state.menu, ...usualMenu])];
+  // Only moved when it differs, so that a button keeps the focus.
+  if (menuButtons().some((n, i) => n.dataset.view !== order[i])) for (const name of order) if (nodes.has(name)) $('#who').before(nodes.get(name));
+}
+
+// Any menu button can be dragged onto another to take its place.
+for (const node of menuButtons()) {
+  const name = node.dataset.view;
+  node.title = 'Drag to reorder';
+  dragSource(node, { kind: 'menu', id: name });
+  dropZone(node, (what) => what.kind === 'menu' && what.id !== name, (what) => {
+    const order = menuButtons().map((n) => n.dataset.view);
+    order.splice(order.indexOf(name), 0, ...order.splice(order.indexOf(what.id), 1));
+    act('menuArrange', { order });
+  });
+}
+
 function render() {
   if (!session) { vnStop(); return; }
+  orderMenu();
+  $('#settings').classList.toggle('active', view === 'settings');
   if (view !== 'vn') vnStop();
   if (view === 'swiper' && !state.encounter && state.cards.length) { act('draw'); return; }
   if (view === 'town' && !state.town) { act('foundTown'); return; }
-  $('#view').replaceChildren(...views[view]());
+  keepFocus(() => $('#view').replaceChildren(...views[view]()));
   $('#gold').textContent = `${state.gold} gold`;
   $('#who').textContent = session.guest ? 'Guest (not saved)' : session.name;
   for (const node of document.querySelectorAll('nav button[data-view]')) node.classList.toggle('active', node.dataset.view === view);
@@ -625,6 +652,7 @@ function remember() {
 }
 
 function show(name) {
+  stackStop();
   view = name;
   editing = null;
   sending = null;
@@ -658,9 +686,11 @@ function enter(loaded) {
 }
 
 $('#save').onclick = () => saveGame();
+$('#settings').onclick = () => settingsScreen();
 $('#switch').onclick = async () => {
   if (session && session.guest && state.cards.length && !confirm('Leave the guest game? It will be thrown away.')) return;
   try {
+    await stackStop();
     await game.leave();
     say('');
     startScreen();

@@ -1176,3 +1176,74 @@ test('cards and characters keep a chosen order, folders, tags and a series', () 
   store.act('folderDelete', { area: 'cards', id: folder });
   assert.strictEqual(store.state.cards[0].folder, undefined);
 });
+
+test('a mini game can be saved, left and continued', () => {
+  const Games = require('../src/games');
+  const store = owned({ rng: () => 0.5 });
+  const { id } = store.state.characters[0];
+  const move = () => {
+    const [first] = Games.checkersMoves(store.state.match.pos);
+    store.act('gameMove', { move: { from: first.from, path: first.path } });
+  };
+  store.act('gameStart', { kind: 'checkers', characterId: id });
+  move();
+  const board = store.state.match.pos.board;
+  store.act('gameSave');
+  assert.ok(store.state.match, 'saving keeps you in the game');
+  move();
+  // Leaving keeps the saved place, not what was played since.
+  store.act('gameExit');
+  const again = new Store(store.dir);
+  again.act('gameResume', { kind: 'checkers', characterId: id });
+  assert.deepStrictEqual([again.state.match.pos.board, again.state.saved.length], [board, 1]);
+  // A finished game leaves nothing to go back to.
+  again.act('gameResign');
+  assert.deepStrictEqual(again.state.saved, []);
+  again.act('gameStart', { kind: 'chess', characterId: id });
+  again.act('gameSave');
+  again.act('release', { id });
+  assert.deepStrictEqual([again.state.match, again.state.saved], [null, []]);
+});
+
+test('Waifu Stack-Off: rows score, the character plays, and only a finished board pays', () => {
+  const Stack = require('../src/stack');
+  let seed = 5;
+  const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pos = Stack.start(rng);
+  // A bar completing the bottom row, with a heart already in it.
+  pos.you.board.fill(1, 16 * 9, 16 * 9 + 6);
+  pos.you.board[16 * 9] = 11;
+  pos.you.piece = { kind: 1, heart: -1, rot: 0, x: 6, y: 0 };
+  const done = Stack.drop(pos.you, rng);
+  assert.deepStrictEqual([done.rows, done.hearts, pos.you.lines], [1, 1, 1]);
+  assert.ok(pos.you.score >= 260 && pos.you.board.every((c) => c === 0));
+  // Left to themselves they clear rows and last the whole clock out.
+  while (!Stack.result(pos)) Stack.tick(pos, 99.7, rng);
+  assert.ok(pos.them.lines > 0 && pos.them.score > 0);
+  assert.ok(Stack.normalize(pos));
+  assert.strictEqual(Stack.normalize({ ...pos, ms: -1 }), null);
+
+  const store = owned({ rng: () => 0.5 });
+  const { id } = store.state.characters[0];
+  const gold = store.state.gold;
+  store.act('gameStart', { kind: 'stack', characterId: id });
+  const boards = structuredClone(store.state.match.pos);
+  assert.throws(() => store.act('gameMove', { move: { pos: boards } }), /not allowed/);
+  boards.you.score = 500;
+  boards.ms = 1000;
+  store.act('gameSync', { pos: boards });
+  store.act('gameSave');
+  store.act('gameExit');
+  store.act('gameResume', { kind: 'stack', characterId: id });
+  assert.deepStrictEqual([store.state.match.pos.you.score, store.state.match.pos.ms], [500, 1000]);
+  boards.ms = Stack.LENGTH;
+  store.act('gameMove', { move: { pos: boards } });
+  assert.deepStrictEqual([store.state.match.over, store.state.gold], ['won', gold + 120]);
+});
+
+test('the menu keeps the order it is dragged into', () => {
+  const store = owned({ rng: () => 0.5 });
+  store.act('menuArrange', { order: ['games', 'swiper', 'games', 'nonsense'] });
+  assert.deepStrictEqual(store.state.menu, ['games', 'swiper']);
+  assert.deepStrictEqual(new Store(store.dir).state.menu, ['games', 'swiper']);
+});

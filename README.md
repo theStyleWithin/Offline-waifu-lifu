@@ -104,8 +104,16 @@ In the Card Maker, **Copy** puts a card in another profile and keeps it here.
    or drag the card. ← and → go back through skipped cards.
 3. **Collection**: search, filter and sort what you kept.
 - **Games**: pick a character and play chess, checkers, solitaire or Chinese
-  checkers. Playing raises their affection, winning pays gold, and losing gets
-  you called a loser.
+  checkers, or **Waifu Stack-Off**, a falling-block race for the high score.
+  Playing raises their affection, winning pays gold, and losing gets
+  you called a loser. **Save** keeps your place in a game and **Exit** leaves it, to be continued from
+  that place later. Play with the mouse (click or drag), the keyboard
+  (arrows, Enter, Esc) or a game controller, which also works on every screen:
+  direction pad to move, A to press, B to back out, shoulder buttons to change
+  screen. While a mini game, story or visual novel is being played, the
+  pad stays with it until you leave.
+- **Menu**: drag the buttons down the side into any order you like. **Settings** sits
+  at the bottom, and behind the cog wheel on the first screen.
 - **Folders and order**: drag cards in the Card Maker or the Collection to
   reorder them, or onto a folder to file them. Cards take tags and a series.
 4. **My Party**: keep several parties of up to six and choose which is active;

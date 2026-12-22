@@ -21,6 +21,15 @@ async function open(errors) {
 }
 
 (async () => {
+  // Push the pad every way, shoulders too: the focus must stay on the screen.
+  const stays = async () => {
+    const heading = await page.locator('nav button.active, nav button[aria-current]').allInnerTexts();
+    for (const press of ['left', 'up', 'down', 'right']) for (let i = 0; i < 8; i++) await page.evaluate((p) => padDo(p), press);
+    for (let i = 0; i < 12; i++) await page.evaluate(() => padDo('left'));
+    for (const press of ['previous', 'next']) await page.evaluate((p) => padDo(p), press);
+    assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest('#view'))), 'the pad left the screen');
+    assert.deepStrictEqual(await page.locator('nav button.active, nav button[aria-current]').allInnerTexts(), heading);
+  };
   const errors = [];
   const shots = process.env.OWL_SHOTS;
   let { app, page } = await open(errors);
@@ -169,6 +178,52 @@ async function open(errors) {
   // Each mini game opens and takes a move.
   await page.getByRole('button', { name: 'Games', exact: true }).click();
   await page.getByRole('button', { name: 'Pick Mira' }).click();
+  // A plugged-in controller is read: the shoulder buttons change screen.
+  await page.evaluate(() => {
+    window.pad = { mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+    navigator.getGamepads = () => [window.pad];
+    window.pad.buttons[5].pressed = true;
+    window.dispatchEvent(new Event('gamepadconnected'));
+  });
+  await page.getByRole('heading', { name: 'Battle' }).waitFor();
+  await page.evaluate(() => { window.pad.buttons[5].pressed = false; });
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { window.pad.buttons[4].pressed = true; });
+  await page.getByRole('heading', { name: 'Games' }).waitFor();
+  await page.evaluate(() => { navigator.getGamepads = () => []; });
+  // A game saved on the way out is still there to continue.
+  await page.getByRole('button', { name: 'Checkers', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Game saved.').waitFor();
+  await page.getByRole('button', { name: 'Exit', exact: true }).click();
+  await page.getByRole('button', { name: /^Continue Checkers with Mira/ }).click();
+  await page.getByRole('button', { name: 'Give up' }).click();
+  await page.getByRole('button', { name: 'Really give up?' }).click();
+  await page.getByRole('button', { name: 'Back to games' }).click();
+  // Waifu Stack-Off: play a few moves, save on the way out, and come back to it.
+  await page.getByRole('button', { name: 'Waifu Stack-Off', exact: true }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowUp', 'Space', 'ArrowRight', 'ArrowRight', 'Space']) await page.keyboard.press(key);
+  await page.getByRole('img', { name: 'Your board' }).click({ position: { x: 20, y: 100 } });
+  await page.waitForTimeout(3500);
+  if (shots) await page.screenshot({ path: path.join(shots, 'stack.png') });
+  // The pad moves blocks and never reaches the menu while the game runs.
+  for (const press of [...Array(12).fill('left'), 'previous', 'next']) await page.evaluate((p) => padDo(p), press);
+  assert.strictEqual(await page.getByRole('heading', { name: 'Waifu Stack-Off' }).count(), 1);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Game saved.').waitFor();
+  const saved = await page.locator('.stack strong').first().innerText();
+  // What is played after saving is given up by exiting.
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: 'Exit', exact: true }).click();
+  await page.getByRole('button', { name: 'Exit without saving?' }).click();
+  await page.getByRole('button', { name: /^Continue Waifu Stack-Off with Mira/ }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).waitFor();
+  assert.strictEqual(await page.locator('.stack strong').first().innerText(), saved);
+  await page.getByRole('button', { name: 'Give up' }).click();
+  await page.getByRole('button', { name: 'Really give up?' }).click();
+  await page.getByRole('button', { name: 'Back to games' }).click();
   // Every game's name fits inside its button.
   assert.ok(await page.locator('.menu-games button').evaluateAll((all) => all.every((b) => b.scrollWidth <= b.clientWidth)));
   if (shots) await page.screenshot({ path: path.join(shots, 'games-menu.png') });
@@ -176,10 +231,83 @@ async function open(errors) {
     await page.getByRole('button', { name, exact: true }).click();
     await page.locator('.opponent').waitFor();
     for (const label of moves) await page.getByRole('button', { name: label, exact: true }).click();
+    if (name === 'Chess') {
+      // Drag a piece with the mouse, then move another with the keyboard alone.
+      await page.locator('.square.moved').first().waitFor();
+      // Their replies vary, so take whatever move is allowed now.
+      const move = () => page.evaluate(() => Games.chessMoves(state.match.pos).find((m) => !m.promo));
+      const board = () => page.evaluate(() => JSON.stringify(state.match.pos.board));
+      const moved = (was) => page.waitForFunction((b) => JSON.stringify(state.match.pos.board) !== b, was);
+      const square = (i) => page.locator(`[data-key="s${i}"]`);
+      // The presses that walk from one square to another.
+      const walk = ({ from, to }) => [
+        ...Array(Math.abs((to >> 3) - (from >> 3))).fill((to >> 3) < (from >> 3) ? 'Up' : 'Down'),
+        ...Array(Math.abs((to & 7) - (from & 7))).fill((to & 7) < (from & 7) ? 'Left' : 'Right')];
+      let next = await move(), was = await board();
+      await square(next.from).dragTo(square(next.to));
+      await moved(was);
+      next = await move(); was = await board();
+      await square(next.from).focus();
+      for (const key of ['Enter', ...walk(next).map((d) => `Arrow${d}`), 'Enter']) await page.keyboard.press(key);
+      await moved(was);
+      // A controller's presses walk the board the same way.
+      next = await move(); was = await board();
+      await square(next.from).focus();
+      for (const press of ['press', ...walk(next).map((d) => d.toLowerCase()), 'press']) await page.evaluate((p) => padDo(p), press);
+      await moved(was);
+      // However far the pad is pushed, it stays with the game.
+      const inGame = () => page.evaluate(() => Boolean(document.activeElement.closest('#view .mg')));
+      for (const press of [...Array(14).fill('left'), ...Array(14).fill('down'), 'next', 'previous']) await page.evaluate((p) => padDo(p), press);
+      assert.ok(await inGame(), 'the pad left the game');
+      assert.strictEqual(await page.getByRole('heading', { name: 'Chess' }).count(), 1);
+      // Even after the mouse has been in the menu.
+      await page.getByRole('button', { name: 'Hotel', exact: true }).focus();
+      await page.evaluate(() => padDo('press'));
+      assert.ok(await inGame(), 'A pressed a menu button');
+      // Leaving hands the menu back.
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('Game saved.').waitFor();
+      await page.getByRole('button', { name: 'Exit', exact: true }).click();
+      await page.getByRole('heading', { name: 'Games', exact: true }).waitFor();
+      await page.getByRole('button', { name: /^Continue Chess with Mira/ }).focus();
+      for (let i = 0; i < 6; i++) await page.evaluate(() => padDo('left'));
+      assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest('nav'))), 'the menu stayed locked');
+      await page.getByRole('button', { name: /^Continue Chess with Mira/ }).click();
+    }
+    if (name === 'Checkers') {
+      await page.locator('[data-key="s40"]').dragTo(page.locator('[data-key="s33"]'));
+      await page.getByRole('button', { name: /^b4 your piece/ }).waitFor();
+    }
+    if (name === 'Chinese Checkers') {
+      const peg = page.locator('.star .hole[draggable="true"]').first();
+      await peg.dispatchEvent('dragstart', { dataTransfer: await page.evaluateHandle(() => new DataTransfer()) });
+      const end = await page.locator('.star .hole.can').first().getAttribute('data-key');
+      await peg.dragTo(page.locator(`[data-key="${end}"]`));
+      await page.locator('.star .hole.moved').first().waitFor();
+    }
     if (name === 'Chess') await page.locator('.square.moved').first().waitFor();
+    await stays();
+    if (name === 'Solitaire') {
+      // Draw until some card can be dragged onto a column, then drag it there.
+      const find = () => page.evaluate(() => [...document.querySelectorAll('.solitaire .pc[draggable="true"]')].map((card) => {
+        card.dispatchEvent(new DragEvent('dragstart', { dataTransfer: new DataTransfer() }));
+        const end = dragged.ends.find((x) => x.startsWith('column'));
+        return end ? { key: card.dataset.key, column: Number(end.slice(6)) } : null;
+      }).find(Boolean) || null);
+      let move = await find();
+      for (let i = 0; i < 60 && !move; i++) {
+        await page.getByRole('button', { name: 'Draw a card' }).click();
+        move = await find();
+      }
+      if (move) {
+        const before = await page.locator('.solitaire').innerText();
+        await page.locator(`[data-key="${move.key}"]`).dragTo(page.locator('.solitaire .column').nth(move.column).locator('button').last());
+        await page.waitForFunction((was) => document.querySelector('.solitaire').innerText !== was, before);
+      }
+    }
     if (shots) await page.screenshot({ path: path.join(shots, `game-${name.split(' ')[0].toLowerCase()}.png`), fullPage: true });
-    page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: 'Give up' }).click();
+    await page.getByRole('button', { name: 'Really give up?' }).click();
     await page.getByRole('button', { name: 'Back to games' }).click();
   }
   await page.getByRole('button', { name: 'Hotel', exact: true }).click();
@@ -239,6 +367,7 @@ async function open(errors) {
   await page.getByRole('button', { name: '▶ Play', exact: true }).click();
   await page.keyboard.press('ArrowRight');
   await page.getByText('A quiet field.').waitFor();
+  await stays();
   await page.getByRole('button', { name: '◀ My games' }).click();
   await page.getByRole('button', { name: '▶ Continue' }).waitFor();
   await page.getByLabel('Name of the new game').fill('Second game');
@@ -322,7 +451,9 @@ async function open(errors) {
   const box = page.locator('.vnp-box');
   await page.getByText('The lanterns are lit.').waitFor();
   await page.waitForTimeout(400);
-  await box.click();
+  // The pad turns the page, and stays with the novel.
+  await stays();
+  await page.evaluate(() => { document.querySelector('.vnp').focus(); padDo('press'); });
   await page.getByText('Will you walk with me?').waitFor();
   await page.waitForTimeout(900);
   if (shots) await page.screenshot({ path: path.join(shots, 'vn.png') });
@@ -447,10 +578,27 @@ async function open(errors) {
   await page.getByRole('button', { name: 'My Party' }).click();
   await page.getByRole('button', { name: 'Save game' }).click();
   await page.getByText('Game saved for Tester').waitFor();
+  // The menu is dragged into another order, and keeps it.
+  const menu = () => page.locator('nav button[data-view]').evaluateAll((all) => all.map((b) => b.dataset.view));
+  await page.locator('nav button[data-view="games"]').dragTo(page.locator('nav button[data-view="swiper"]'));
+  await page.waitForFunction(() => document.querySelector('nav button[data-view]').dataset.view === 'games');
+  const order = await menu();
+  assert.deepStrictEqual(order.slice(0, 3), ['games', 'swiper', 'party']);
+  // Settings is in the menu too, and Back returns to where you were.
+  await page.getByRole('button', { name: 'My Party' }).click();
+  await page.locator('#settings').click();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor();
+  await page.getByRole('tab', { name: 'Hidden users' }).click();
+  await page.getByRole('tab', { name: 'General' }).click();
+  await page.getByLabel('Interface size').waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'menu-settings.png') });
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByText('Mira #1 · Lv.').waitFor();
   await app.close();
 
   ({ app, page } = await open(errors));
   await page.getByRole('button', { name: 'Continue as Tester' }).click();
+  await page.waitForFunction(() => document.querySelector('nav button[data-view]').dataset.view === 'games');
   // It reopens where it was left.
   await page.getByText('Mira #1 · Lv.').waitFor();
   await page.getByRole('button', { name: 'Collection' }).click();

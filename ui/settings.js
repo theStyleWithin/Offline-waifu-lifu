@@ -1,4 +1,4 @@
-/* global game, el, button, say, startScreen, enter */
+/* global game, el, button, say, startScreen, enter, session, show, view:writable, vnStop, stackStop, state */
 'use strict';
 
 // Loaded once at startup, and again whenever it is changed.
@@ -12,8 +12,20 @@ function applyTheme() {
   document.documentElement.dataset.color = settings.color;
 }
 
+// The screen that was open when Settings was picked from the menu.
+let settingsFrom = 'swiper';
+
 async function settingsScreen(tab = 'general') {
   say('');
+  // With a game open the same screen is shown beside the menu.
+  if (session && view !== 'settings') {
+    settingsFrom = view;
+    await stackStop();
+    vnStop();
+    view = 'settings';
+    document.querySelector('#settings').classList.add('active');
+    for (const node of document.querySelectorAll('nav button[data-view]')) node.classList.remove('active');
+  }
   let about;
   let hidden;
   try {
@@ -90,6 +102,10 @@ async function settingsScreen(tab = 'general') {
     const open = button('Open', async () => {
       try {
         say('');
+        if (session) {
+          if (session.guest && state.cards.length && !confirm('Leave the guest game? It will be thrown away.')) return;
+          await game.leave();
+        }
         enter(await game.openProfile(p.id));
       } catch (error) {
         say(error.message);
@@ -107,9 +123,11 @@ async function settingsScreen(tab = 'general') {
     return node;
   }));
 
+  // Another screen may have been picked while this one was being read.
+  if (session && view !== 'settings') return;
   document.querySelector('#view').replaceChildren(el('div', { className: 'start' },
     el('h2', { textContent: 'Settings' }),
     tabs,
     ...(tab === 'hidden' ? hiddenUsers() : general()),
-    button('Back', () => startScreen(), 'primary')));
+    button('Back', () => (session ? show(settingsFrom) : startScreen()), 'primary')));
 }

@@ -39,7 +39,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], folders: { cards: [], characters: [] }, lineup: [], battle: null, match: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], folders: { cards: [], characters: [] }, lineup: [], menu: [], battle: null, match: null, saved: [], stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -437,20 +437,52 @@
   function settle(state, match, mood, rng) {
     const ch = findCharacter(state, match.characterId);
     match.line = Games.line(mood, rng);
+    // A finished game cannot be gone back to and won over again.
+    state.saved = state.saved.filter((m) => !savedAs(match.kind, match.characterId)(m));
     if (mood === 'quit') return;
     ch.bond = Math.min(MAX_BOND, ch.bond + { won: 3, draw: 2, lost: 1 }[mood]);
     if (mood === 'won') state.gold += Games.KINDS.find((k) => k.id === match.kind).gold;
   }
 
+  // Each character keeps one game of each kind set aside.
+  const savedAs = (kind, characterId) => (m) => m.kind === kind && m.characterId === characterId;
+
   function gameAction(state, action, args, rng) {
+    if (action === 'gameSave') {
+      const { match } = state;
+      if (!match || match.over) throw new Error('There is no game to save.');
+      state.saved = [...state.saved.filter((m) => !savedAs(match.kind, match.characterId)(m)), structuredClone(match)];
+      return 'Game saved.';
+    }
+    // Leaving keeps what was last saved, and nothing since.
+    if (action === 'gameExit') {
+      state.match = null;
+      return;
+    }
+    if (action === 'gameResume') {
+      const found = state.saved.find(savedAs(args.kind, args.characterId));
+      if (!found) throw new Error('That saved game is gone.');
+      if (state.match && !state.match.over) throw new Error('Save or finish the game you are in first.');
+      state.match = structuredClone(found);
+      return;
+    }
     if (action === 'gameStart') {
       findCharacter(state, args.characterId);
+      // A new game takes the place of the one set aside.
+      state.saved = state.saved.filter((m) => !savedAs(args.kind, args.characterId)(m));
       state.match = { ...Games.start(args.kind, rng), characterId: args.characterId, line: Games.line('start', rng) };
       return;
     }
     if (action === 'gameLeave') {
       if (state.match && !state.match.over) throw new Error('Finish the game, or give up, first.');
       state.match = null;
+      return;
+    }
+    if (action === 'gameSync') {
+      // The falling blocks run on screen, which hands the boards back to keep.
+      const { match } = state;
+      const kept = match && match.kind === 'stack' && !match.over && Games.normalize({ kind: 'stack', pos: args.pos });
+      if (kept && kept.pos.stamp === match.pos.stamp) match.pos = kept.pos;
       return;
     }
     if (!state.match) throw new Error('There is no game going.');
@@ -666,6 +698,7 @@
 
   function dropMembers(state, gone) {
     if (state.match && gone.has(state.match.characterId)) state.match = null;
+    state.saved = state.saved.filter((m) => !gone.has(m.characterId));
     for (const party of state.parties) {
       keepSlots(state, party.id, partySlots(state, party.id).map((p) => (gone.has(p) ? null : p)));
     }
@@ -728,6 +761,12 @@
   }
 
   // Folders, and the order things are dragged into.
+  // The main menu's buttons in the order the player likes them; screens left
+  // out keep their usual place after these.
+  function arrangeMenu(state, order) {
+    state.menu = [...new Set(Array.isArray(order) ? order : [])].filter((name) => VIEWS.includes(name));
+  }
+
   function arrangeAction(state, action, args, newId) {
     const { area } = args;
     if (!AREAS.includes(area)) throw new Error('Unknown action.');
@@ -853,6 +892,7 @@
       state.parties = saved;
       state.activeParty = active.id;
     }
+    arrangeMenu(state, raw.menu);
     state.lineup = [...new Set(Array.isArray(raw.lineup) ? raw.lineup : [])].filter((id) => state.characters.some((ch) => ch.id === id));
     for (const item of Items.ITEMS) {
       const owned = Math.min(count((raw.inventory || {})[item.id]), MAX_ITEMS);
@@ -876,9 +916,15 @@
       state.vns.push({ id: vn.id, name: String(vn.name || 'Visual novel').slice(0, 120), saves });
     }
     state.battle = Battle.normalize(raw.battle);
-    const match = Games.normalize(raw.match);
-    if (match && state.characters.some((ch) => ch.id === raw.match.characterId)) {
-      state.match = { ...match, characterId: raw.match.characterId, line: String(raw.match.line || '').slice(0, 200) };
+    const loadMatch = (from) => {
+      const match = Games.normalize(from);
+      if (!match || !state.characters.some((ch) => ch.id === from.characterId)) return null;
+      return { ...match, characterId: from.characterId, line: String(from.line || '').slice(0, 200) };
+    };
+    state.match = loadMatch(raw.match);
+    for (const from of Array.isArray(raw.saved) ? raw.saved : []) {
+      const match = loadMatch(from);
+      if (match && !match.over && !state.saved.some(savedAs(match.kind, match.characterId))) state.saved.push(match);
     }
     if (raw.place) setPlace(state, raw.place.view, raw.place.viewing);
     state.stage = count(raw.stage);
@@ -915,7 +961,7 @@
   // Every picture file the save points at.
   const artNames = (state) => [...new Set([...state.cards.map((c) => c.art), ...Story.pictures(state.stories)])];
 
-  const api = { arrangeAction, tagCard, inFolder, matches, MAX_FOLDERS, gameAction, MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
+  const api = { arrangeMenu, arrangeAction, tagCard, inFolder, matches, MAX_FOLDERS, gameAction, MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);
