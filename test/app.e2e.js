@@ -77,6 +77,12 @@ async function open(errors) {
   await page.getByRole('button', { name: 'Quests' }).click();
   await page.getByText('Win fights').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'quests.png') });
+  await page.getByRole('button', { name: 'Prize Wheels' }).click();
+  await page.getByRole('button', { name: 'Claim day 1' }).click();
+  await page.getByText('You got 200 gold.').waitFor();
+  await page.getByRole('button', { name: 'Spin Lucky Wheel 1 time', exact: true }).click();
+  await page.getByText(/You won /).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'wheels.png'), fullPage: true });
   await app.close();
 
   ({ app, page } = await open(errors));

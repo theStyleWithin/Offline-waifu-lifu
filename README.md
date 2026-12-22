@@ -36,7 +36,9 @@ npm run dist
 8. **Battle**: your party fights wild creatures, stage by stage. Elements matter,
    and town defense cuts the damage you take.
 9. **Quests**: no timers, nothing expires.
-10. **Backup**: save everything, pictures included, to one file.
+10. **Prize Wheels**: spend gold on spins, with the odds shown, and claim one free
+    reward a day.
+11. **Backup**: save everything, pictures included, to one file.
 
 Only use pictures you have the right to use, especially if you share a backup.
 
@@ -46,7 +48,7 @@ Only use pictures you have the right to use, especially if you share a backup.
 - [x] 2: items, daily trader, feeding, gifts, leveling
 - [x] 3: quests and battles
 - [x] 4: town, farms, missions
-- [ ] 5: prize wheels, daily rewards
+- [x] 5: prize wheels, daily rewards
 
 ## Tests
 

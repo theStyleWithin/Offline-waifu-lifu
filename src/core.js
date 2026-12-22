@@ -21,6 +21,7 @@
   const Town = typeof require === 'function' && typeof module !== 'undefined' ? require('./town') : root.Town;
   const Battle = typeof require === 'function' && typeof module !== 'undefined' ? require('./battle') : root.Battle;
   const Quests = typeof require === 'function' && typeof module !== 'undefined' ? require('./quests') : root.Quests;
+  const Wheels = typeof require === 'function' && typeof module !== 'undefined' ? require('./wheels') : root.Wheels;
   const TALLIES = ['met', 'kept', 'sold', 'fed', 'gifted', 'wins', 'missions', 'built', 'picked'];
   // Which stat each trait leans towards.
   const TRAIT_STAT = { Strong: 0, Perceptive: 1, Enduring: 2, Charismatic: 3, Intelligent: 4, Agile: 5, Lucky: 6 };
@@ -28,7 +29,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null, battle: null, stage: 0, tally: {}, claimed: {} };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null, battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 } };
   }
 
   function text(value, max) {
@@ -205,8 +206,41 @@
     state.tally[name] = (state.tally[name] || 0) + by;
   }
 
-  function addItem(state, id) {
-    state.inventory[id] = Math.min(MAX_ITEMS, (state.inventory[id] || 0) + 1);
+  function addItem(state, id, quantity = 1) {
+    state.inventory[id] = Math.min(MAX_ITEMS, (state.inventory[id] || 0) + quantity);
+  }
+
+  // Hands over gold or items and names what was given.
+  function give(state, prize, quantity) {
+    if (prize === 'gold') {
+      state.gold += quantity;
+      return `${quantity} gold`;
+    }
+    addItem(state, prize, quantity);
+    return `${quantity} × ${Items.byId(prize).name}`;
+  }
+
+  function spin(state, wheelId, times, rng) {
+    const wheel = Wheels.WHEELS.find((w) => w.id === wheelId);
+    if (!wheel || (times !== 1 && times !== 10)) throw new Error('No such spin.');
+    if (state.gold < wheel.cost * times) throw new Error('Not enough gold.');
+    state.gold -= wheel.cost * times;
+    const luck = partyStats(state).Luck;
+    const won = [];
+    let last = 0;
+    for (let i = 0; i < times; i++) {
+      last = Wheels.roll(wheel, luck, rng);
+      won.push(give(state, wheel.slices[last].prize, wheel.slices[last].quantity));
+    }
+    return { last, message: `You won ${won.join(', ')}.` };
+  }
+
+  function claimDaily(state, day) {
+    if (state.daily.last === day) throw new Error('Today’s reward is already claimed.');
+    const prizes = Wheels.DAILY[state.daily.count % Wheels.DAILY.length];
+    const won = prizes.map(([prize, quantity]) => give(state, prize, quantity));
+    state.daily = { last: day, count: state.daily.count + 1 };
+    return `You got ${won.join(' and ')}.`;
   }
 
   function battleStart(state, stage, rng) {
@@ -422,12 +456,14 @@
     state.stage = count(raw.stage);
     for (const name of TALLIES) if (count((raw.tally || {})[name])) state.tally[name] = raw.tally[name];
     for (const q of Quests.QUESTS) if (count((raw.claimed || {})[q.id])) state.claimed[q.id] = raw.claimed[q.id];
+    const daily = raw.daily || {};
+    state.daily = { last: String(daily.last || '').slice(0, 10), count: count(daily.count) };
     const met = raw.encounter;
     if (met && findCard(state, met.cardId)) state.encounter = { cardId: met.cardId, serial: count(met.serial) };
     return state;
   }
 
-  const api = { battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
+  const api = { spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);
