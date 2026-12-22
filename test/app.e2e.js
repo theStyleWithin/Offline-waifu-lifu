@@ -24,6 +24,18 @@ async function open(errors) {
   const errors = [];
   const shots = process.env.OWL_SHOTS;
   let { app, page } = await open(errors);
+  await page.getByRole('button', { name: 'Settings' }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'cog.png') });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByLabel('Interface size').selectOption('125');
+  await page.getByLabel('Spin the prize wheels').uncheck();
+  if (shots) await page.screenshot({ path: path.join(shots, 'settings.png') });
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  assert.strictEqual(await page.getByLabel('Interface size').inputValue(), '125');
+  assert.ok(!(await page.getByLabel('Spin the prize wheels').isChecked()));
+  await page.getByLabel('Interface size').selectOption('100');
+  await page.getByRole('button', { name: 'Back' }).click();
   // A guest game is thrown away on leaving.
   await page.getByRole('button', { name: 'Play as guest' }).click();
   await page.getByText('Guest (not saved)').waitFor();

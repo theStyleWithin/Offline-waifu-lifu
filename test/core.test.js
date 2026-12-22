@@ -472,3 +472,13 @@ test('sending to a new profile, or to nowhere', () => {
   assert.deepStrictEqual(profiles.list().map((p) => p.name), ['Ann', 'Cy']);
   assert.strictEqual(a.state.cards.length, 0);
 });
+
+test('settings are remembered, and nonsense falls back', () => {
+  const Settings = require('../app/settings');
+  const dir = tmp();
+  const plain = { size: 100, fullscreen: false, animations: true };
+  assert.deepStrictEqual(Settings.load(dir), plain);
+  Settings.save(dir, { size: 125, fullscreen: true, animations: false, extra: 1 });
+  assert.deepStrictEqual(Settings.load(dir), { size: 125, fullscreen: true, animations: false });
+  assert.deepStrictEqual(Settings.save(dir, { size: 5000, fullscreen: 'yes' }), plain);
+});

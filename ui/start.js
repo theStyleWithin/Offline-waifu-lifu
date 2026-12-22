@@ -1,5 +1,23 @@
-/* global game, session:writable, el, button, say, render, enter */
+/* global settings:writable, settingsScreen, game, session:writable, el, button, say, render, enter */
 'use strict';
+
+function cogIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(ns, 'svg');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  const teeth = document.createElementNS(ns, 'path');
+  // Eight teeth around a ring, with a hole in the middle.
+  const points = [];
+  for (let i = 0; i < 32; i++) {
+    const a = ((i - 0.5) / 32) * 2 * Math.PI;
+    const r = i % 4 < 2 ? 11 : 8.2;
+    points.push(`${(12 + r * Math.cos(a)).toFixed(2)},${(12 + r * Math.sin(a)).toFixed(2)}`);
+  }
+  teeth.setAttribute('d', `M${points.join('L')}Z M15.5,12a3.5,3.5 0 1,0 -7,0a3.5,3.5 0 1,0 7,0Z`);
+  teeth.setAttribute('fill-rule', 'evenodd');
+  icon.append(teeth);
+  return icon;
+}
 
 // The screen before the game: pick a profile, make one, or play as a guest.
 async function startScreen() {
@@ -7,6 +25,7 @@ async function startScreen() {
   document.body.classList.add('at-start');
   let profiles = [];
   try {
+    ({ settings } = await game.settings());
     profiles = await game.profiles();
   } catch (error) {
     say(error.message);
@@ -34,7 +53,13 @@ async function startScreen() {
       startScreen();
     }, 'quiet')));
 
-  document.querySelector('#view').replaceChildren(el('div', { className: 'start' },
+  // An SVG cog, so that it looks the same on every system.
+  const cog = button('', settingsScreen, 'cog');
+  cog.ariaLabel = 'Settings';
+  cog.title = 'Settings';
+  cog.append(cogIcon());
+
+  document.querySelector('#view').replaceChildren(cog, el('div', { className: 'start' },
     el('h2', { textContent: 'Who is playing?' }), ...rows, form,
     button('Play as guest', open(() => game.guest()), 'guest'),
     el('small', { textContent: 'A guest game is thrown away when you leave, unless you save it as a profile.' })));
