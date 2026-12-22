@@ -122,3 +122,37 @@ img.blurred { filter: blur(8px); }
 .browse .swiper { margin: 0; }
 .browse > button { font-size: 22px; padding: 14px 12px; }
 .hint { color: #aaa3c2; text-align: center; font-size: 13px; }
+.table { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; align-content: start; background: #2b2118; border-radius: 12px; padding: 10px; }
+.slot { position: relative; aspect-ratio: 3 / 4; min-width: 0; padding: 0; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.slot.bare { background: transparent; border: 1px dashed rgba(255, 255, 255, 0.12); }
+.slot.laid { border: 2px solid #e8dcc0; }
+.slot.down { background: repeating-linear-gradient(45deg, #5a3d6e, #5a3d6e 4px, #4a3160 4px, #4a3160 8px); border: 2px solid #c9a44c; }
+.slot.grass { background: #7fa24a; }
+.slot.path { background: #a88a5f; }
+.slot.forest { background: #35603f; }
+.slot.village { background: #b07c58; }
+.slot.water { background: #3f7fb5; }
+.slot.mountain { background: #6f6a75; }
+.slot.chosen { outline: 3px solid #ffd978; }
+.slot.can { box-shadow: 0 0 8px 2px #ffd978; }
+.slot .icon { font-size: 22px; pointer-events: none; }
+.slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.slot img.who { inset: auto 8% 4% 8%; width: 84%; height: 68%; border-radius: 4px; border: 1px solid #fff; }
+.slot .flag, .slot .note { position: absolute; top: 0; left: 2px; font-size: 12px; pointer-events: none; }
+.slot .note { left: auto; right: 2px; color: #fff; }
+.slot .piece { position: absolute; bottom: -2px; font-size: 28px; color: #fff; text-shadow: 0 0 3px #000, 0 2px 4px #000; pointer-events: none; }
+.slot.turning { animation: turn 0.35s ease-out; }
+@keyframes turn { from { transform: rotateY(90deg); } to { transform: rotateY(0); } }
+.talk { display: flex; gap: 14px; align-items: center; background: #25213a; border: 2px solid #c9a44c; border-radius: 12px; padding: 12px 16px; margin-top: 12px; min-height: 90px; }
+.talk .face { width: 60px; height: 80px; object-fit: cover; border-radius: 8px; flex: none; }
+.talk div { flex: 1; }
+.talk p { margin: 4px 0; white-space: pre-wrap; }
+.panel textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; color: inherit; background: #1b1827; border: 1px solid #413b5e; border-radius: 8px; padding: 8px; }
+/* Short windows: tighten the side menu so every button still fits. */
+@media (max-height: 900px) {
+  nav { gap: 4px; padding: 10px 12px; }
+  nav h1 { font-size: 17px; margin-bottom: 6px; }
+  nav button { padding-top: 4px; padding-bottom: 4px; }
+}
+/* While playing, the whole table and what is being said fit in the window. */
+.table.playing { width: 100%; max-width: max(420px, calc((100vh - 330px) * 1.12)); margin: 0 auto; box-sizing: border-box; }
