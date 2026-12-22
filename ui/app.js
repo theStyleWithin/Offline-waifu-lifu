@@ -2,6 +2,8 @@
 'use strict';
 
 let state = null;
+// The card being copied or moved, while its destination is being picked.
+let sending = null;
 // Who is playing, or null on the start screen.
 let session = null;
 let day;
@@ -61,6 +63,49 @@ const row = (item, detail, ...controls) => el('div', { className: 'item' },
   el('span', { className: 'icon', textContent: item.icon }),
   el('div', {}, el('strong', { textContent: item.name }), el('small', { textContent: detail })),
   ...controls);
+
+async function pickDestination(cardId, move) {
+  try {
+    say('');
+    const others = (await game.profiles()).filter((p) => p.id !== session.id);
+    sending = { cardId, move, others };
+    editing = null;
+    render();
+    $('main').scrollTop = 0;
+  } catch (error) {
+    say(error.message);
+  }
+}
+
+function sendPanel() {
+  const card = sending && cardById(sending.cardId);
+  if (!card) return '';
+  const { move, others } = sending;
+  const verb = move ? 'Move' : 'Copy';
+  const send = async (target) => {
+    try {
+      say('');
+      const reply = await game.sendCard(card.id, target, move);
+      state = reply.state;
+      sending = null;
+      render();
+      say(`${move ? 'Moved' : 'Copied'} ${card.name} to ${reply.to}.`);
+    } catch (error) {
+      say(error.message);
+    }
+  };
+  const name = el('input', { placeholder: 'New profile name', maxLength: 30, required: true, ariaLabel: 'New profile name' });
+  const form = el('form', { className: 'new-profile' }, name, el('button', { textContent: `${verb} to new profile` }));
+  form.onsubmit = (e) => { e.preventDefault(); send({ name: name.value }); };
+  return el('div', { className: 'send' },
+    el('h3', { textContent: `${verb} ${card.name} to which profile?` }),
+    el('small', { textContent: move
+      ? 'It leaves this profile, along with every character you collected from it, levels and all.'
+      : 'This profile keeps it. The other gets the card only, not the characters you collected.' }),
+    el('div', { className: 'filters' }, ...others.map((p) => button(`${verb} to ${p.name}`, () => send({ id: p.id }), 'primary'))),
+    form,
+    button('Cancel', () => { sending = null; render(); }, 'quiet'));
+}
 
 const isPack = (item) => item.effect === 'pack' || item.effect === 'rarepack';
 
@@ -255,11 +300,13 @@ const views = {
       else { editing = previous; submit.disabled = false; }
     };
     const list = state.cards.map((c) => tile(c, c.name, el('div', { className: 'row' },
-      button('Edit', () => { editing = c.id; render(); $('main').scrollTop = 0; }),
+      button('Edit', () => { editing = c.id; sending = null; render(); $('main').scrollTop = 0; }),
+      button('Move', () => pickDestination(c.id, true)),
+      button('Copy', () => pickDestination(c.id, false)),
       button('Delete', () => {
         if (confirm(`Delete ${c.name} and every copy you own?`)) { editing = null; act('deleteCard', { id: c.id }); }
       }))));
-    return [el('h2', { textContent: card.id ? `Edit ${card.name}` : 'Card Maker' }), form, el('div', { className: 'grid' }, ...list)];
+    return [el('h2', { textContent: card.id ? `Edit ${card.name}` : 'Card Maker' }), sendPanel(), form, el('div', { className: 'grid' }, ...list)];
   },
 
   backup() {
@@ -307,6 +354,7 @@ function remember() {
 function show(name) {
   view = name;
   editing = null;
+  sending = null;
   say('');
   render();
   remember();
@@ -317,6 +365,7 @@ function enter(loaded) {
   ({ state, day } = loaded);
   session = loaded.profile;
   editing = null;
+  sending = null;
   tab = 'food';
   Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' });
   Object.assign(townUi, { tab: 'map', plot: null });

@@ -54,6 +54,9 @@ Pick a profile on the first screen, make one, or play as a guest. Every change
 is saved as you go and the game reopens where you left it. A guest game is
 thrown away unless you press **Save game** and name it.
 
+In the Card Maker, **Copy** puts a card in another profile and keeps it here.
+**Move** takes the card, and the characters collected from it, to the other one.
+
 1. **Card Maker**: add a picture, name, rarity and the other details.
 2. **Swiper**: keep, sell or discard whoever shows up (arrow keys or drag).
 3. **Collection**: search, filter and sort what you kept.

@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('game', {
   keepGuest: (name) => call('keepGuest', name),
   leave: () => call('leave'),
   save: () => call('save'),
+  sendCard: (cardId, target, move) => call('sendCard', cardId, target, move),
   act: (action, args) => call('act', action, args),
   backup: () => call('backup'),
   restore: () => call('restore'),

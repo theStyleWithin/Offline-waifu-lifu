@@ -46,6 +46,15 @@ async function open(errors) {
   await page.getByText('Saved Mira.').waitFor();
   await page.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0));
   if (shots) await page.screenshot({ path: path.join(shots, 'maker.png') });
+  // Copy the card to a new profile; it stays here too.
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await page.getByLabel('New profile name').fill('Friend');
+  if (shots) await page.screenshot({ path: path.join(shots, 'send.png') });
+  await page.getByRole('button', { name: 'Copy to new profile' }).click();
+  await page.getByText('Copied Mira to Friend.').waitFor();
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Edit' }).waitFor();
   await page.getByRole('button', { name: 'Swiper' }).click();
   await page.getByText('Mira #1').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'swiper.png') });

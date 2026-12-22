@@ -116,6 +116,10 @@ app.whenReady().then(() => {
     profiles.remove(id);
   });
   handle('save', () => current().write());
+  handle('sendCard', (cardId, target, move) => {
+    const to = profiles.send(current(), cardId, { id: target.id, name: target.name }, !!move);
+    return { state: store.state, to };
+  });
   handle('act', (action, args) => {
     const state = current().act(action, args);
     return { state, result: store.result, day: store.today() };
