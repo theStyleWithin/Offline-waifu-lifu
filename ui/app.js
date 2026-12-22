@@ -1,4 +1,4 @@
-/* global traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, battleUi, wheelUi, game */
+/* global vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -339,6 +339,7 @@ const views = {
     return [el('h2', { textContent: 'Hotel' }), ...shown, list];
   },
   story: () => storyView(),
+  vn: () => vnView(),
   battle: () => battleView(),
   quests: () => questView(),
   wheels: () => wheelView(),
@@ -421,7 +422,8 @@ async function choose(choice) {
 }
 
 function render() {
-  if (!session) return;
+  if (!session) { vnStop(); return; }
+  if (view !== 'vn') vnStop();
   if (view === 'swiper' && !state.encounter && state.cards.length) { act('draw'); return; }
   if (view === 'town' && !state.town) { act('foundTown'); return; }
   $('#view').replaceChildren(...views[view]());
@@ -453,8 +455,10 @@ function enter(loaded) {
   tab = 'food';
   Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' });
   Object.assign(hotelFilters, { ...filters, sort: 'level' });
+  vnStop();
   Object.assign(storyUi, { id: null, mode: 'edit', brush: null, at: null, holding: null, line: 0, turned: new Set() });
-  Object.assign(townUi, { sim: 'town', tab: 'map', plot: null, brush: null, freeMap: 'town', crop: 'lemon' });
+  stopWatching();
+  Object.assign(townUi, { sim: 'town', tab: 'map', plot: null, brush: null, freeMap: 'town', crop: 'lemon', inside: null, room: 0, piece: 'bed', phase: 1, freeDay: 1, seen: {} });
   battleUi.stage = null;
   wheelUi.angle = {};
   view = state.place.view;

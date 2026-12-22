@@ -2,6 +2,7 @@
 (function (root) {
   'use strict';
   const Town = typeof require === 'function' && typeof module !== 'undefined' ? require('./town') : root.Town;
+  const Home = typeof require === 'function' && typeof module !== 'undefined' ? require('./home') : root.Home;
 
   // Produce is food from the game's item list. `seed` and `sell` are in gold.
   const CROPS = {
@@ -53,7 +54,7 @@
     if (!tile) throw new Error('There is nothing to clear.');
     const info = Town.TYPES[tile.type];
     // The lent RV was never paid for, so there is nothing to give back.
-    if (info.home) state.gold += tile.free ? 0 : Math.floor(info.gold / 2);
+    if (info.home) state.gold += (tile.free ? 0 : Math.floor(info.gold / 2)) + Home.worth(tile);
     else state.town.supplies += Math.floor(info.cost / 2);
     farm.tiles[index] = null;
     prune(farm);

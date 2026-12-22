@@ -27,4 +27,7 @@ contextBridge.exposeInMainWorld('game', {
   restore: () => call('restore'),
   exportStory: (id) => call('exportStory', id),
   importStory: () => call('importStory'),
+  vnImport: (replace) => call('vnImport', replace),
+  vnStory: (id) => call('vnStory', id),
+  vnExport: (id) => call('vnExport', id),
 });

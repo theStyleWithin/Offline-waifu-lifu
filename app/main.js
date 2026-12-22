@@ -46,7 +46,7 @@ function createWindow() {
   });
   // A guest is warned before losing a game that has something in it.
   window.on('close', (event) => {
-    if (!store || !store.profile.guest || !store.state.cards.length) return;
+    if (!store || !store.profile.guest || !(store.state.cards.length || store.state.stories.length || store.state.vns.length)) return;
     const answer = dialog.showMessageBoxSync(window, {
       type: 'warning', buttons: ['Keep playing', 'Quit and lose it'], defaultId: 0, cancelId: 0,
       message: 'This is a guest game and it will be thrown away.', detail: 'Use "Save game" to keep it as a profile.',
@@ -174,6 +174,25 @@ app.whenReady().then(() => {
     if (pick.canceled) return null;
     const title = target.importStory(pick.filePaths[0]);
     return { title, state: target.state };
+  });
+
+  handle('vnImport', async (replace) => {
+    const target = current();
+    const pick = await dialog.showOpenDialog(window, { properties: ['openFile'],
+      filters: [{ name: 'Visual novel', extensions: ['run', 'zip', 'html', 'json'] }, { name: 'All files', extensions: ['*'] }] });
+    if (pick.canceled) return null;
+    const name = await target.importVn(pick.filePaths[0], replace);
+    return { name, state: target.state };
+  });
+  handle('vnStory', (id) => current().vnStory(id));
+  handle('vnExport', async (id) => {
+    const source = current();
+    const vn = source.state.vns.find((v) => v.id === id);
+    const file = `${(vn ? vn.name : '').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'visual-novel'}.json`;
+    const pick = await dialog.showSaveDialog(window, { defaultPath: file, filters: [{ name: 'Visual novel story', extensions: ['json'] }] });
+    if (pick.canceled) return false;
+    source.exportVn(id, pick.filePath);
+    return true;
   });
 
   createWindow();

@@ -19,13 +19,14 @@
   const MAX_ITEMS = 999;
   const Items = typeof require === 'function' && typeof module !== 'undefined' ? require('./items') : root.Items;
   const Town = typeof require === 'function' && typeof module !== 'undefined' ? require('./town') : root.Town;
+  const Home = typeof require === 'function' && typeof module !== 'undefined' ? require('./home') : root.Home;
   const Story = typeof require === 'function' && typeof module !== 'undefined' ? require('./story') : root.Story;
   const Farm = typeof require === 'function' && typeof module !== 'undefined' ? require('./farm') : root.Farm;
   const Battle = typeof require === 'function' && typeof module !== 'undefined' ? require('./battle') : root.Battle;
   const Quests = typeof require === 'function' && typeof module !== 'undefined' ? require('./quests') : root.Quests;
   const Wheels = typeof require === 'function' && typeof module !== 'undefined' ? require('./wheels') : root.Wheels;
   // The screens a game can be reopened on.
-  const VIEWS = ['swiper', 'party', 'collection', 'character', 'items', 'trader', 'town', 'story', 'hotel', 'battle', 'quests', 'wheels', 'cards', 'backup'];
+  const VIEWS = ['swiper', 'party', 'collection', 'character', 'items', 'trader', 'town', 'story', 'vn', 'hotel', 'battle', 'quests', 'wheels', 'cards', 'backup'];
   const TALLIES = ['met', 'kept', 'sold', 'fed', 'gifted', 'wins', 'missions', 'built', 'picked'];
   // Which stat each trait leans towards.
   const TRAIT_STAT = { Strong: 0, Perceptive: 1, Enduring: 2, Charismatic: 3, Intelligent: 4, Agile: 5, Lucky: 6 };
@@ -33,7 +34,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -259,6 +260,8 @@
       if (state[other]) Town.moveOut(state[other], args.characterId);
     }
     else if (action === 'freeMoveOut') Town.moveOut(map, args.characterId);
+    else if (action === 'freeDecorate') Home.decorate(map.tiles[args.index], args.room, args.cell, args.item, null);
+    else if (action === 'freeSurface') Home.surface(map.tiles[args.index], args.room, args.wall, args.floor);
     else throw new Error('Unknown action.');
     state[key] = map;
     return '';
@@ -299,6 +302,15 @@
     return '';
   }
 
+  // Furniture, wallpaper and floors in a home in the town or on the farm.
+  function insideHome(state, action, args) {
+    const map = args.map === 'farm' ? state.farm : state.town;
+    if (!map) throw new Error('There is no home there.');
+    if (action === 'decorate') Home.decorate(map.tiles[args.index], args.room, args.cell, args.item, state);
+    else Home.surface(map.tiles[args.index], args.room, args.wall, args.floor);
+    return '';
+  }
+
   // One change to the town. Returns what to tell the player.
   function townAction(state, action, args, rng) {
     if (action === 'foundTown') {
@@ -310,6 +322,7 @@
     const town = state.town;
     if (!town) throw new Error('There is no town yet.');
     if (action.startsWith('farm')) return farmAction(state, action, args);
+    if (action === 'decorate' || action === 'surface') return insideHome(state, action, args);
     if (action === 'moveIn' || action === 'moveOut') return moveHome(state, action, args);
     if (action === 'build') {
       Town.build(town, args.index, args.type, state);
@@ -358,7 +371,7 @@
       const run = story.done ? 'play' : 'test';
       if (args.restart || !story[run]) Story.begin(story, run);
     }
-    else if (action === 'storyStep') Story.step(story, args.index, story.done ? 'play' : 'test');
+    else if (action === 'storyStep') return Story.step(story, args.index, story.done ? 'play' : 'test');
     else if (action === 'storyFlee') Story.flee(story, story.done ? 'play' : 'test');
     else if (action === 'storyFight') {
       const names = (one) => one.name || (one.unknown ? 'Unknown character' : (findCard(state, one.cardId) || { name: 'Someone' }).name);
@@ -377,8 +390,32 @@
     else if (action === 'storyMove') { building(); Story.move(story, args.from, args.to); }
     else if (action === 'storyEdit') { building(); Story.edit(story, args.index, args.changes, state.cards); }
     else if (action === 'storyStart') { building(); Story.setStart(story, args.index); }
+    else if (action === 'storyMapAdd') { building(); Story.addMap(story, args.name); }
+    else if (action === 'storyMapName') { building(); Story.renameMap(story, args.map, args.name); }
+    else if (action === 'storyMapDelete') { building(); Story.deleteMap(story, args.map); }
     else throw new Error('Unknown action.');
     return '';
+  }
+
+  // Visual novels: the story itself is a file beside the save; this is its slot.
+  const MAX_VNS = 100;
+  const SAVE_KEY = /^(auto|slot[1-6]|speed|vol)$/;
+  const MAX_SAVE = 400000;
+
+  function vnAction(state, action, args) {
+    const vn = state.vns.find((v) => v.id === args.id);
+    if (!vn) throw new Error('That visual novel is gone.');
+    if (action === 'vnDelete') state.vns = state.vns.filter((v) => v !== vn);
+    else if (action === 'vnRename') vn.name = String(args.name || '').trim().slice(0, 120) || vn.name;
+    else if (action === 'vnKeep') {
+      if (!SAVE_KEY.test(args.key) || typeof args.value !== 'string' || args.value.length > MAX_SAVE) throw new Error('That could not be saved.');
+      vn.saves[args.key] = args.value;
+    } else throw new Error('Unknown action.');
+  }
+
+  function addVn(state, id, name) {
+    if (state.vns.length >= MAX_VNS) throw new Error(`There is room for ${MAX_VNS} visual novels. Delete one first.`);
+    state.vns.push({ id, name: String(name).slice(0, 120), saves: {} });
   }
 
   function setPlace(state, view, viewing) {
@@ -645,6 +682,12 @@
       const story = Story.normalize(game, state.cards, id);
       if (story) state.stories.push(story);
     });
+    for (const vn of Array.isArray(raw.vns) ? raw.vns.slice(0, MAX_VNS) : []) {
+      if (!vn || !ID.test(vn.id || '') || state.vns.some((v) => v.id === vn.id)) continue;
+      const saves = Object.fromEntries(Object.entries(vn.saves || {})
+        .filter(([key, value]) => SAVE_KEY.test(key) && typeof value === 'string' && value.length <= MAX_SAVE));
+      state.vns.push({ id: vn.id, name: String(vn.name || 'Visual novel').slice(0, 120), saves });
+    }
     state.battle = Battle.normalize(raw.battle);
     if (raw.place) setPlace(state, raw.place.view, raw.place.viewing);
     state.stage = count(raw.stage);
@@ -681,7 +724,7 @@
   // Every picture file the save points at.
   const artNames = (state) => [...new Set([...state.cards.map((c) => c.art), ...Story.pictures(state.stories)])];
 
-  const api = { setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
+  const api = { vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

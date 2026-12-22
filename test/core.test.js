@@ -904,3 +904,161 @@ test('roles keep age and gender and can be auto-filled from another deck', () =>
   assert.deepStrictEqual([game().tiles[0].unknown, game().tiles[0].role], [true, 'r1']);
   assert.throws(() => other.act('storyCast', { id: game().id, role: 'r9', cardId: '' }), /no such role/);
 });
+
+const VN = require('./vnfixture');
+
+test('a visual novel is read out of every kind of export without running it', async () => {
+  const dir = tmp();
+  for (const [file, bytes] of Object.entries(VN.exports())) {
+    fs.writeFileSync(path.join(dir, file), bytes);
+    const store = new Store(tmp());
+    assert.strictEqual(await store.importVn(path.join(dir, file)), 'Lantern Night', file);
+    assert.strictEqual(store.vnStory(store.state.vns[0].id).scenes[0].steps[0].text, 'The lanterns are lit.', file);
+  }
+  fs.writeFileSync(path.join(dir, 'other.zip'), Buffer.from('PK\u0003\u0004 not really'));
+  fs.writeFileSync(path.join(dir, 'other.run'), '#!/bin/sh\ntail -c +50 "$0" | tar xz\nnot an archive at all, just text');
+  fs.writeFileSync(path.join(dir, 'other.json'), 'nonsense');
+  const store = new Store(tmp());
+  for (const file of ['other.zip', 'other.run', 'other.json']) await assert.rejects(store.importVn(path.join(dir, file)), /visual novel/i, file);
+  assert.deepStrictEqual(store.state.vns, []);
+});
+
+test('each visual novel keeps its own saves through update, export and backup', async () => {
+  const dir = tmp();
+  const file = path.join(dir, 'story.json');
+  fs.writeFileSync(file, VN.json());
+  const store = new Store(tmp());
+  await store.importVn(file);
+  const { id } = store.state.vns[0];
+  store.act('vnKeep', { id, key: 'auto', value: '{"scene":"s1"}' });
+  assert.throws(() => store.act('vnKeep', { id, key: '__proto__', value: 'x' }), /saved/);
+  store.act('vnRename', { id, name: 'Mine' });
+  fs.writeFileSync(file, VN.json('A new first line.'));
+  await store.importVn(file, id);
+  const again = new Store(store.dir);
+  assert.deepStrictEqual([again.state.vns[0].name, again.state.vns[0].saves.auto], ['Mine', '{"scene":"s1"}']);
+  assert.strictEqual(again.vnStory(id).scenes[0].steps[0].text, 'A new first line.');
+  const out = path.join(dir, 'out.json');
+  store.exportVn(id, out);
+  const other = new Store(tmp());
+  await other.importVn(out);
+  assert.strictEqual(other.state.vns.length, 1);
+  const backup = path.join(dir, 'backup.json');
+  store.backup(backup);
+  other.restore(backup);
+  assert.strictEqual(other.vnStory(id).scenes[0].steps[0].text, 'A new first line.');
+  assert.strictEqual(fs.readdirSync(other.vnDir).length, 1);
+  store.act('vnDelete', { id });
+  assert.deepStrictEqual(fs.readdirSync(store.vnDir), []);
+});
+
+test('homes can be decorated, and the gold comes back', () => {
+  const Home = require('../src/home');
+  const store = owned();
+  const who = store.state.characters[0].id;
+  store.act('foundTown');
+  const index = store.state.town.tiles.findIndex((t) => !t);
+  store.act('build', { index, type: 'cottage' });
+  const gold = store.state.gold;
+  const at = { map: 'town', index, room: 1 };
+  store.act('decorate', { ...at, cell: 20, item: 'bed' });
+  store.act('decorate', { ...at, cell: 1, item: 'window' });
+  store.act('surface', { ...at, wall: 'sage', floor: 'tatami' });
+  assert.strictEqual(store.state.gold, gold - 80);
+  assert.throws(() => store.act('decorate', { ...at, cell: 2, item: 'bed' }), /floor/);
+  assert.throws(() => store.act('decorate', { ...at, room: 2, cell: 20, item: 'bed' }), /room/);
+  store.act('decorate', { ...at, cell: 20, item: 'sofa' });
+  assert.strictEqual(store.state.gold, gold - 70);
+  const again = new Store(store.dir);
+  assert.deepStrictEqual(again.state.town.tiles[index].inside[1].items[20], { id: 'sofa', paid: 50 });
+  assert.strictEqual(again.state.town.tiles[index].inside[1].wall, 'sage');
+  assert.strictEqual(Home.rooms(again.state.town.tiles[index]).length, 2);
+  again.act('moveIn', { map: 'town', index, characterId: who });
+  again.act('clearPlot', { index });
+  assert.strictEqual(again.state.gold, gold - 70 + 300 + 70);
+
+  // Free Build never touches gold.
+  again.act('freePaint', { map: 'town', index, type: 'castle' });
+  const before = again.state.gold;
+  again.act('freeDecorate', { map: 'town', index, room: 7, cell: 30, item: 'piano' });
+  assert.strictEqual(again.state.gold, before);
+  assert.strictEqual(again.state.freeTown.tiles[index].inside[7].items[30].paid, 0);
+});
+
+test('residents have a day of their own that changes nothing', () => {
+  const Life = require('../src/life');
+  const store = owned();
+  const who = store.state.characters[0].id;
+  store.act('foundTown');
+  const index = store.state.town.tiles.findIndex((t) => !t);
+  store.act('build', { index, type: 'cottage' });
+  store.act('moveIn', { map: 'town', index, characterId: who });
+  const before = JSON.stringify(store.state);
+  const days = [0, 1, 2, 3].map((phase) => Life.schedule(store.state.town, 1, phase));
+  assert.strictEqual(JSON.stringify(store.state), before);
+  assert.deepStrictEqual(Life.schedule(store.state.town, 1, 1), days[1]);
+  for (const [phase, lines] of days.entries()) {
+    assert.strictEqual(lines.length, 1);
+    assert.ok(lines[0].text.length > 3 && lines[0].home === index, `phase ${phase}`);
+  }
+  assert.strictEqual(days[3][0].at, index);
+});
+
+test('a story joins maps with doors, hides items, locks cards and ends', () => {
+  const Story = require('../src/story');
+  const store = new Store(tmp());
+  const id = store.act('storyNew', { title: 'Keys' }) && store.state.stories[0].id;
+  const lay = (index, changes) => {
+    store.act('storyPaint', { id, index, kind: 'grass' });
+    if (changes) store.act('storyEdit', { id, index, changes });
+  };
+  const story = () => store.state.stories[0];
+  const other = Story.SIZE;
+  store.act('storyMapAdd', { id, name: 'Cellar' });
+  lay(0);
+  lay(1, { lines: 'Take this.', chest: 'Brass key' });
+  lay(12);
+  lay(13, { needs: { item: 'Brass key' }, locked: 'It is locked.' });
+  lay(other + 5);
+  lay(other + 17, { text: 'A note.' });
+  lay(other + 6, { needs: { at: other + 17 } });
+  lay(other + 7, { ending: true });
+  lay(other + 18);
+  store.act('storyEdit', { id, index: 13, changes: { door: other + 5 } });
+  assert.strictEqual(story().tiles[other + 5].door, 13);
+  store.act('storyStart', { id, index: 0 });
+  store.act('storyPlay', { id });
+  const go = (index) => {
+    store.act('storyStep', { id, index });
+    return story().test;
+  };
+  assert.strictEqual(go(12).at, 12);
+  assert.strictEqual(go(13).at, 12);
+  go(0);
+  assert.deepStrictEqual(go(1).items, ['Brass key']);
+  assert.strictEqual(go(13).at, other + 5);
+  assert.strictEqual(go(other + 6).at, other + 5);
+  go(other + 17);
+  go(other + 18);
+  go(other + 6);
+  assert.strictEqual(go(other + 7).ended, true);
+  assert.throws(() => store.act('storyStep', { id, index: other + 6 }), /over/);
+
+  // Shared whole, with its maps and links.
+  const file = path.join(tmp(), 'keys.owlstory');
+  store.exportStory(id, file);
+  const friend = new Store(tmp());
+  friend.importStory(file);
+  const got = friend.state.stories[0];
+  assert.deepStrictEqual(got.maps, ['Map 1', 'Cellar']);
+  assert.deepStrictEqual([got.tiles[13].door, got.tiles[13].needs, got.tiles[1].chest, got.tiles[other + 6].needs, got.tiles[other + 7].ending],
+    [other + 5, { item: 'Brass key' }, 'Brass key', { at: other + 17 }, true]);
+  assert.strictEqual(new Store(store.dir).state.stories[0].test.ended, true);
+
+  // Moving a card takes its links along; deleting a map drops them.
+  store.act('storyMove', { id, from: other + 5, to: other + 30 });
+  assert.strictEqual(story().tiles[13].door, other + 30);
+  store.act('storyMapDelete', { id, map: 1 });
+  assert.deepStrictEqual([story().tiles.length, story().tiles[13].door, story().test], [Story.SIZE, undefined, null]);
+  assert.throws(() => store.act('storyMapDelete', { id, map: 0 }), /one map/);
+});

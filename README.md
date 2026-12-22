@@ -64,6 +64,9 @@ Under **Town** you can buy homes with gold and move your characters into them.
 On the **Farm**, residents work the fields; selling what they grow earns gold
 (your first RV and lemon seeds are free), or feed it to characters or the town. **Free Build** has its own town and farm where
 everything is free.
+**Go inside** a home to choose wallpaper and floors and set out furniture, room
+by room. Residents have days of their own: pick a time or press **Watch the
+day** to see them walk about, work, rest and go home. It is only for watching.
 
 **Story** holds card RPGs you build yourself, each in its own named slot.
 Playtest one while you build it, then mark it finished to play it with saved
@@ -77,6 +80,15 @@ walk it with your piece as the cards turn over.
 Cards can hold fights: turn-based battles with shared gems, against enemies
 made from your cards. Each game has its own heroes, which you can copy from
 My Party.
+A story can have several maps joined by doors, treasure to pick up, cards that
+stay locked until you carry an item or have visited someone, and an ending.
+
+**Visual Novel** plays what you make with
+[Sudo Make Visual Novel](https://github.com/theStyleWithin/sudo-make-art).
+Import its Linux `.run` or Windows `.zip` export (nothing in it is run); each
+gets its own slot, saves as you read, and can be updated or exported again as
+one `.json` story file. The player is taken from Sudo Make Visual Novel, under
+its own licence, which is kept at the top of those files.
 
 In the Card Maker, the eye on a card blurs its art everywhere in the game.
 
