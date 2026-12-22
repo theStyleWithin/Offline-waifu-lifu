@@ -1240,3 +1240,10 @@ test('Waifu Stack-Off: rows score, the character plays, and only a finished boar
   store.act('gameMove', { move: { pos: boards } });
   assert.deepStrictEqual([store.state.match.over, store.state.gold], ['won', gold + 120]);
 });
+
+test('the menu keeps the order it is dragged into', () => {
+  const store = owned({ rng: () => 0.5 });
+  store.act('menuArrange', { order: ['games', 'swiper', 'games', 'nonsense'] });
+  assert.deepStrictEqual(store.state.menu, ['games', 'swiper']);
+  assert.deepStrictEqual(new Store(store.dir).state.menu, ['games', 'swiper']);
+});

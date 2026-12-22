@@ -39,7 +39,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], folders: { cards: [], characters: [] }, lineup: [], battle: null, match: null, saved: [], stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], folders: { cards: [], characters: [] }, lineup: [], menu: [], battle: null, match: null, saved: [], stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -761,6 +761,12 @@
   }
 
   // Folders, and the order things are dragged into.
+  // The main menu's buttons in the order the player likes them; screens left
+  // out keep their usual place after these.
+  function arrangeMenu(state, order) {
+    state.menu = [...new Set(Array.isArray(order) ? order : [])].filter((name) => VIEWS.includes(name));
+  }
+
   function arrangeAction(state, action, args, newId) {
     const { area } = args;
     if (!AREAS.includes(area)) throw new Error('Unknown action.');
@@ -886,6 +892,7 @@
       state.parties = saved;
       state.activeParty = active.id;
     }
+    arrangeMenu(state, raw.menu);
     state.lineup = [...new Set(Array.isArray(raw.lineup) ? raw.lineup : [])].filter((id) => state.characters.some((ch) => ch.id === id));
     for (const item of Items.ITEMS) {
       const owned = Math.min(count((raw.inventory || {})[item.id]), MAX_ITEMS);
@@ -954,7 +961,7 @@
   // Every picture file the save points at.
   const artNames = (state) => [...new Set([...state.cards.map((c) => c.art), ...Story.pictures(state.stories)])];
 
-  const api = { arrangeAction, tagCard, inFolder, matches, MAX_FOLDERS, gameAction, MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
+  const api = { arrangeMenu, arrangeAction, tagCard, inFolder, matches, MAX_FOLDERS, gameAction, MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

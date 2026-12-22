@@ -578,10 +578,18 @@ async function open(errors) {
   await page.getByRole('button', { name: 'My Party' }).click();
   await page.getByRole('button', { name: 'Save game' }).click();
   await page.getByText('Game saved for Tester').waitFor();
+  // The menu is dragged into another order, and keeps it.
+  const menu = () => page.locator('nav button[data-view]').evaluateAll((all) => all.map((b) => b.dataset.view));
+  await page.locator('nav button[data-view="games"]').dragTo(page.locator('nav button[data-view="swiper"]'));
+  await page.waitForFunction(() => document.querySelector('nav button[data-view]').dataset.view === 'games');
+  const order = await menu();
+  assert.deepStrictEqual(order.slice(0, 3), ['games', 'swiper', 'party']);
+  await page.getByRole('button', { name: 'My Party' }).click();
   await app.close();
 
   ({ app, page } = await open(errors));
   await page.getByRole('button', { name: 'Continue as Tester' }).click();
+  await page.waitForFunction(() => document.querySelector('nav button[data-view]').dataset.view === 'games');
   // It reopens where it was left.
   await page.getByText('Mira #1 · Lv.').waitFor();
   await page.getByRole('button', { name: 'Collection' }).click();

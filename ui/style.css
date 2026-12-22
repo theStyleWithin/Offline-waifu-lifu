@@ -325,3 +325,4 @@ body.pad :focus { outline: 4px solid #ffd978; outline-offset: 1px; }
 .stack > div:first-child .stack-board { cursor: pointer; border-color: var(--accent); }
 .stack-middle { min-width: 80px; }
 .stack-clock { font-size: 20px; text-align: center; }
+nav button.drop { outline: 3px dashed #ffd978; }
