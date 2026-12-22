@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const core = require('../src/core');
+const VnStory = require('../src/vnstory');
+const { storyText } = require('./vnimport');
 
 const MAX_ART_BYTES = 20 * 1024 * 1024;
 const MAX_GAME_BYTES = 300 * 1024 * 1024;
@@ -20,11 +22,13 @@ class Store {
   constructor(dir, { rng = Math.random, now = Date.now } = {}) {
     this.dir = dir;
     this.artDir = path.join(dir, 'art');
+    this.vnDir = path.join(dir, 'vn');
     this.file = path.join(dir, 'save.json');
     this.rng = rng;
     this.now = now;
     this.notice = '';
     fs.mkdirSync(this.artDir, { recursive: true });
+    fs.mkdirSync(this.vnDir, { recursive: true });
     this.state = this.load();
   }
 
@@ -71,6 +75,48 @@ class Store {
     }
   }
 
+  vnFile(id) {
+    return path.join(this.vnDir, `${id}.json`);
+  }
+
+  removeUnusedVns() {
+    const used = new Set(this.state.vns.map((v) => `${v.id}.json`));
+    for (const name of fs.readdirSync(this.vnDir)) {
+      if (!used.has(name)) fs.rmSync(path.join(this.vnDir, name), { force: true });
+    }
+  }
+
+  // The story of one slot, checked again on the way out.
+  vnStory(id) {
+    if (!this.state.vns.some((v) => v.id === id)) throw new Error('That visual novel is gone.');
+    return VnStory.parse(fs.readFileSync(this.vnFile(id), 'utf8'));
+  }
+
+  // Adds a visual novel, or replaces the story in a slot and keeps its saves.
+  async importVn(source, replace) {
+    const text = await storyText(source);
+    let story;
+    try {
+      story = VnStory.parse(text);
+    } catch (error) {
+      throw new Error(error instanceof SyntaxError ? 'No visual novel was found in that file.' : error.message);
+    }
+    const next = structuredClone(this.state);
+    const held = replace ? next.vns.find((v) => v.id === replace) : null;
+    if (replace && !held) throw new Error('That visual novel is gone.');
+    const id = held ? held.id : crypto.randomUUID();
+    if (!held) core.addVn(next, id, story.name);
+    fs.writeFileSync(this.vnFile(id), JSON.stringify({ app: 'sudo-make-vn', kind: 'vn', v: 1, ...story }));
+    this.state = next;
+    this.write();
+    return held ? held.name : story.name;
+  }
+
+  exportVn(id, target) {
+    this.vnStory(id);
+    fs.copyFileSync(this.vnFile(id), target);
+  }
+
   // The date on this computer's clock, which decides the trader's deals.
   today() {
     const d = new Date(this.now());
@@ -98,7 +144,8 @@ class Store {
         fs.rmSync(path.join(this.artDir, art), { force: true });
         throw error;
       }
-    } else if (action.startsWith('story')) {
+    } else if (action.startsWith('vn')) core.vnAction(next, action, args);
+    else if (action.startsWith('story')) {
       // storyNew answers with the new game's id; a fight with how it ended.
       result = core.storyAction(next, action, args, newId, this.rng);
     }
@@ -125,6 +172,7 @@ class Store {
     this.result = result;
     this.write();
     if (['saveCard', 'deleteCard', 'storyArt', 'storyEdit', 'storyPaint', 'storyDelete'].includes(action)) this.removeUnusedArt();
+    if (action === 'vnDelete') this.removeUnusedVns();
     return this.state;
   }
 
@@ -181,7 +229,11 @@ class Store {
       const file = path.join(this.artDir, name);
       if (fs.existsSync(file)) art[name] = fs.readFileSync(file).toString('base64');
     }
-    fs.writeFileSync(target, JSON.stringify({ state: this.state, art }));
+    const vns = {};
+    for (const { id } of this.state.vns) {
+      if (fs.existsSync(this.vnFile(id))) vns[id] = fs.readFileSync(this.vnFile(id), 'utf8');
+    }
+    fs.writeFileSync(target, JSON.stringify({ state: this.state, art, vns }));
   }
 
   restore(source) {
@@ -193,12 +245,20 @@ class Store {
       if (!imageType(bytes)) throw new Error(`The backup is missing the picture for ${card ? card.name : 'a story card'}.`);
       return [name, bytes];
     });
+    const vns = state.vns.map(({ id, name }) => {
+      const text = (data.vns || {})[id];
+      if (typeof text !== 'string') throw new Error(`The backup is missing the visual novel ${name}.`);
+      VnStory.parse(text);
+      return [id, text];
+    });
     // Keep what is about to be replaced, in case the wrong file was picked.
     this.backup(path.join(this.dir, 'before-restore.json'));
     for (const [name, bytes] of pictures) fs.writeFileSync(path.join(this.artDir, name), bytes);
+    for (const [id, text] of vns) fs.writeFileSync(this.vnFile(id), text);
     this.state = state;
     this.write();
     this.removeUnusedArt();
+    this.removeUnusedVns();
     return this.state;
   }
 }

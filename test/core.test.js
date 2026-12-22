@@ -904,3 +904,50 @@ test('roles keep age and gender and can be auto-filled from another deck', () =>
   assert.deepStrictEqual([game().tiles[0].unknown, game().tiles[0].role], [true, 'r1']);
   assert.throws(() => other.act('storyCast', { id: game().id, role: 'r9', cardId: '' }), /no such role/);
 });
+
+const VN = require('./vnfixture');
+
+test('a visual novel is read out of every kind of export without running it', async () => {
+  const dir = tmp();
+  for (const [file, bytes] of Object.entries(VN.exports())) {
+    fs.writeFileSync(path.join(dir, file), bytes);
+    const store = new Store(tmp());
+    assert.strictEqual(await store.importVn(path.join(dir, file)), 'Lantern Night', file);
+    assert.strictEqual(store.vnStory(store.state.vns[0].id).scenes[0].steps[0].text, 'The lanterns are lit.', file);
+  }
+  fs.writeFileSync(path.join(dir, 'other.zip'), Buffer.from('PK\u0003\u0004 not really'));
+  fs.writeFileSync(path.join(dir, 'other.run'), '#!/bin/sh\ntail -c +50 "$0" | tar xz\nnot an archive at all, just text');
+  fs.writeFileSync(path.join(dir, 'other.json'), 'nonsense');
+  const store = new Store(tmp());
+  for (const file of ['other.zip', 'other.run', 'other.json']) await assert.rejects(store.importVn(path.join(dir, file)), /visual novel/i, file);
+  assert.deepStrictEqual(store.state.vns, []);
+});
+
+test('each visual novel keeps its own saves through update, export and backup', async () => {
+  const dir = tmp();
+  const file = path.join(dir, 'story.json');
+  fs.writeFileSync(file, VN.json());
+  const store = new Store(tmp());
+  await store.importVn(file);
+  const { id } = store.state.vns[0];
+  store.act('vnKeep', { id, key: 'auto', value: '{"scene":"s1"}' });
+  assert.throws(() => store.act('vnKeep', { id, key: '__proto__', value: 'x' }), /saved/);
+  store.act('vnRename', { id, name: 'Mine' });
+  fs.writeFileSync(file, VN.json('A new first line.'));
+  await store.importVn(file, id);
+  const again = new Store(store.dir);
+  assert.deepStrictEqual([again.state.vns[0].name, again.state.vns[0].saves.auto], ['Mine', '{"scene":"s1"}']);
+  assert.strictEqual(again.vnStory(id).scenes[0].steps[0].text, 'A new first line.');
+  const out = path.join(dir, 'out.json');
+  store.exportVn(id, out);
+  const other = new Store(tmp());
+  await other.importVn(out);
+  assert.strictEqual(other.state.vns.length, 1);
+  const backup = path.join(dir, 'backup.json');
+  store.backup(backup);
+  other.restore(backup);
+  assert.strictEqual(other.vnStory(id).scenes[0].steps[0].text, 'A new first line.');
+  assert.strictEqual(fs.readdirSync(other.vnDir).length, 1);
+  store.act('vnDelete', { id });
+  assert.deepStrictEqual(fs.readdirSync(store.vnDir), []);
+});

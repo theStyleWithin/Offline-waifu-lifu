@@ -257,6 +257,35 @@ async function open(errors) {
   await page.getByRole('button', { name: '◀ My games' }).click();
   if (shots) await page.screenshot({ path: path.join(shots, 'story-games.png') });
   await page.getByRole('button', { name: 'Town', exact: true }).click();
+  // Visual novel: blank, then a Linux export is imported and read to its choice.
+  await page.getByRole('button', { name: 'Visual Novel', exact: true }).click();
+  await page.getByText('Nothing here yet.').waitFor();
+  const novel = path.join(data, 'lantern.run');
+  fs.writeFileSync(novel, require('./vnfixture').exports()['lantern-linux.run']);
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+  }, novel);
+  await page.getByRole('button', { name: 'Import a visual novel' }).click();
+  await page.getByRole('button', { name: '▶ Play' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  const box = page.locator('.vnp-box');
+  await page.getByText('The lanterns are lit.').waitFor();
+  await page.waitForTimeout(400);
+  await box.click();
+  await page.getByText('Will you walk with me?').waitFor();
+  await page.waitForTimeout(900);
+  if (shots) await page.screenshot({ path: path.join(shots, 'vn.png') });
+  const shown = await page.locator('.vnp-spr img').evaluate((img) => img.complete && img.naturalWidth > 0);
+  if (!shown) throw new Error('the character picture did not load');
+  await box.click();
+  await page.getByRole('button', { name: 'Yes' }).waitFor();
+  await page.getByRole('button', { name: '◀ Visual novels' }).click();
+  await page.getByRole('button', { name: '▶ Continue' }).click();
+  await page.locator('.vnp-title').getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Yes' }).click();
+  await page.getByText('Thank you.').waitFor();
+  await page.getByRole('button', { name: '◀ Visual novels' }).click();
+  await page.getByRole('button', { name: 'Town', exact: true }).click();
   // Free Build: paint every home and move someone in.
   await page.getByRole('tab', { name: 'Free Build' }).click();
   const plot = (row, column) => page.getByRole('button', { name: new RegExp(`^Plot ${row},${column}:`) });

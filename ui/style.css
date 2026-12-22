@@ -173,3 +173,5 @@ img.blurred { filter: blur(8px); }
 .fighter .face { width: 66px; height: 88px; object-fit: cover; border-radius: 8px; }
 .face.unknown { display: flex; align-items: center; justify-content: center; font-size: 30px; }
 .side-name { text-align: center; color: #aaa3c2; margin: 0 0 4px; }
+.vn-screen.vnp { width: 100%; height: calc(100vh - 110px); min-height: 360px; border-radius: 12px; overflow: hidden; }
+.game > input { max-width: 260px; }
