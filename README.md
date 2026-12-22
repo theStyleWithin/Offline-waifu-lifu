@@ -4,7 +4,25 @@ A card collecting game that runs on your own computer. No account, no internet
 connection, no shop that takes money. It ships with no cards and no art: you
 make every card and add your own pictures. (The name is a working title.)
 
-## Run it
+## Download
+
+Builds are made by the **Packages** workflow (Actions tab, newest run).
+
+| System | File |
+|---|---|
+| Any Linux | `.AppImage` (make it executable and run it), or `.tar.gz` |
+| Debian, Ubuntu, Mint, Pop!_OS | `.deb` |
+| Fedora, openSUSE | `.rpm` |
+| Arch, CachyOS, EndeavourOS, Manjaro | `.pacman` (`sudo pacman -U file.pacman`) |
+| Windows | `setup` `.exe` installs it; `portable` `.exe` runs as is and saves beside itself |
+
+Linux comes in x86_64 and ARM64. Android is planned. The builds are not code
+signed, so Windows may warn before running them.
+
+Flathub and AUR handoff notes are in [`packaging/`](packaging/). The author
+maintains neither.
+
+## Run from source
 
 You need [Node.js](https://nodejs.org) 22 or newer.
 
@@ -16,10 +34,14 @@ npm install
 npm start
 ```
 
-To build a standalone app for the system you are on (output in `dist/`):
+To build the packages yourself (output in `dist/`):
 
 ```bash
-npm run dist
+npm run dist:linux
+```
+
+```bash
+npm run dist:win
 ```
 
 ## Playing

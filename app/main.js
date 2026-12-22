@@ -4,8 +4,10 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Store } = require('./store');
 
-// Tests point this at a throwaway folder.
-if (process.env.OWL_DATA_DIR) app.setPath('userData', process.env.OWL_DATA_DIR);
+// The portable Windows build keeps its saves beside the .exe. Tests use a throwaway folder.
+const { OWL_DATA_DIR, PORTABLE_EXECUTABLE_DIR } = process.env;
+if (OWL_DATA_DIR) app.setPath('userData', OWL_DATA_DIR);
+else if (PORTABLE_EXECUTABLE_DIR) app.setPath('userData', path.join(PORTABLE_EXECUTABLE_DIR, 'OfflineWaifuLife-data'));
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'art', privileges: { standard: true, secure: true } }]);
 
@@ -38,6 +40,18 @@ function createWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.loadFile(page);
+  // Package tests: confirm the game screen really draws, then quit.
+  if (process.env.OWL_SMOKE) {
+    window.webContents.once('did-finish-load', async () => {
+      const drawn = await window.webContents.executeJavaScript(`new Promise((done) => {
+        const look = () => (document.querySelector('#view h2') ? done(true) : setTimeout(look, 100));
+        setTimeout(() => done(false), 15000);
+        look();
+      })`);
+      console.log(drawn ? 'smoke ok' : 'smoke failed');
+      app.exit(drawn ? 0 : 1);
+    });
+  }
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

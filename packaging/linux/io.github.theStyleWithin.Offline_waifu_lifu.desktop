@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Offline Waifu Life
+Comment=A card collecting game where you make every card
+Exec=offline-waifu-life %U
+Icon=io.github.theStyleWithin.Offline_waifu_lifu
+Terminal=false
+Categories=Game;CardGame;
+StartupWMClass=offline-waifu-life
