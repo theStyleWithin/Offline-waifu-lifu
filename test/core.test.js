@@ -757,7 +757,7 @@ test('story pictures are kept, backed up and cleared away', () => {
   assert.ok(!fs.existsSync(store.artPath(art)));
 });
 
-test('a game can be exported and imported without adding cards', () => {
+test('a shared game keeps its words but not its maker\'s characters', () => {
   const { store, id, on } = withGame();
   add(store, { name: 'Mira' });
   const [mira] = store.state.cards;
@@ -773,10 +773,18 @@ test('a game can be exported and imported without adding cards', () => {
   const other = new Store(tmp());
   assert.strictEqual(other.importStory(file), 'Quest');
   const [game] = other.state.stories;
-  assert.deepStrictEqual([game.done, game.play, game.cast[0].name, other.state.cards.length], [true, null, 'Mira', 0]);
+  assert.deepStrictEqual([game.done, game.play, other.state.cards.length], [true, null, 0]);
+  assert.deepStrictEqual(game.tiles[1], { kind: 'grass', lines: ['Hi.'], unknown: true });
+  const sent = fs.readFileSync(file, 'utf8');
+  assert.ok(!sent.includes('Mira') && !sent.includes(mira.id) && !sent.includes(mira.art));
   assert.notStrictEqual(game.tiles[0].art, store.state.stories[0].tiles[0].art);
-  assert.ok(fs.existsSync(other.artPath(game.tiles[0].art)) && fs.existsSync(other.artPath(game.cast[0].art)));
+  assert.ok(fs.existsSync(other.artPath(game.tiles[0].art)));
   assert.deepStrictEqual(new Store(other.dir).state.stories, other.state.stories);
+  // The new owner puts their own character in that place.
+  add(other, { name: 'Nova' });
+  other.act('storyDone', { id: game.id, done: false });
+  other.act('storyEdit', { id: game.id, index: 1, changes: { cardId: other.state.cards[0].id } });
+  assert.deepStrictEqual(other.state.stories[0].tiles[1], { kind: 'grass', lines: ['Hi.'], cardId: other.state.cards[0].id });
   other.importStory(file);
   assert.strictEqual(new Set(other.state.stories.map((g) => g.id)).size, 2);
 

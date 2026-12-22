@@ -27,8 +27,10 @@ async function storyQuiet(action, args) {
 
 const picture = (art, className) => el('img', { src: `art://card/${art}`, alt: '', draggable: false, className: `${className} ${artClass(art)}`.trim() });
 
-// Who stands on a card: from this game's own cast, or the player's cards.
-const whoIs = (tile) => (tile.cardId ? Story.person(storyNow(), state.cards, tile.cardId) : null);
+// Who stands on a card. A shared game arrives with its characters unknown.
+const UNKNOWN = { name: 'Unknown character', art: null };
+const whoIs = (tile) => (tile.unknown ? UNKNOWN : tile.cardId ? cardById(tile.cardId) : null);
+const portrait = (who, className) => (who.art ? picture(who.art, className) : el('span', { className: `${className} unknown`, textContent: '?' }));
 
 // The front of a map card. A character standing on it is drawn over the land.
 function cardFace(tile) {
@@ -36,7 +38,7 @@ function cardFace(tile) {
   const who = whoIs(tile);
   return [
     tile.art ? picture(tile.art, 'land') : el('span', { className: 'icon', textContent: info.icon }),
-    who ? picture(who.art, 'who') : null,
+    who ? portrait(who, 'who') : null,
     !who && (tile.lines || tile.text) ? el('span', { className: 'note', textContent: '✎' }) : null,
   ];
 }
@@ -90,9 +92,9 @@ function cardEditor(story, index) {
   const narration = el('textarea', { value: tile.text || '', rows: 3, maxLength: 600, ariaLabel: 'Narrator', placeholder: 'What the narrator says here' });
   narration.onchange = () => storyQuiet('storyEdit', save({ text: narration.value }));
   const who = el('select', { ariaLabel: 'Character on this card' }, el('option', { value: '', textContent: 'Nobody' }),
-    ...[...story.cast, ...state.cards.filter((c) => !story.cast.some((o) => o.id === c.id))]
-      .map((c) => el('option', { value: c.id, textContent: c.name })));
-  who.value = tile.cardId || '';
+    ...(tile.unknown ? [el('option', { value: 'unknown', textContent: UNKNOWN.name })] : []),
+    ...state.cards.map((c) => el('option', { value: c.id, textContent: c.name })));
+  who.value = tile.unknown ? 'unknown' : tile.cardId || '';
   who.onchange = () => act('storyEdit', save({ cardId: who.value }));
   const talk = el('textarea', { value: (tile.lines || []).join('\n'), rows: 5, ariaLabel: 'Dialogue', placeholder: 'What they say, one line per row' });
   talk.onchange = () => storyQuiet('storyEdit', save({ lines: talk.value }));
@@ -105,7 +107,7 @@ function cardEditor(story, index) {
   panel.append(el('h3', { textContent: `${Story.KINDS[tile.kind].name}${story.start === index ? ' · the piece starts here' : ''}` }),
     el('label', { textContent: 'Narrator' }), narration,
     el('label', { textContent: 'Character' }), who,
-    ...(state.cards.length || story.cast.length ? [] : [el('small', { textContent: 'Make cards in the Card Maker to put characters here.' })]),
+    ...(state.cards.length ? [] : [el('small', { textContent: 'Make cards in the Card Maker to put characters here.' })]),
     el('label', { textContent: 'Dialogue' }), talk,
     el('label', { className: 'tick' }, blocks, 'Blocks the way'),
     el('label', { textContent: 'Own picture' }), file,
@@ -192,6 +194,8 @@ function storyEditor() {
   const empty = !story.tiles.some(Boolean);
   return [
     el('h2', { textContent: 'Build' }),
+    ...(story.tiles.some((t) => t && t.unknown)
+      ? [el('p', { textContent: 'Cards marked ? held someone else\'s character. Select one and choose who takes their place.' })] : []),
     el('div', { className: 'filters' }, button('◀ My games', () => { openStory(null, 'edit'); render(); }), title, play),
     el('p', { textContent: play.disabled
       ? `${empty ? 'A blank table. Nothing to play yet: you build the world.' : 'Not playable yet.'} Lay some cards, then use Start to choose where your piece begins.`
@@ -221,7 +225,7 @@ function storyTalk(tile) {
   const who = whoIs(tile);
   const said = [...(tile.text ? [['', tile.text]] : []), ...(tile.lines || []).map((line) => [who ? who.name : '', line])];
   const box = el('div', { className: 'talk' });
-  if (who) box.append(picture(who.art, 'face'));
+  if (who) box.append(portrait(who, 'face'));
   if (!said.length) {
     box.append(el('p', { textContent: 'Nothing stirs here.' }));
     return box;

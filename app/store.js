@@ -128,7 +128,7 @@ class Store {
   exportStory(id, target) {
     const game = core.exportStory(this.state, id);
     const art = {};
-    for (const name of new Set([...game.tiles.filter((t) => t && t.art).map((t) => t.art), ...game.cast.map((c) => c.art)])) {
+    for (const name of new Set(game.tiles.filter((t) => t && t.art).map((t) => t.art))) {
       const file = path.join(this.artDir, name);
       if (fs.existsSync(file)) art[name] = fs.readFileSync(file).toString('base64');
     }
@@ -148,8 +148,7 @@ class Store {
     }
     const game = data && data.format === 'owl-story' && data.version === 1 ? data.game : null;
     if (!game || !Array.isArray(game.tiles)) throw refuse();
-    const cast = (Array.isArray(game.cast) ? game.cast : []).filter(Boolean);
-    const wanted = [...game.tiles.filter((t) => t && t.art), ...cast];
+    const wanted = game.tiles.filter((t) => t && t.art);
     const renamed = new Map();
     try {
       for (const item of wanted) {
@@ -160,7 +159,7 @@ class Store {
         item.art = renamed.get(item.art);
       }
       const next = structuredClone(this.state);
-      const title = core.importStory(next, { ...game, cast }, () => crypto.randomUUID());
+      const title = core.importStory(next, game, () => crypto.randomUUID());
       this.state = next;
       this.write();
       this.removeUnusedArt();

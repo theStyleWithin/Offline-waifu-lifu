@@ -204,6 +204,16 @@ async function open(errors) {
   await page.getByText('Exported The First Quest.').waitFor();
   await page.getByRole('button', { name: 'Import a game' }).click();
   await page.getByText('Imported The First Quest.').waitFor();
+  // In the copy the character is unknown until someone takes their place.
+  const copy = page.locator('.game').last();
+  await copy.getByRole('button', { name: 'Back to development' }).click();
+  await copy.getByRole('button', { name: '✎ Build' }).click();
+  await page.getByRole('button', { name: 'Card 3,3: Grass with Unknown character' }).click();
+  await page.getByRole('button', { name: /Select$/ }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'story-unknown.png') });
+  await page.getByLabel('Character on this card').selectOption({ label: 'Mira' });
+  await page.getByRole('button', { name: 'Card 3,3: Grass with Mira' }).waitFor();
+  await page.getByRole('button', { name: '◀ My games' }).click();
   if (shots) await page.screenshot({ path: path.join(shots, 'story-games.png') });
   await page.getByRole('button', { name: 'Town', exact: true }).click();
   // Free Build: paint every home and move someone in.

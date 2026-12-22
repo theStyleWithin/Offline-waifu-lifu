@@ -635,21 +635,18 @@
     return state;
   }
 
-  // A game as it is shared: the map and the characters on it, without progress.
+  // A game as it is shared: the map and the words, without characters or progress.
   function exportStory(state, id) {
     const story = state.stories.find((s) => s.id === id);
     if (!story) throw new Error('That game is gone.');
-    const used = [...new Set(story.tiles.map((t) => t && t.cardId).filter(Boolean))];
-    const cast = used.map((cardId) => Story.person(story, state.cards, cardId)).map((c) => ({ id: c.id, name: c.name, art: c.art }));
     const { title, done, start, tiles } = story;
-    return structuredClone({ title, done, start, tiles, cast });
+    return structuredClone({ title, done, start, tiles: Story.shared(tiles) });
   }
 
-  // An imported game gets a slot of its own. Its characters stay inside it and
-  // are not added to the player's cards.
+  // An imported game gets a slot of its own and never touches the player's cards.
   function importStory(state, game, newId) {
     if (state.stories.length >= Story.MAX_GAMES) throw new Error(`There is room for ${Story.MAX_GAMES} games. Delete one first.`);
-    const story = Story.normalize({ ...game, play: null, test: null }, [], newId());
+    const story = Story.normalize({ ...game, tiles: Story.shared(game.tiles.map((t) => t || null)), play: null, test: null }, [], newId());
     if (!story) throw new Error('That is not a game from here.');
     state.stories.push(story);
     return story.title;
