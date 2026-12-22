@@ -104,6 +104,7 @@ class Store {
     }
     else if (action === 'deleteCard') core.deleteCard(next, args.id);
     else if (action === 'blurCard') core.blurCard(next, args.id);
+    else if (action === 'cardTraits') core.setTraits(next, args.id, args);
     else if (action === 'draw') core.draw(next, this.rng);
     else if (action === 'skip') core.skip(next, this.rng);
     else if (action === 'back') core.back(next);

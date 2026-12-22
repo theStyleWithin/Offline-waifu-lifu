@@ -25,7 +25,7 @@
   // `play` is the player's progress in a finished game and `test` is a
   // playtest of one still being built, so testing never touches progress.
   const name = (value) => String(value || '').trim().slice(0, 60);
-  const blank = (id, title) => ({ id, title: name(title) || 'Untitled story', done: false, party: [], tiles: Array(SIZE).fill(null), start: null, play: null, test: null });
+  const blank = (id, title) => ({ id, title: name(title) || 'Untitled story', done: false, party: [], roles: {}, tiles: Array(SIZE).fill(null), start: null, play: null, test: null });
   const kind = (id) => (Object.hasOwn(KINDS, id) ? KINDS[id] : null);
   const walkable = (tile) => !!tile && !tile.blocks;
   const playable = (story) => !!story && story.start !== null && walkable(story.tiles[story.start]);
@@ -98,12 +98,78 @@
   const count = (value, min, max) => (Number.isInteger(value) ? Math.min(max, Math.max(min, value)) : min);
   const hero = (cardId, level) => ({ cardId, level: count(level, 1, 100) });
 
+  // A character's age and gender, both optional. Gender is whatever is typed.
+  function traits(raw) {
+    const out = {};
+    const age = raw && raw.age !== '' && raw.age !== null ? Number(raw.age) : NaN;
+    if (Number.isInteger(age) && age >= 0 && age <= 9999) out.age = age;
+    const gender = String((raw && raw.gender) || '').trim().slice(0, 30);
+    if (gender) out.gender = gender;
+    return out;
+  }
+
+  // A role is a character a shared game needs; the places holding one share a key.
+  const ROLE = /^r[0-9]{1,4}$/;
+  const places = (story) => story.tiles.flatMap((tile) => (tile ? [tile, ...(tile.foes || [])] : []));
+
+  function rolesIn(story) {
+    const found = new Map();
+    for (const place of places(story)) {
+      if (!place.role) continue;
+      const role = found.get(place.role) || { key: place.role, count: 0, cardId: '', line: '', ...story.roles[place.role] };
+      role.count += 1;
+      if (place.cardId) role.cardId = place.cardId;
+      if (!role.line && place.lines) [role.line] = place.lines;
+      found.set(place.role, role);
+    }
+    return [...found.values()].sort((a, b) => Number(a.key.slice(1)) - Number(b.key.slice(1)));
+  }
+
+  // Puts one card in every place a role appears, or empties them again.
+  function assign(story, key, cardId, cards) {
+    const held = places(story).filter((place) => place.role === key);
+    if (!held.length) throw new Error('This game has no such role.');
+    if (cardId && !cards.some((c) => c.id === cardId)) throw new Error('Choose one of your cards.');
+    for (const place of held) {
+      if (cardId) {
+        place.cardId = cardId;
+        delete place.unknown;
+      } else {
+        delete place.cardId;
+        place.unknown = true;
+      }
+    }
+  }
+
+  // Fills empty roles with cards of the same gender and the closest age. A card
+  // under 18 never goes into an adult's role, nor an adult into a child's.
+  function autoCast(story, cards) {
+    const open = rolesIn(story).filter((role) => !role.cardId);
+    const used = new Set(rolesIn(story).map((role) => role.cardId));
+    let filled = 0;
+    for (const role of open) {
+      if (role.age === undefined && !role.gender) continue;
+      const gender = String(role.gender || '').toLowerCase();
+      const gap = (card) => (role.age === undefined ? 0 : Math.abs(card.age - role.age));
+      const [best] = cards
+        .filter((c) => !gender || String(c.gender || '').toLowerCase() === gender)
+        .filter((c) => role.age === undefined || (c.age !== undefined && (c.age < 18) === (role.age < 18)))
+        .sort((a, b) => used.has(a.id) - used.has(b.id) || gap(a) - gap(b));
+      if (!best) continue;
+      assign(story, role.key, best.id, cards);
+      used.add(best.id);
+      filled += 1;
+    }
+    return { filled, open: open.length };
+  }
+
   // An enemy is a card of the player's, a name, or both.
   function foe(raw, cards) {
     if (!raw) return null;
     const out = { name: name(raw.name), strength: count(raw.strength, 1, 10) };
     if (cards.some((c) => c.id === raw.cardId)) out.cardId = raw.cardId;
     else if (raw.unknown === true || raw.cardId === 'unknown') out.unknown = true;
+    if (ROLE.test(raw.role || '')) out.role = raw.role;
     return out.name || out.cardId || out.unknown || count(raw.strength, 0, 10) ? out : null;
   }
   const foes = (value, cards) => (Array.isArray(value) ? value : []).map((raw) => foe(raw, cards)).filter(Boolean).slice(0, MAX_FOES);
@@ -231,6 +297,7 @@
       if (changes.cardId && !cards.some((c) => c.id === changes.cardId)) throw new Error('That card no longer exists.');
       set(tile, 'cardId', changes.cardId);
       delete tile.unknown;
+      delete tile.role;
     }
     if ('foes' in changes) set(tile, 'foes', foes(changes.foes, cards));
     if ('blocks' in changes) set(tile, 'blocks', !!changes.blocks);
@@ -281,7 +348,10 @@
   function prune(stories, cards) {
     for (const story of stories) {
       for (const tile of story.tiles) {
-        if (tile && tile.cardId && !cards.some((c) => c.id === tile.cardId)) delete tile.cardId;
+        if (tile && tile.cardId && !cards.some((c) => c.id === tile.cardId)) {
+          delete tile.cardId;
+          if (tile.role) tile.unknown = true;
+        }
         for (const enemy of (tile && tile.foes) || []) {
           if (enemy.cardId && !cards.some((c) => c.id === enemy.cardId)) {
             delete enemy.cardId;
@@ -302,15 +372,29 @@
 
   const pictures = (stories) => stories.flatMap((story) => story.tiles.filter((t) => t && t.art).map((t) => t.art));
 
-  // The map as it is shared: a character is someone else's card, so only the
-  // fact that somebody stands there goes with it, along with what they say.
-  const anonymous = ({ cardId, ...rest }) => (cardId ? { ...rest, unknown: true } : rest);
-  const shared = (tiles) => tiles.map((tile) => {
-    if (!tile) return null;
-    const out = anonymous(tile);
-    if (Array.isArray(out.foes)) out.foes = out.foes.filter(Boolean).map(anonymous);
-    return out;
-  });
+  // The game as it is shared. A character is someone else's card, so what goes
+  // with it is a role: where they stand, what they say, their age and gender.
+  function shared(story, cards) {
+    const keys = new Map();
+    const roles = {};
+    const anonymous = ({ cardId, role, ...rest }) => {
+      const who = cardId ? `card ${cardId}` : role ? `role ${role}` : null;
+      if (!who) return rest;
+      if (!keys.has(who)) {
+        const key = `r${keys.size + 1}`;
+        keys.set(who, key);
+        roles[key] = traits(cardId ? cards.find((c) => c.id === cardId) : story.roles[role]);
+      }
+      return { ...rest, unknown: true, role: keys.get(who) };
+    };
+    const tiles = story.tiles.map((tile) => {
+      if (!tile) return null;
+      const out = anonymous(tile);
+      if (out.foes) out.foes = out.foes.map(anonymous);
+      return out;
+    });
+    return { tiles, roles };
+  }
 
   function restoreFight(raw, tile, index, cards) {
     if (!raw || !tile || !tile.foes || raw.index !== index || !Array.isArray(raw.heroes) || !Array.isArray(raw.foes)) return null;
@@ -337,8 +421,12 @@
       }, cards);
       // A character from someone else's game, waiting to be given one of ours.
       if (t.unknown === true && !story.tiles[i].cardId) story.tiles[i].unknown = true;
+      if (ROLE.test(t.role || '')) story.tiles[i].role = t.role;
     });
     if (Number.isInteger(raw.start) && walkable(story.tiles[raw.start])) story.start = raw.start;
+    for (const [key, value] of Object.entries(raw.roles || {})) {
+      if (ROLE.test(key)) story.roles[key] = traits(value);
+    }
     for (const h of Array.isArray(raw.party) ? raw.party.slice(0, MAX_HEROES) : []) {
       if (h && cards.some((c) => c.id === h.cardId)) story.party.push(hero(h.cardId, h.level));
     }
@@ -360,7 +448,7 @@
     return story;
   }
 
-  const api = { MAX_HEROES, MAX_FOES, MOVES, addHero, removeHero, bringParty, fight, flee, hasFights, MAX_GAMES, name, shared, WIDTH, HEIGHT, KINDS, blank, walkable, playable, paint, move, edit, setStart, around, adjacent, begin, step, prune, pictures, normalize };
+  const api = { traits, rolesIn, assign, autoCast, MAX_HEROES, MAX_FOES, MOVES, addHero, removeHero, bringParty, fight, flee, hasFights, MAX_GAMES, name, shared, WIDTH, HEIGHT, KINDS, blank, walkable, playable, paint, move, edit, setStart, around, adjacent, begin, step, prune, pictures, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Story = api;
 })(this);

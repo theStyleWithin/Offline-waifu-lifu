@@ -32,6 +32,52 @@ const UNKNOWN = { name: 'Unknown character', art: null };
 const whoIs = (tile) => (tile.unknown ? UNKNOWN : tile.cardId ? cardById(tile.cardId) : null);
 const portrait = (who, className) => (who.art ? picture(who.art, className) : el('span', { className: `${className} unknown`, textContent: '?' }));
 
+// Age and gender boxes. The last gender choice lets the player type their own.
+function traitInputs(value, changed = () => {}) {
+  const age = el('input', { type: 'number', min: 0, max: 9999, value: value.age ?? '', ariaLabel: 'Age', placeholder: 'Age' });
+  const standard = ['', 'Female', 'Male'];
+  const custom = !standard.includes(value.gender || '');
+  const gender = el('select', { ariaLabel: 'Gender' },
+    ...[['', 'Not set'], ['Female', 'Female'], ['Male', 'Male'], ['own', 'Insert your own']]
+      .map(([v, label]) => el('option', { value: v, textContent: label })));
+  gender.value = custom ? 'own' : value.gender || '';
+  const own = el('input', { value: custom ? value.gender : '', maxLength: 30, ariaLabel: 'Your own gender', placeholder: 'Type it here', hidden: !custom });
+  const read = () => ({ age: age.value, gender: gender.value === 'own' ? own.value : gender.value });
+  const tell = () => changed(read());
+  age.onchange = tell;
+  own.onchange = tell;
+  gender.onchange = () => {
+    own.hidden = gender.value !== 'own';
+    if (own.hidden) tell();
+    else own.focus();
+  };
+  return { nodes: [el('label', { textContent: 'Age' }), age, el('label', { textContent: 'Gender' }), gender, own], read };
+}
+
+const roleTitle = (role) => [`Role ${role.key.slice(1)}`, role.gender, role.age === undefined ? '' : `age ${role.age}`].filter(Boolean).join(' · ');
+
+// Who plays each role of a shared game.
+function storyCast() {
+  const story = storyNow();
+  return [
+    el('h2', { textContent: `Cast of ${story.title}` }),
+    el('p', { textContent: 'Pick who plays each role; it fills every card that role is on. Auto-fill matches the gender and age set on your cards.' }),
+    el('div', { className: 'filters' }, button('◀ Back', () => { openStory(story.done ? null : story.id, 'edit'); render(); }),
+      button('Auto-fill roles', () => act('storyAutoCast', { id: story.id }), 'primary')),
+    ...Story.rolesIn(story).map((role) => {
+      const picker = el('select', { ariaLabel: `Who plays role ${role.key.slice(1)}` }, el('option', { value: '', textContent: UNKNOWN.name }),
+        ...state.cards.map((c) => el('option', { value: c.id, textContent: c.name })));
+      picker.value = role.cardId;
+      picker.onchange = () => act('storyCast', { id: story.id, role: role.key, cardId: picker.value });
+      const where = `${role.count} ${role.count === 1 ? 'place' : 'places'}`;
+      return el('article', { className: 'game' },
+        el('div', {}, el('strong', { textContent: roleTitle(role) }),
+          el('small', { textContent: role.line ? `${where} · says “${role.line}”` : where })),
+        picker);
+    }),
+  ];
+}
+
 // The front of a map card. A character standing on it is drawn over the land.
 function cardFace(tile) {
   const info = Story.KINDS[tile.kind];
@@ -116,9 +162,13 @@ function cardEditor(story, index) {
     const strength = el('select', { ariaLabel: `${label} strength` }, el('option', { value: '0', textContent: 'No enemy' }),
       ...Array.from({ length: 10 }, (__, n) => el('option', { value: String(n + 1), textContent: `Strength ${n + 1}` })));
     strength.value = foe ? String(foe.strength) : '0';
-    return { card, named, strength };
+    return { card, named, strength, was: foe };
   });
-  const allFoes = () => enemies.map((e) => ({ cardId: e.card.value, name: e.named.value, strength: Number(e.strength.value) }));
+  // An enemy left as it was stays in its role.
+  const allFoes = () => enemies.map((e) => {
+    const same = e.was && e.card.value === (e.was.unknown ? 'unknown' : e.was.cardId || '');
+    return { cardId: e.card.value, name: e.named.value, strength: Number(e.strength.value), role: same ? e.was.role : undefined };
+  });
   for (const enemy of enemies) {
     // Choosing who, before how strong, still makes an enemy.
     enemy.card.onchange = () => {
@@ -137,6 +187,9 @@ function cardEditor(story, index) {
   panel.append(el('h3', { textContent: `${Story.KINDS[tile.kind].name}${story.start === index ? ' · the piece starts here' : ''}` }),
     el('label', { textContent: 'Narrator' }), narration,
     el('label', { textContent: 'Character' }), who,
+    ...(tile.cardId && cardById(tile.cardId)
+      ? traitInputs(cardById(tile.cardId), (values) => act('cardTraits', { id: tile.cardId, ...values })).nodes : []),
+    ...(tile.unknown && tile.role ? [el('small', { textContent: roleTitle({ key: tile.role, ...story.roles[tile.role] }) })] : []),
     ...(state.cards.length ? [] : [el('small', { textContent: 'Make cards in the Card Maker to put characters here.' })]),
     el('label', { textContent: 'Dialogue' }), talk,
     el('label', { className: 'tick' }, blocks, 'Blocks the way'),
@@ -213,6 +266,7 @@ function storyLibrary() {
         button('Mark finished', () => act('storyDone', { id: story.id, done: true }))];
     if (!story.done) for (const node of actions.slice(1)) node.disabled = !Story.playable(story);
     actions.push(button('Heroes', () => showHeroes(story.id)));
+    if (Story.rolesIn(story).length) actions.push(button('Cast', () => { openStory(story.id, 'cast'); render(); }));
     actions.push(button('Export', async () => {
       try {
         say('');
@@ -238,8 +292,11 @@ function storyLibrary() {
         const got = await game.importStory();
         if (!got) return;
         state = got.state;
+        const added = state.stories[state.stories.length - 1];
+        const roles = Story.rolesIn(added).length;
+        if (roles) openStory(added.id, 'cast');
         render();
-        say(`Imported ${got.title}.`);
+        say(`Imported ${got.title}.${roles ? ' Choose who plays its roles.' : ''}`);
       } catch (error) {
         say(error.message);
       }
@@ -379,6 +436,7 @@ function storyView() {
   if (!story) return storyLibrary();
   if (storyUi.mode === 'play' && runOf(story)) return storyPlay();
   if (storyUi.mode === 'heroes') return storyHeroes();
+  if (storyUi.mode === 'cast') return storyCast();
   // A finished game is played, not edited.
   if (story.done) return storyLibrary();
   storyUi.mode = 'edit';

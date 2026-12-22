@@ -232,7 +232,11 @@ async function open(errors) {
   await page.getByRole('button', { name: 'Export' }).first().click();
   await page.getByText('Exported The First Quest.').waitFor();
   await page.getByRole('button', { name: 'Import a game' }).click();
-  await page.getByText('Imported The First Quest.').waitFor();
+  // It opens on the cast, ready to be filled.
+  await page.getByText('Imported The First Quest. Choose who plays its roles.').waitFor();
+  await page.getByRole('heading', { name: 'Cast of The First Quest' }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'cast.png') });
+  await page.getByRole('button', { name: '◀ Back' }).click();
   // In the copy the character is unknown until someone takes their place.
   const copy = page.locator('.game').last();
   await copy.getByRole('button', { name: 'Back to development' }).click();
@@ -242,6 +246,14 @@ async function open(errors) {
   if (shots) await page.screenshot({ path: path.join(shots, 'story-unknown.png') });
   await page.getByLabel('Character on this card').selectOption({ label: 'Mira' });
   await page.getByRole('button', { name: 'Card 3,3: Grass with Mira' }).waitFor();
+  await page.getByLabel('Age').fill('25');
+  await page.getByLabel('Age').blur();
+  await page.getByLabel('Gender', { exact: true }).selectOption('own');
+  await page.getByLabel('Your own gender').fill('Moonfolk');
+  await page.getByLabel('Your own gender').blur();
+  await page.waitForTimeout(200);
+  if (await page.getByLabel('Your own gender').inputValue() !== 'Moonfolk') throw new Error('gender was not kept');
+  if (await page.getByLabel('Age').inputValue() !== '25') throw new Error('age was not kept');
   await page.getByRole('button', { name: '◀ My games' }).click();
   if (shots) await page.screenshot({ path: path.join(shots, 'story-games.png') });
   await page.getByRole('button', { name: 'Town', exact: true }).click();

@@ -774,7 +774,7 @@ test('a shared game keeps its words but not its maker\'s characters', () => {
   assert.strictEqual(other.importStory(file), 'Quest');
   const [game] = other.state.stories;
   assert.deepStrictEqual([game.done, game.play, other.state.cards.length], [true, null, 0]);
-  assert.deepStrictEqual(game.tiles[1], { kind: 'grass', lines: ['Hi.'], unknown: true });
+  assert.deepStrictEqual(game.tiles[1], { kind: 'grass', lines: ['Hi.'], unknown: true, role: 'r1' });
   const sent = fs.readFileSync(file, 'utf8');
   assert.ok(!sent.includes('Mira') && !sent.includes(mira.id) && !sent.includes(mira.art));
   assert.notStrictEqual(game.tiles[0].art, store.state.stories[0].tiles[0].art);
@@ -864,7 +864,43 @@ test('heroes are the game\'s own and stay behind when it is shared', () => {
   other.importStory(file);
   const [game] = other.state.stories;
   assert.deepStrictEqual(game.party, []);
-  assert.deepStrictEqual(game.tiles[1].foes, [{ name: 'Rival', strength: 1, unknown: true }]);
+  assert.deepStrictEqual(game.tiles[1].foes, [{ name: 'Rival', strength: 1, unknown: true, role: 'r1' }]);
   store.act('deleteCard', { id: card.id });
   assert.deepStrictEqual([store.state.stories[0].party, store.state.stories[0].tiles[1].foes], [[], [{ name: 'Rival', strength: 1, unknown: true }]]);
+});
+
+test('roles keep age and gender and can be auto-filled from another deck', () => {
+  const { store, id, on } = withGame();
+  add(store, { name: 'Elder', age: '60', gender: 'Male' });
+  add(store, { name: 'Kid', age: 9, gender: 'Starfolk' });
+  const [elder, kid] = store.state.cards;
+  for (const index of [0, 1, 2]) on('storyPaint', { index, kind: 'path' });
+  on('storyStart', { index: 0 });
+  on('storyEdit', { index: 0, changes: { cardId: elder.id, lines: 'Welcome.' } });
+  on('storyEdit', { index: 1, changes: { cardId: kid.id } });
+  on('storyEdit', { index: 2, changes: { cardId: elder.id, foes: [{ cardId: elder.id, strength: 2 }] } });
+  store.act('cardTraits', { id: kid.id, age: '10', gender: 'Starfolk' });
+  assert.strictEqual(new Store(store.dir).state.cards[1].age, 10);
+  const file = path.join(tmp(), 'roles.owlstory');
+  store.exportStory(id, file);
+
+  const other = new Store(tmp());
+  add(other, { name: 'Grown', age: 30, gender: 'starfolk' });
+  add(other, { name: 'Sprout', age: 8, gender: 'starfolk' });
+  add(other, { name: 'Gramps', age: 70, gender: 'Male' });
+  add(other, { name: 'Uncle', age: 40, gender: 'male' });
+  other.importStory(file);
+  const game = () => other.state.stories[0];
+  assert.deepStrictEqual(game().roles, { r1: { age: 60, gender: 'Male' }, r2: { age: 10, gender: 'Starfolk' } });
+  other.act('storyAutoCast', { id: game().id });
+  assert.match(other.result, /Filled 2 of 2/);
+  const nameOf = (cardId) => other.state.cards.find((c) => c.id === cardId).name;
+  // The closest age wins, and the child's role gets a child, not the adult of the same gender.
+  assert.deepStrictEqual([0, 1, 2].map((i) => nameOf(game().tiles[i].cardId)), ['Gramps', 'Sprout', 'Gramps']);
+  assert.strictEqual(nameOf(game().tiles[2].foes[0].cardId), 'Gramps');
+  other.act('storyCast', { id: game().id, role: 'r1', cardId: other.state.cards[3].id });
+  assert.deepStrictEqual([0, 2].map((i) => nameOf(game().tiles[i].cardId)), ['Uncle', 'Uncle']);
+  other.act('deleteCard', { id: other.state.cards[3].id });
+  assert.deepStrictEqual([game().tiles[0].unknown, game().tiles[0].role], [true, 'r1']);
+  assert.throws(() => other.act('storyCast', { id: game().id, role: 'r9', cardId: '' }), /no such role/);
 });
