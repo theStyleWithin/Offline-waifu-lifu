@@ -1,4 +1,4 @@
-/* global Farm, Items, cardById, openCharacter, Town, Core, state, act, button, el, say, render, select */
+/* global artClass, Farm, Items, cardById, openCharacter, Town, Core, state, act, button, el, say, render, select */
 'use strict';
 
 // The town screen: an angled map, the missions and the farms.
@@ -103,7 +103,7 @@ function residentList(town, index, free, map) {
   const out = [el('small', { textContent: `${living.length} of ${info.room} living here` })];
   for (const c of living) {
     out.push(el('div', { className: 'resident' },
-      el('img', { src: `art://card/${cardById(c.cardId).art}`, alt: '' }),
+      el('img', { src: `art://card/${cardById(c.cardId).art}`, alt: '', className: artClass(cardById(c.cardId).art) }),
       button(characterName(c), () => openCharacter(c.id), 'quiet'),
       button(`Move ${characterName(c)} out`, () => act(free ? 'freeMoveOut' : 'moveOut', { map, characterId: c.id }), 'quiet')));
     if (map === 'farm' && !free) {
@@ -212,21 +212,22 @@ function farmList() {
       el('small', { textContent: town.harvested.includes(i) ? 'Picked today' : 'Ready' }))))];
 }
 
-function homeButtons(build) {
+function homeButtons(farm, build) {
   return Object.entries(Town.TYPES).filter(([, info]) => info.home).flatMap(([type, info]) => {
-    const node = button(`${info.icon} ${info.name} · ${info.gold} gold`, () => build(type));
-    node.disabled = state.gold < info.gold;
+    const price = type === 'rv' && Farm.freeRv(farm) ? 0 : info.gold;
+    const node = button(`${info.icon} ${info.name} · ${price ? `${price} gold` : 'free'}`, () => build(type));
+    node.disabled = state.gold < price;
     return [node, el('small', { textContent: `Room for ${info.room}.` })];
   });
 }
 
-const cropLine = (c) => `${c.icon} ${c.name} · ${c.days} ${c.days === 1 ? 'day' : 'days'} · seeds ${c.seed}g · sells ${c.sell}g each`;
+const cropLine = (c) => `${c.icon} ${c.name} · ${c.days} ${c.days === 1 ? 'day' : 'days'} · ${c.seed ? `seeds ${c.seed}g` : 'free seeds'} · sells ${c.sell}g each`;
 
 function farmPanel(farm) {
   const index = townUi.plot;
   const panel = el('div', { className: 'panel' });
   if (index === null) {
-    panel.append(el('p', { textContent: 'Pick a plot. Build a home, move someone in and tick "works the fields", then plant.' }));
+    panel.append(el('p', { textContent: 'Earn gold by farming: pick a plot, put down your free RV, move someone in and tick "works the fields". Then plant, End day, harvest and sell.' }));
     return panel;
   }
   const tile = farm.tiles[index];
@@ -238,7 +239,7 @@ function farmPanel(farm) {
       node.disabled = state.town.supplies < info.cost;
       panel.append(node, el('small', { textContent: info.about }));
     }
-    panel.append(el('h3', { textContent: 'Homes for your farmhands' }), ...homeButtons((type) => act('farmBuild', { index, type })));
+    panel.append(el('h3', { textContent: 'Homes for your farmhands' }), ...homeButtons(farm, (type) => act('farmBuild', { index, type })));
     return panel;
   }
   const info = Town.TYPES[tile.type];
@@ -255,9 +256,10 @@ function farmPanel(farm) {
     panel.append(el('p', { textContent: `${c.icon} ${c.name}: ${Farm.ripe(tile) ? 'ready' : `${tile.age} of ${c.days} ${c.days === 1 ? 'day' : 'days'} grown`}` }));
     if (Farm.ripe(tile)) panel.append(button('Harvest', () => act('farmHarvest', { index }), 'primary'));
   }
-  panel.append(button(info.home ? `Sell home for ${Math.floor(info.gold / 2)} gold` : 'Clear plot', () => {
+  const sellLabel = tile.free ? 'Send the RV back' : `Sell home for ${Math.floor(info.gold / 2)} gold`;
+  panel.append(button(info.home ? sellLabel : 'Clear plot', () => {
     if (!info.home && !tile.crop) act('farmClear', { index });
-    else if (confirm(info.home ? `Sell the ${info.name}? Anyone living there moves out.` : 'Clear this field and lose the crop?')) act('farmClear', { index });
+    else if (confirm(info.home ? `${tile.free ? 'Send back' : 'Sell'} the ${info.name}? Anyone living there moves out.` : 'Clear this field and lose the crop?')) act('farmClear', { index });
   }));
   return panel;
 }
@@ -273,7 +275,10 @@ function farmStore(farm) {
         button('To my items', () => act('farmToItems', { crop: id })),
         button(`Town food +${amount * 2}`, () => act('farmToTown', { crop: id }))));
   });
-  return [el('h3', { textContent: 'Farm store' }), ...(rows.length ? rows : [el('p', { textContent: 'Nothing harvested yet.' })])];
+  const worth = Object.entries(farm.store).reduce((sum, [id, amount]) => sum + amount * Farm.CROPS[id].sell, 0);
+  return [el('h3', { textContent: 'Farm store' }),
+    ...(rows.length ? [button(`Sell everything for ${worth}g`, () => act('farmSellAll'), 'primary'), ...rows]
+      : [el('p', { textContent: 'Nothing harvested yet. Selling what you grow earns gold.' })])];
 }
 
 function farmView() {

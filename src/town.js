@@ -279,6 +279,7 @@
         Object.assign(tile, { crop: t.crop, age: Math.min(clamp(t.age), 99) });
       }
       if (info.home) {
+        if (t.free) tile.free = true;
         tile.level = 1;
         tile.residents = (Array.isArray(t.residents) ? t.residents : [])
           .filter((id) => characterIds.includes(id) && !housed.has(id) && housed.add(id)).slice(0, info.room);

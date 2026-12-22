@@ -124,8 +124,11 @@ function openCharacter(id) {
   $('main').scrollTop = 0;
 }
 
+// A blurred card stays blurred wherever its picture shows.
+const artClass = (art) => (state.cards.some((c) => c.blurred && c.art === art) ? 'blurred' : '');
+
 function tile(card, title, ...extra) {
-  const node = el('article', { className: 'card' },
+  const node = el('article', { className: `card ${artClass(card.art)}`.trim() },
     el('img', { src: `art://card/${card.art}`, alt: card.name }),
     el('div', { className: 'body' },
       el('strong', { textContent: title }),
@@ -134,6 +137,31 @@ function tile(card, title, ...extra) {
       ...extra));
   node.style.setProperty('--rarity', Core.RARITIES.find((r) => r.name === card.rarity).color);
   return node;
+}
+
+// The eye in a card's corner. It changes the picture in place: drawing the page
+// again would wipe whatever is half typed into the Card Maker.
+function blurButton(node, card) {
+  const eye = el('button', { type: 'button', className: 'eye' },
+    svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+      svg('path', { d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z' }),
+      svg('circle', { cx: 12, cy: 12, r: 3 }),
+      svg('path', { class: 'slash', d: 'M4 20L20 4' })));
+  const show = (blurred) => {
+    node.classList.toggle('blurred', blurred);
+    eye.ariaPressed = String(blurred);
+    eye.ariaLabel = eye.title = `${blurred ? 'Show' : 'Blur'} the art of ${card.name}`;
+  };
+  eye.onclick = async () => {
+    try {
+      ({ state } = await game.act('blurCard', { id: card.id }));
+      show(!!cardById(card.id).blurred);
+    } catch (error) {
+      say(error.message);
+    }
+  };
+  show(!!card.blurred);
+  return eye;
 }
 
 // The search, filter and sort controls with a count. `draw` gets the matching
@@ -183,10 +211,18 @@ const views = {
       if (Math.abs(moved) > 120) choose(moved > 0 ? 'keep' : 'discard');
     };
     const price = Core.sellPrice(state, card);
-    out.push(node, el('div', { className: 'choices' },
-      button('🗑 Discard (←)', () => choose('discard')),
+    const earlier = button('◀', () => act('back'));
+    earlier.ariaLabel = earlier.title = 'Previous card';
+    earlier.disabled = !state.behind.length;
+    const later = button('▶', () => act('skip'));
+    later.ariaLabel = later.title = 'Next card';
+    later.disabled = !state.ahead.length;
+    out.push(el('div', { className: 'browse' }, earlier, node, later), el('div', { className: 'choices' },
+      button('🗑 Discard (Del)', () => choose('discard')),
       button(`$ Sell for ${price} (↓)`, () => choose('sell')),
-      button('♥ Keep (→)', () => choose('keep'), 'primary')));
+      button('⏭ Skip (S)', () => act('skip')),
+      button('♥ Keep (↑)', () => choose('keep'), 'primary')),
+    el('p', { className: 'hint', textContent: '← and → look back through skipped cards.' }));
     return out;
   },
 
@@ -291,7 +327,7 @@ const views = {
       const rarity = Core.RARITIES.find((r) => r.name === c.card.rarity);
       const label = (text) => el('b', { textContent: `${text}: ` });
       const row = el('button', { type: 'button', className: 'guest', onclick: () => openCharacter(c.id) },
-        el('img', { src: `art://card/${c.card.art}`, alt: '' }),
+        el('img', { src: `art://card/${c.card.art}`, alt: '', className: artClass(c.card.art) }),
         el('span', {},
           el('strong', {}, `${c.card.name} #${c.serial}`, el('span', { className: 'level', textContent: `Lv.${c.level}` })),
           el('small', {}, ...Core.STATS.flatMap((stat, i) => [label(stat[0]), `${c.stats[i]} `])),
@@ -340,13 +376,17 @@ const views = {
       if (saved) say(`Saved ${values.name}.`);
       else { editing = previous; submit.disabled = false; }
     };
-    const list = state.cards.map((c) => tile(c, c.name, el('div', { className: 'row' },
+    const list = state.cards.map((c) => {
+      const node = tile(c, c.name, el('div', { className: 'row' },
       button('Edit', () => { editing = c.id; sending = null; render(); $('main').scrollTop = 0; }),
       button('Move', () => pickDestination(c.id, true)),
       button('Copy', () => pickDestination(c.id, false)),
       button('Delete', () => {
         if (confirm(`Delete ${c.name} and every copy you own?`)) { editing = null; act('deleteCard', { id: c.id }); }
-      }))));
+      })));
+      node.append(blurButton(node, c));
+      return node;
+    });
     return [el('h2', { textContent: card.id ? `Edit ${card.name}` : 'Card Maker' }), sendPanel(), form, el('div', { className: 'grid' }, ...list)];
   },
 
@@ -435,8 +475,13 @@ $('#switch').onclick = async () => {
 for (const node of document.querySelectorAll('nav button[data-view]')) node.onclick = () => show(node.dataset.view);
 
 document.addEventListener('keydown', (e) => {
-  const choice = { ArrowLeft: 'discard', ArrowRight: 'keep', ArrowDown: 'sell' }[e.key];
-  if (session && view === 'swiper' && choice && !e.repeat) { e.preventDefault(); choose(choice); }
+  if (!session || view !== 'swiper' || e.repeat || !state.encounter) return;
+  const choice = { Delete: 'discard', ArrowUp: 'keep', ArrowDown: 'sell' }[e.key];
+  let run = choice && (() => choose(choice));
+  if (e.key === 's' || e.key === 'S') run = () => act('skip');
+  if (e.key === 'ArrowLeft' && state.behind.length) run = () => act('back');
+  if (e.key === 'ArrowRight' && state.ahead.length) run = () => act('skip');
+  if (run) { e.preventDefault(); run(); }
 });
 
 startScreen();

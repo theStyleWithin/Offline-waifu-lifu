@@ -1,4 +1,4 @@
-/* global Battle, Core, Items, Quests, state, act, bar, button, el, show */
+/* global artClass, Battle, Core, Items, Quests, state, act, bar, button, el, show */
 'use strict';
 
 const battleUi = { stage: null };
@@ -33,7 +33,7 @@ function battleView() {
   const them = battle.foes[battle.target];
   const left = battle.foes.filter((f) => f.hp > 0).length;
   const arena = el('div', { className: 'arena' },
-    el('article', { className: 'side' }, el('img', { src: `art://card/${you.art}`, alt: you.name }),
+    el('article', { className: 'side' }, el('img', { src: `art://card/${you.art}`, alt: you.name, className: artClass(you.art) }),
       el('strong', { textContent: `${you.name} · Lv.${you.level}` }),
       el('small', { textContent: `${you.element} · PP ${you.pp}/${Battle.PP}${you.poisoned ? ' · poisoned' : ''}` }), hpBar(you)),
     el('b', { textContent: 'VS' }),

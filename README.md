@@ -61,15 +61,21 @@ levels and stats. Search, filter and sort them, and click one to visit, feed,
 give gifts or release.
 
 Under **Town** you can buy homes with gold and move your characters into them.
-On the **Farm**, residents work the fields; harvests can be sold, fed to
-characters or sent to town. **Free Build** has its own town and farm where
+On the **Farm**, residents work the fields; selling what they grow earns gold
+(your first RV and lemon seeds are free), or feed it to characters or the town. **Free Build** has its own town and farm where
 everything is free.
+
+In the Card Maker, the eye on a card blurs its art everywhere in the game.
+
+In the Swiper you can skip a card without deciding, and use the arrows to go
+back to the ones you passed.
 
 In the Card Maker, **Copy** puts a card in another profile and keeps it here.
 **Move** takes the card, and the characters collected from it, to the other one.
 
 1. **Card Maker**: add a picture, name, rarity and the other details.
-2. **Swiper**: keep, sell or discard whoever shows up (arrow keys or drag).
+2. **Swiper**: keep (↑), sell (↓), discard (Del) or skip (S) whoever shows up,
+   or drag the card. ← and → go back through skipped cards.
 3. **Collection**: search, filter and sort what you kept.
 4. **My Party**: pick up to six. Their combined Luck, Perception and Charisma
    improve your odds, sale prices and shop prices.

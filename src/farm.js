@@ -5,11 +5,11 @@
 
   // Produce is food from the game's item list. `seed` and `sell` are in gold.
   const CROPS = {
-    lemon: { name: 'Lemons', icon: '🍋', days: 1, seed: 5, yield: 2, sell: 5 },
-    strawberry: { name: 'Strawberries', icon: '🍓', days: 2, seed: 10, yield: 3, sell: 8 },
-    chili: { name: 'Chilies', icon: '🌶️', days: 3, seed: 15, yield: 3, sell: 15 },
-    watermelon: { name: 'Watermelons', icon: '🍉', days: 4, seed: 20, yield: 2, sell: 35 },
-    avocado: { name: 'Avocados', icon: '🥑', days: 5, seed: 30, yield: 3, sell: 32 },
+    lemon: { name: 'Lemons', icon: '🍋', days: 1, seed: 0, yield: 2, sell: 8 },
+    strawberry: { name: 'Strawberries', icon: '🍓', days: 2, seed: 10, yield: 3, sell: 12 },
+    chili: { name: 'Chilies', icon: '🌶️', days: 3, seed: 15, yield: 3, sell: 22 },
+    watermelon: { name: 'Watermelons', icon: '🍉', days: 4, seed: 20, yield: 2, sell: 50 },
+    avocado: { name: 'Avocados', icon: '🥑', days: 5, seed: 30, yield: 3, sell: 45 },
   };
   const BUILDINGS = ['field', 'barn', 'road'];
   const PER_WORKER = 3;
@@ -29,9 +29,16 @@
     farm.workers = farm.workers.filter((id) => living.has(id));
   }
 
+  // A farm with nobody's home on it lends an RV, so farming can start from no gold.
+  const freeRv = (farm) => !farm.tiles.some((t) => t && Town.TYPES[t.type].home);
+
   // Homes are paid for in gold; everything else in the town's supplies.
   function build(state, farm, index, type) {
     const info = Object.hasOwn(Town.TYPES, type) ? Town.TYPES[type] : null;
+    if (type === 'rv' && freeRv(farm) && farm.tiles[index] === null) {
+      farm.tiles[index] = { type, level: 1, residents: [], free: true };
+      return;
+    }
     if (info && info.home) return Town.build(farm, index, type, state);
     if (!BUILDINGS.includes(type)) throw new Error('That cannot be built on a farm.');
     if (farm.tiles[index] !== null) throw new Error(farm.tiles[index] ? 'That plot is taken.' : 'No such plot.');
@@ -45,7 +52,8 @@
     const tile = farm.tiles[index];
     if (!tile) throw new Error('There is nothing to clear.');
     const info = Town.TYPES[tile.type];
-    if (info.home) state.gold += Math.floor(info.gold / 2);
+    // The lent RV was never paid for, so there is nothing to give back.
+    if (info.home) state.gold += tile.free ? 0 : Math.floor(info.gold / 2);
     else state.town.supplies += Math.floor(info.cost / 2);
     farm.tiles[index] = null;
     prune(farm);
@@ -117,6 +125,14 @@
     return `Sold ${amount} ${CROPS[id].name.toLowerCase()} for ${amount * CROPS[id].sell} gold.`;
   }
 
+  function sellAll(state, farm) {
+    const ids = Object.keys(farm.store);
+    if (!ids.length) throw new Error('There is nothing in the store.');
+    const before = state.gold;
+    for (const id of ids) sell(state, farm, id);
+    return `Sold the whole store for ${state.gold - before} gold.`;
+  }
+
   // To the items bag, to feed characters. What does not fit stays in the store.
   function toItems(state, farm, id) {
     const amount = stored(farm, id);
@@ -150,7 +166,7 @@
     return farm;
   }
 
-  const api = { CROPS, BUILDINGS, PER_WORKER, blank, crop, ripe, fields, barnBonus, build, clear, plant, harvest, setWorking, prune, endDay, sell, toItems, toTown, normalize };
+  const api = { CROPS, BUILDINGS, PER_WORKER, blank, crop, ripe, fields, barnBonus, build, clear, plant, harvest, setWorking, prune, endDay, freeRv, sell, sellAll, toItems, toTown, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Farm = api;
 })(this);

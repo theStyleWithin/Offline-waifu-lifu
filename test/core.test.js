@@ -561,6 +561,7 @@ test('farmhands grow crops that can be sold, eaten or sent to town', () => {
   store.act('foundTown');
   const id = store.state.characters[0].id;
   store.act('farmBuild', { index: 0, type: 'rv' });
+  assert.strictEqual(store.state.farm.tiles[0].free, true);
   store.act('farmBuild', { index: 1, type: 'field' });
   store.act('farmBuild', { index: 2, type: 'barn' });
   assert.throws(() => store.act('farmBuild', { index: 3, type: 'cafe' }), /cannot/);
@@ -580,7 +581,7 @@ test('farmhands grow crops that can be sold, eaten or sent to town', () => {
   assert.strictEqual(store.state.farm.store.strawberry, 4);
   const gold = store.state.gold;
   store.act('farmSell', { crop: 'strawberry' });
-  assert.strictEqual(store.state.gold, gold + 32);
+  assert.strictEqual(store.state.gold, gold + 48);
   assert.throws(() => store.act('farmSell', { crop: 'strawberry' }), /none/);
 
   // Moving to town ends the farm job.
@@ -604,4 +605,66 @@ test('the free farm paints ripe fields for nothing', () => {
   assert.deepStrictEqual(new Store(store.dir).state.freeFarm, store.state.freeFarm);
   store.act('freeReset', { map: 'farm' });
   assert.strictEqual(store.state.freeFarm, null);
+});
+
+test('a player with no gold can farm their way to some', () => {
+  const store = fighterStore();
+  store.act('foundTown');
+  store.state.gold = 0;
+  const id = store.state.characters[0].id;
+  store.act('farmBuild', { index: 0, type: 'rv' });
+  assert.throws(() => store.act('farmBuild', { index: 5, type: 'rv' }), /200 gold/);
+  store.act('farmBuild', { index: 1, type: 'field' });
+  store.act('moveIn', { map: 'farm', index: 0, characterId: id });
+  store.act('farmWork', { characterId: id, working: true });
+  store.act('farmPlant', { crop: 'lemon' });
+  store.act('endDay');
+  store.act('farmHarvest', {});
+  store.act('farmSellAll');
+  assert.strictEqual(store.state.gold, 16);
+  assert.throws(() => store.act('farmSellAll'), /nothing/);
+  // The lent RV is worth nothing when it goes back.
+  assert.strictEqual(new Store(store.dir).state.farm.tiles[0].free, true);
+  store.act('farmClear', { index: 0 });
+  assert.strictEqual(store.state.gold, 16);
+});
+
+test('blurring is per card and stays after a restart and an edit', () => {
+  const store = new Store(tmp());
+  add(store, { name: 'Mira' });
+  add(store, { name: 'Nova' });
+  const [mira] = store.state.cards;
+  store.act('blurCard', { id: mira.id });
+  store.act('saveCard', { card: { ...mira, name: 'Mira II' } });
+  assert.deepStrictEqual(new Store(store.dir).state.cards.map((c) => !!c.blurred), [true, false]);
+  store.act('blurCard', { id: mira.id });
+  assert.ok(!('blurred' in new Store(store.dir).state.cards[0]));
+});
+
+test('skipping decides nothing and can be gone back through', () => {
+  const store = new Store(tmp(), { rng: () => 0.5 });
+  add(store, { name: 'Mira' });
+  store.act('draw');
+  assert.throws(() => store.act('back'), /nobody/);
+  const first = store.state.encounter;
+  store.act('skip');
+  const second = store.state.encounter;
+  store.act('skip');
+  const third = store.state.encounter;
+  assert.strictEqual(store.state.characters.length, 0);
+  assert.deepStrictEqual(store.state.tally, {});
+  store.act('back');
+  store.act('back');
+  assert.deepStrictEqual(store.state.encounter, first);
+  assert.deepStrictEqual(new Store(store.dir).state.ahead, [second, third]);
+  // Changing your mind about the first carries on to the one after it.
+  store.act('resolve', { choice: 'keep' });
+  assert.strictEqual(store.state.characters[0].serial, first.serial);
+  assert.deepStrictEqual(store.state.encounter, second);
+  store.act('skip');
+  assert.deepStrictEqual(store.state.encounter, third);
+  for (let i = 0; i < 60; i++) store.act('skip');
+  assert.strictEqual(store.state.behind.length, 50);
+  store.act('deleteCard', { id: store.state.cards[0].id });
+  assert.deepStrictEqual([store.state.behind, store.state.ahead, store.state.encounter], [[], [], null]);
 });
