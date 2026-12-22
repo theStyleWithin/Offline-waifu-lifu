@@ -19,7 +19,10 @@ let window;
 function handle(channel, fn) {
   ipcMain.handle(channel, async (event, ...args) => {
     try {
-      if (event.senderFrame.url !== pathToFileURL(page).href) throw new Error('Refused.');
+      // Only the game window may ask. Compare the frame, not its address: the same folder can be
+      // written more than one way (a "~" in a Windows temp path broke a text comparison).
+      // The window cannot navigate anywhere else.
+      if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('Refused.');
       return { ok: true, value: await fn(...args) };
     } catch (error) {
       return { ok: false, message: error.message };

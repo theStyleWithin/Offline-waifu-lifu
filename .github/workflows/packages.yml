@@ -40,6 +40,10 @@ jobs:
             dist/*.tar.gz
           retention-days: 14
       - run: packaging/test-distros.sh
+      - name: Start from a folder with unusual characters
+        run: |
+          cp -a dist/linux-unpacked "$RUNNER_TEMP/od~d [name] %x"
+          OWL_SMOKE=1 OWL_DATA_DIR="$RUNNER_TEMP/data" timeout 60 xvfb-run -a "$RUNNER_TEMP/od~d [name] %x/offline-waifu-life" --no-sandbox | grep 'smoke ok'
 
   windows:
     runs-on: windows-latest
