@@ -61,8 +61,8 @@ levels and stats. Search, filter and sort them, and click one to visit, feed,
 give gifts or release.
 
 Under **Town** you can buy homes with gold and move your characters into them.
-On the **Farm**, residents work the fields; harvests can be sold, fed to
-characters or sent to town. **Free Build** has its own town and farm where
+On the **Farm**, residents work the fields; selling what they grow earns gold
+(your first RV and lemon seeds are free), or feed it to characters or the town. **Free Build** has its own town and farm where
 everything is free.
 
 In the Card Maker, **Copy** puts a card in another profile and keeps it here.

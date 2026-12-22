@@ -234,6 +234,7 @@
     else if (action === 'farmHarvest') said = Farm.harvest(farm, args.index);
     else if (action === 'farmWork') Farm.setWorking(farm, args.characterId, !!args.working);
     else if (action === 'farmSell') said = Farm.sell(state, farm, args.crop);
+    else if (action === 'farmSellAll') said = Farm.sellAll(state, farm);
     else if (action === 'farmToItems') said = Farm.toItems(state, farm, args.crop);
     else if (action === 'farmToTown') said = Farm.toTown(state, farm, args.crop);
     else if (action === 'farmRename') Town.rename(farm, args.name);

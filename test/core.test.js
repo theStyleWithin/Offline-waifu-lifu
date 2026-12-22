@@ -561,6 +561,7 @@ test('farmhands grow crops that can be sold, eaten or sent to town', () => {
   store.act('foundTown');
   const id = store.state.characters[0].id;
   store.act('farmBuild', { index: 0, type: 'rv' });
+  assert.strictEqual(store.state.farm.tiles[0].free, true);
   store.act('farmBuild', { index: 1, type: 'field' });
   store.act('farmBuild', { index: 2, type: 'barn' });
   assert.throws(() => store.act('farmBuild', { index: 3, type: 'cafe' }), /cannot/);
@@ -580,7 +581,7 @@ test('farmhands grow crops that can be sold, eaten or sent to town', () => {
   assert.strictEqual(store.state.farm.store.strawberry, 4);
   const gold = store.state.gold;
   store.act('farmSell', { crop: 'strawberry' });
-  assert.strictEqual(store.state.gold, gold + 32);
+  assert.strictEqual(store.state.gold, gold + 48);
   assert.throws(() => store.act('farmSell', { crop: 'strawberry' }), /none/);
 
   // Moving to town ends the farm job.
@@ -604,4 +605,26 @@ test('the free farm paints ripe fields for nothing', () => {
   assert.deepStrictEqual(new Store(store.dir).state.freeFarm, store.state.freeFarm);
   store.act('freeReset', { map: 'farm' });
   assert.strictEqual(store.state.freeFarm, null);
+});
+
+test('a player with no gold can farm their way to some', () => {
+  const store = fighterStore();
+  store.act('foundTown');
+  store.state.gold = 0;
+  const id = store.state.characters[0].id;
+  store.act('farmBuild', { index: 0, type: 'rv' });
+  assert.throws(() => store.act('farmBuild', { index: 5, type: 'rv' }), /200 gold/);
+  store.act('farmBuild', { index: 1, type: 'field' });
+  store.act('moveIn', { map: 'farm', index: 0, characterId: id });
+  store.act('farmWork', { characterId: id, working: true });
+  store.act('farmPlant', { crop: 'lemon' });
+  store.act('endDay');
+  store.act('farmHarvest', {});
+  store.act('farmSellAll');
+  assert.strictEqual(store.state.gold, 16);
+  assert.throws(() => store.act('farmSellAll'), /nothing/);
+  // The lent RV is worth nothing when it goes back.
+  assert.strictEqual(new Store(store.dir).state.farm.tiles[0].free, true);
+  store.act('farmClear', { index: 0 });
+  assert.strictEqual(store.state.gold, 16);
 });
