@@ -14,6 +14,9 @@
   const NATURES = ['Bashful', 'Calm', 'Cheerful', 'Docile', 'Impish', 'Jolly', 'Modest', 'Quiet', 'Relaxed', 'Serious', 'Timid'];
   const PARTY_SIZE = 6;
   const MAX_PARTIES = 20;
+  const MAX_FOLDERS = 50;
+  // Cards and the characters collected from them are each arranged on their own.
+  const AREAS = ['cards', 'characters'];
   const STATS = ['Strength', 'Perception', 'Endurance', 'Charisma', 'Intelligence', 'Agility', 'Luck'];
   const MAX_LEVEL = 100;
   const MAX_BOND = 100;
@@ -36,7 +39,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], battle: null, match: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], folders: { cards: [], characters: [] }, lineup: [], battle: null, match: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -68,6 +71,7 @@
       trait: oneOf(input.trait, TRAITS),
       nature: oneOf(input.nature, NATURES),
       tags: tagList(input.tags),
+      ...(text(input.series, 60) && { series: text(input.series, 60) }),
       art: input.art,
       ...Story.traits(input),
     };
@@ -86,6 +90,7 @@
     // Left out means cleared.
     delete card.age;
     delete card.gender;
+    delete card.series;
     Object.assign(card, fields);
   }
 
@@ -128,11 +133,15 @@
     const offset = there ? there.minted : 0;
     if (!there) {
       there = { ...structuredClone(card), minted: 0 };
+      // Folders belong to one profile.
+      delete there.folder;
       to.cards.push(there);
     }
     if (!move) return;
     for (const ch of from.characters.filter((c) => c.cardId === id)) {
-      to.characters.push({ ...structuredClone(ch), serial: ch.serial + offset });
+      const moved = { ...structuredClone(ch), serial: ch.serial + offset };
+      delete moved.folder;
+      to.characters.push(moved);
     }
     there.minted = offset + card.minted;
     deleteCard(from, id);
@@ -712,19 +721,73 @@
     } else throw new Error('Unknown action.');
   }
 
+  function tagCard(state, id, add, remove) {
+    const card = findCard(state, id);
+    if (!card) throw new Error('That card no longer exists.');
+    card.tags = tagList([...card.tags, ...tagList(add)]).filter((t) => t !== remove);
+  }
+
+  // Folders, and the order things are dragged into.
+  function arrangeAction(state, action, args, newId) {
+    const { area } = args;
+    if (!AREAS.includes(area)) throw new Error('Unknown action.');
+    const folders = state.folders[area];
+    const things = state[area];
+    const find = (list, id, what) => {
+      const found = list.find((x) => x.id === id);
+      if (!found) throw new Error(`That ${what} is gone.`);
+      return found;
+    };
+    const what = area === 'cards' ? 'card' : 'character';
+    if (action === 'folderNew') {
+      const name = text(args.name, 40);
+      if (!name) throw new Error('Give the folder a name.');
+      if (folders.length >= MAX_FOLDERS) throw new Error(`There is room for ${MAX_FOLDERS} folders.`);
+      folders.push({ id: newId(), name });
+    } else if (action === 'folderName') {
+      const folder = find(folders, args.id, 'folder');
+      folder.name = text(args.name, 40) || folder.name;
+    } else if (action === 'folderDelete') {
+      find(folders, args.id, 'folder');
+      state.folders[area] = folders.filter((f) => f.id !== args.id);
+      for (const thing of things) if (thing.folder === args.id) delete thing.folder;
+    } else if (action === 'folderPut') {
+      const thing = find(things, args.id, what);
+      if (args.folder) thing.folder = find(folders, args.folder, 'folder').id;
+      else delete thing.folder;
+    } else if (action === 'arrange') {
+      // The one dragged takes the place of the one it is dropped on.
+      const order = area === 'cards' ? things.map((x) => x.id) : collection(state, { sort: args.sort || 'my order' }).map((x) => x.id);
+      const from = order.indexOf(args.id);
+      const to = order.indexOf(args.target);
+      if (from < 0 || to < 0) throw new Error(`That ${what} is gone.`);
+      order.splice(to, 0, ...order.splice(from, 1));
+      if (area === 'cards') state.cards = order.map((id) => find(things, id, what));
+      else state.lineup = order;
+    } else throw new Error('Unknown action.');
+  }
+
+  const inFolder = (thing, folder) => !folder || (folder === 'none' ? !thing.folder : thing.folder === folder);
+  const matches = (card, needle) => [card.name, card.artist, card.series || '', ...card.tags].some((v) => v.toLowerCase().includes(needle));
+
   // Characters joined with their cards, filtered and sorted for the collection screen.
-  function collection(state, { search = '', rarity = '', element = '', trait = '', nature = '', sort = 'newest' } = {}) {
+  function collection(state, { search = '', rarity = '', element = '', trait = '', nature = '', series = '', tag = '', folder = '', sort = 'newest' } = {}) {
     const needle = search.trim().toLowerCase();
     const rank = (r) => RARITIES.findIndex((x) => x.name === r);
     const rows = state.characters
       .map((ch, order) => ({ ...ch, order, card: findCard(state, ch.cardId) }))
-      .filter(({ card }) =>
-        (!needle || [card.name, card.artist, ...card.tags].some((v) => v.toLowerCase().includes(needle))) &&
+      .filter(({ card, ...ch }) =>
+        inFolder(ch, folder) && (!series || card.series === series) && (!tag || card.tags.includes(tag)) &&
+        (!needle || matches(card, needle)) &&
         (!rarity || card.rarity === rarity) &&
         (!element || card.element === element) &&
         (!trait || card.trait === trait) &&
         (!nature || card.nature === nature));
+    const place = new Map(state.lineup.map((id, i) => [id, i]));
+    const at = (c) => (place.has(c.id) ? place.get(c.id) : -1);
     const by = {
+      // Anyone not yet dragged anywhere comes first, newest first.
+      'my order': (a, b) => at(a) - at(b) || b.order - a.order,
       newest: (a, b) => b.order - a.order,
       oldest: (a, b) => a.order - b.order,
       level: (a, b) => b.level - a.level || b.order - a.order,
@@ -742,9 +805,18 @@
     }
     const state = emptyState();
     state.gold = count(raw.gold);
+    for (const area of AREAS) {
+      const list = (raw.folders || {})[area];
+      for (const f of Array.isArray(list) ? list.slice(0, MAX_FOLDERS) : []) {
+        if (f && ID.test(f.id || '') && text(f.name, 40) && !state.folders[area].some((g) => g.id === f.id)) {
+          state.folders[area].push({ id: f.id, name: text(f.name, 40) });
+        }
+      }
+    }
+    const filed = (area, thing) => state.folders[area].some((f) => f.id === thing.folder) && { folder: thing.folder };
     for (const c of raw.cards) {
       if (!ID.test(c.id || '') || findCard(state, c.id)) throw new Error('The save has a damaged card.');
-      state.cards.push({ id: c.id, ...cardFields(c), minted: count(c.minted), createdAt: count(c.createdAt), ...(c.blurred === true && { blurred: true }) });
+      state.cards.push({ id: c.id, ...cardFields(c), minted: count(c.minted), createdAt: count(c.createdAt), ...(c.blurred === true && { blurred: true }), ...filed('cards', c) });
     }
     for (const c of raw.characters) {
       if (!ID.test(c.id || '') || !findCard(state, c.cardId)) continue;
@@ -758,6 +830,7 @@
         bond: Math.min(count(c.bond), MAX_BOND),
         stats: STATS.map((_, i) => count((c.stats || [])[i])),
         obtainedAt: count(c.obtainedAt),
+        ...filed('characters', c),
       });
     }
     const slotsFrom = (list) => {
@@ -780,6 +853,7 @@
       state.parties = saved;
       state.activeParty = active.id;
     }
+    state.lineup = [...new Set(Array.isArray(raw.lineup) ? raw.lineup : [])].filter((id) => state.characters.some((ch) => ch.id === id));
     for (const item of Items.ITEMS) {
       const owned = Math.min(count((raw.inventory || {})[item.id]), MAX_ITEMS);
       if (owned) state.inventory[item.id] = owned;
@@ -841,7 +915,7 @@
   // Every picture file the save points at.
   const artNames = (state) => [...new Set([...state.cards.map((c) => c.art), ...Story.pictures(state.stories)])];
 
-  const api = { gameAction, MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
+  const api = { arrangeAction, tagCard, inFolder, matches, MAX_FOLDERS, gameAction, MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

@@ -160,6 +160,8 @@ class Store {
     else if (action === 'useItem') result = core.useItem(next, args.itemId, args.characterId, this.rng, newId, this.now());
     else if (action === 'release') core.release(next, args.id);
     else if (action === 'setParty') core.setParty(next, args.slot, args.characterId, args.party);
+    else if (action === 'arrange' || action.startsWith('folder')) core.arrangeAction(next, action, args, newId);
+    else if (action === 'cardTag') core.tagCard(next, args.id, args.add, args.remove);
     else if (action.startsWith('game')) core.gameAction(next, action, args, this.rng);
     else if (action.startsWith('party')) core.partyAction(next, action, args, newId);
     else if (action === 'battleStart') core.battleStart(next, args.stage, this.rng);

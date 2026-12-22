@@ -1144,3 +1144,35 @@ test('mini games: rules, payouts and a finished race', () => {
   store.act('release', { id });
   assert.strictEqual(store.state.match, null);
 });
+
+test('cards and characters keep a chosen order, folders, tags and a series', () => {
+  const core = require('../src/core');
+  const store = owned();
+  add(store, { name: 'Zed', series: 'Sky Saga' });
+  const names = () => store.state.cards.map((c) => c.name);
+  const [first, second] = store.state.cards;
+  store.act('arrange', { area: 'cards', id: second.id, target: first.id });
+  assert.deepStrictEqual(names(), [second.name, first.name]);
+  store.act('folderNew', { area: 'cards', name: 'Favourites' });
+  const folder = store.state.folders.cards[0].id;
+  store.act('folderPut', { area: 'cards', id: second.id, folder });
+  store.act('cardTag', { id: first.id, add: 'Cute, hat' });
+  store.act('cardTag', { id: first.id, remove: 'hat' });
+  store.act('saveCard', { card: { ...store.state.cards[1], series: 'Old Tales' } });
+  store.act('draw');
+  store.act('resolve', { choice: 'keep' });
+  const rows = () => core.collection(store.state, { sort: 'my order' }).map((c) => c.id);
+  const [newest, oldest] = rows();
+  store.act('arrange', { area: 'characters', id: oldest, target: newest });
+  const again = new Store(store.dir).state;
+  assert.deepStrictEqual(again.cards.map((c) => c.name), [second.name, first.name]);
+  assert.deepStrictEqual(again.folders.cards, [{ id: folder, name: 'Favourites' }]);
+  assert.deepStrictEqual([again.cards[0].folder, again.cards[0].series, again.cards[1].series], [folder, 'Sky Saga', 'Old Tales']);
+  assert.ok(again.cards[1].tags.includes('cute') && !again.cards[1].tags.includes('hat'));
+  const found = (filter) => core.collection(again, filter).length;
+  const kept = again.cards.find((c) => c.id === again.characters[0].cardId);
+  assert.deepStrictEqual([found({ series: kept.series }) > 0, found({ tag: 'no-such-tag' }), found({ search: kept.series.slice(0, 5) }) > 0], [true, 0, true]);
+  assert.deepStrictEqual(again.lineup, [oldest, newest]);
+  store.act('folderDelete', { area: 'cards', id: folder });
+  assert.strictEqual(store.state.cards[0].folder, undefined);
+});
