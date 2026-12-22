@@ -142,6 +142,17 @@ async function open(errors) {
   await page.getByRole('button', { name: 'Move in', exact: true }).click();
   await page.getByText('1 of 12 living here').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'free.png') });
+  await page.getByRole('button', { name: 'Free farm' }).click();
+  await page.getByRole('button', { name: /Watermelons$/ }).click();
+  await plot(5, 5).click({ force: true });
+  await page.getByRole('button', { name: 'Plot 5,5: Field level 1, watermelons ready' }).waitFor();
+  // The real farm: a field, planted.
+  await page.getByRole('tab', { name: 'Farm', exact: true }).click();
+  await plot(6, 6).click({ force: true });
+  await page.getByRole('button', { name: /Field · 5 supplies/ }).click();
+  await page.getByRole('button', { name: 'Plant lemons' }).click();
+  await page.getByRole('button', { name: 'Plot 6,6: Field level 1, lemons growing' }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'farm.png') });
   await page.getByRole('tab', { name: 'Town', exact: true }).click();
   await page.getByRole('button', { name: 'Missions' }).click();
   await page.getByRole('button', { name: 'Send on Getting Started' }).click();

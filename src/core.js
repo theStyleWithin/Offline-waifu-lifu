@@ -19,6 +19,7 @@
   const MAX_ITEMS = 999;
   const Items = typeof require === 'function' && typeof module !== 'undefined' ? require('./items') : root.Items;
   const Town = typeof require === 'function' && typeof module !== 'undefined' ? require('./town') : root.Town;
+  const Farm = typeof require === 'function' && typeof module !== 'undefined' ? require('./farm') : root.Farm;
   const Battle = typeof require === 'function' && typeof module !== 'undefined' ? require('./battle') : root.Battle;
   const Quests = typeof require === 'function' && typeof module !== 'undefined' ? require('./quests') : root.Quests;
   const Wheels = typeof require === 'function' && typeof module !== 'undefined' ? require('./wheels') : root.Wheels;
@@ -31,7 +32,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null, freeTown: null, battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -194,37 +195,85 @@
 
   const townXp = (state, ch, amount, rng) => gainXp(ch, findCard(state, ch.cardId), amount, rng);
 
+  function freeAction(state, action, args) {
+    const onFarm = args.map === 'farm';
+    const key = onFarm ? 'freeFarm' : 'freeTown';
+    const other = onFarm ? 'freeTown' : 'freeFarm';
+    if (action === 'freeReset') {
+      state[key] = null;
+      return '';
+    }
+    const map = state[key] || (onFarm ? Farm.blank() : Town.blank());
+    if (action === 'freePaint') {
+      const info = Object.hasOwn(Town.TYPES, args.type) ? Town.TYPES[args.type] : null;
+      if (info && (onFarm ? !info.home && !Farm.BUILDINGS.includes(args.type) : info.farmOnly)) throw new Error('That cannot be built here.');
+      Town.paint(map, args.index, args.type);
+      if (args.type === 'field' && Farm.crop(args.crop)) Object.assign(map.tiles[args.index], { crop: args.crop, age: Farm.CROPS[args.crop].days });
+    }
+    else if (action === 'freeRename') Town.rename(map, args.name);
+    else if (action === 'freeMoveIn') {
+      Town.moveIn(map, args.index, args.characterId, state.characters);
+      // One home between the two free maps.
+      if (state[other]) Town.moveOut(state[other], args.characterId);
+    }
+    else if (action === 'freeMoveOut') Town.moveOut(map, args.characterId);
+    else throw new Error('Unknown action.');
+    state[key] = map;
+    return '';
+  }
+
+  function farmAction(state, action, args) {
+    const farm = state.farm || Farm.blank();
+    let said = '';
+    if (action === 'farmBuild') {
+      Farm.build(state, farm, args.index, args.type);
+      counted(state, 'built');
+    }
+    else if (action === 'farmClear') Farm.clear(state, farm, args.index);
+    else if (action === 'farmPlant') said = Farm.plant(state, farm, args.index, args.crop);
+    else if (action === 'farmHarvest') said = Farm.harvest(farm, args.index);
+    else if (action === 'farmWork') Farm.setWorking(farm, args.characterId, !!args.working);
+    else if (action === 'farmSell') said = Farm.sell(state, farm, args.crop);
+    else if (action === 'farmToItems') said = Farm.toItems(state, farm, args.crop);
+    else if (action === 'farmToTown') said = Farm.toTown(state, farm, args.crop);
+    else if (action === 'farmRename') Town.rename(farm, args.name);
+    else throw new Error('Unknown action.');
+    state.farm = farm;
+    return said;
+  }
+
+  // Moves someone into a home in the town or on the farm; they have one between the two.
+  function moveHome(state, action, args) {
+    const onFarm = args.map === 'farm';
+    const map = onFarm ? state.farm : state.town;
+    if (!map) throw new Error('There is no home there.');
+    if (action === 'moveIn') {
+      Town.moveIn(map, args.index, args.characterId, state.characters);
+      const other = onFarm ? state.town : state.farm;
+      if (other) Town.moveOut(other, args.characterId);
+    } else Town.moveOut(map, args.characterId);
+    if (state.farm) Farm.prune(state.farm);
+    return '';
+  }
+
   // One change to the town. Returns what to tell the player.
   function townAction(state, action, args, rng) {
     if (action === 'foundTown') {
       if (!state.town) state.town = Town.found(rng);
       return '';
     }
-    // Free building is a town of its own: no gold, days, quests or missions.
-    if (action.startsWith('free')) {
-      if (action === 'freeReset') {
-        state.freeTown = null;
-        return '';
-      }
-      const free = state.freeTown || Town.blank();
-      if (action === 'freePaint') Town.paint(free, args.index, args.type);
-      else if (action === 'freeRename') Town.rename(free, args.name);
-      else if (action === 'freeMoveIn') Town.moveIn(free, args.index, args.characterId, state.characters);
-      else if (action === 'freeMoveOut') Town.moveOut(free, args.characterId);
-      else throw new Error('Unknown action.');
-      state.freeTown = free;
-      return '';
-    }
+    // Free building has a town and a farm of its own: no gold, days, quests or missions.
+    if (action.startsWith('free')) return freeAction(state, action, args);
     const town = state.town;
     if (!town) throw new Error('There is no town yet.');
+    if (action.startsWith('farm')) return farmAction(state, action, args);
+    if (action === 'moveIn' || action === 'moveOut') return moveHome(state, action, args);
     if (action === 'build') {
       Town.build(town, args.index, args.type, state);
       counted(state, 'built');
     }
     else if (action === 'upgrade') Town.upgrade(town, args.index);
     else if (action === 'clearPlot') Town.clear(town, args.index, state);
-    else if (action === 'moveIn') Town.moveIn(town, args.index, args.characterId, state.characters);
-    else if (action === 'moveOut') Town.moveOut(town, args.characterId);
     else if (action === 'harvest') {
       const ripe = Town.ripe(town).length;
       const said = Town.harvest(state, args.index, rng);
@@ -235,6 +284,7 @@
     else if (action === 'endDay') {
       counted(state, 'missions', town.missions.length);
       Town.endDay(state, rng, townXp);
+      town.log.push(...Farm.endDay(state, rng, townXp));
     }
     else if (action === 'renameTown') Town.rename(town, args.name);
     else throw new Error('Unknown action.');
@@ -496,6 +546,8 @@
     }
     state.town = Town.normalize(raw.town, state.characters.map((c) => c.id));
     state.freeTown = Town.normalizeFree(raw.freeTown, state.characters.map((c) => c.id));
+    state.farm = Farm.normalize(raw.farm, state.characters.map((c) => c.id));
+    state.freeFarm = Farm.normalize(raw.freeFarm, state.characters.map((c) => c.id));
     state.battle = Battle.normalize(raw.battle);
     if (raw.place) setPlace(state, raw.place.view, raw.place.viewing);
     state.stage = count(raw.stage);

@@ -1,9 +1,9 @@
-/* global cardById, openCharacter, Town, Core, state, act, button, el, say, render, select */
+/* global Farm, Items, cardById, openCharacter, Town, Core, state, act, button, el, say, render, select */
 'use strict';
 
 // The town screen: an angled map, the missions and the farms.
 // `sim` is which town is shown; `brush` is what a click paints in Free Build.
-const townUi = { sim: 'town', tab: 'map', plot: null, brush: null };
+const townUi = { sim: 'town', tab: 'map', plot: null, brush: null, freeMap: 'town', crop: 'lemon' };
 const SVG = 'http://www.w3.org/2000/svg';
 
 function svg(tag, attributes, ...children) {
@@ -52,10 +52,14 @@ function drawTile(town, tile, index) {
   const y = (column + row) * 16 + 40;
   const points = (list) => list.map(([dx, dy]) => `${x + dx},${y + dy}`).join(' ');
   const info = tile && Town.TYPES[tile.type];
-  const label = `Plot ${row + 1},${column + 1}: ${info ? `${info.name} level ${tile.level}` : 'empty'}`;
+  const growing = tile && tile.crop ? Farm.CROPS[tile.crop] : null;
+  const what = growing ? `, ${growing.name.toLowerCase()} ${Farm.ripe(tile) ? 'ready' : 'growing'}` : '';
+  const label = `Plot ${row + 1},${column + 1}: ${info ? `${info.name} level ${tile.level}${what}` : 'empty'}`;
   const group = svg('g', { class: `plot${townUi.plot === index ? ' chosen' : ''}`, tabindex: 0, role: 'button', 'aria-label': label });
-  group.append(svg('polygon', { points: points([[0, 0], [32, 16], [0, 32], [-32, 16]]), class: tile && tile.type === 'road' ? 'road' : 'grass' }));
-  if (info && info.home) {
+  group.append(svg('polygon', { points: points([[0, 0], [32, 16], [0, 32], [-32, 16]]), class: tile && tile.type === 'road' ? 'road' : tile && tile.type === 'field' ? 'soil' : 'grass' }));
+  if (tile && tile.type === 'field') {
+    if (growing) group.append(svg('text', { x, y: y + 22, class: Farm.ripe(tile) ? 'size-2' : 'size-1' }, Farm.ripe(tile) ? growing.icon : '🌱'));
+  } else if (info && info.home) {
     group.append(homeShape(tile.type, x, y));
   } else if (info && info.color) {
     const height = 12 + tile.level * 7;
@@ -71,8 +75,10 @@ function drawTile(town, tile, index) {
   const choose = () => {
     say('');
     townUi.plot = index;
-    if (townUi.sim === 'free' && townUi.brush !== null) act('freePaint', { index, type: townUi.brush });
-    else render();
+    if (townUi.sim === 'free' && townUi.brush !== null) {
+      const [type, crop] = townUi.brush.split(':');
+      act('freePaint', { map: townUi.freeMap, index, type, crop });
+    } else render();
   };
   group.addEventListener('click', choose);
   group.addEventListener('keydown', (e) => { if (e.key === 'Enter') choose(); });
@@ -88,16 +94,24 @@ function townMap(town) {
 
 const characterName = (c) => `${cardById(c.cardId).name} #${c.serial}`;
 
-// Who lives in a home, and a way to move someone in. Free Build uses its own actions.
-function residentList(town, index, free) {
+// Who lives in a home, and a way to move someone in. `map` is 'town' or 'farm';
+// Free Build uses its own actions.
+function residentList(town, index, free, map) {
   const tile = town.tiles[index];
   const info = Town.TYPES[tile.type];
   const living = tile.residents.map((id) => state.characters.find((c) => c.id === id));
-  const out = [el('small', { textContent: `${living.length} of ${info.room} living here` }),
-    ...living.map((c) => el('div', { className: 'resident' },
+  const out = [el('small', { textContent: `${living.length} of ${info.room} living here` })];
+  for (const c of living) {
+    out.push(el('div', { className: 'resident' },
       el('img', { src: `art://card/${cardById(c.cardId).art}`, alt: '' }),
       button(characterName(c), () => openCharacter(c.id), 'quiet'),
-      button(`Move ${characterName(c)} out`, () => act(free ? 'freeMoveOut' : 'moveOut', { characterId: c.id }), 'quiet')))];
+      button(`Move ${characterName(c)} out`, () => act(free ? 'freeMoveOut' : 'moveOut', { map, characterId: c.id }), 'quiet')));
+    if (map === 'farm' && !free) {
+      const box = el('input', { type: 'checkbox', checked: town.workers.includes(c.id) });
+      box.onchange = () => act('farmWork', { characterId: c.id, working: box.checked });
+      out.push(el('label', { className: 'tick' }, box, `${characterName(c)} works the fields`));
+    }
+  }
   if (living.length >= info.room) return out;
   const others = state.characters.filter((c) => !tile.residents.includes(c.id));
   if (!others.length) {
@@ -108,7 +122,7 @@ function residentList(town, index, free) {
     const at = Town.homeOf(town, c.id);
     return el('option', { value: c.id, textContent: `${characterName(c)}${at < 0 ? '' : ` (from the ${Town.TYPES[town.tiles[at].type].name})`}` });
   }));
-  out.push(picker, button('Move in', () => act(free ? 'freeMoveIn' : 'moveIn', { index, characterId: picker.value }), 'primary'));
+  out.push(picker, button('Move in', () => act(free ? 'freeMoveIn' : 'moveIn', { map, index, characterId: picker.value }), 'primary'));
   return out;
 }
 
@@ -121,7 +135,7 @@ function plotPanel() {
   if (!tile) {
     panel.append(el('h3', { textContent: 'Empty plot' }));
     for (const [type, info] of Object.entries(Town.TYPES)) {
-      if (info.cost === undefined) continue;
+      if (info.cost === undefined || info.farmOnly) continue;
       const locked = town.science < info.science;
       const node = button(`${info.icon} ${info.name} · ${info.cost} supplies`, () => act('build', { index, type }));
       node.disabled = locked || town.supplies < info.cost;
@@ -139,7 +153,7 @@ function plotPanel() {
   const info = Town.TYPES[tile.type];
   panel.append(el('h3', { textContent: `${info.name}${info.cost === undefined || tile.type === 'road' ? '' : ` · level ${tile.level}`}` }), el('p', { textContent: info.about }));
   if (info.home) {
-    panel.append(...residentList(town, index, false), button(`Sell home for ${Math.floor(info.gold / 2)} gold`, () => {
+    panel.append(...residentList(town, index, false, 'town'), button(`Sell home for ${Math.floor(info.gold / 2)} gold`, () => {
       if (confirm(`Sell the ${info.name}? Anyone living there moves out.`)) act('clearPlot', { index });
     }));
     return panel;
@@ -198,18 +212,97 @@ function farmList() {
       el('small', { textContent: town.harvested.includes(i) ? 'Picked today' : 'Ready' }))))];
 }
 
-function freePanel(town) {
+function homeButtons(build) {
+  return Object.entries(Town.TYPES).filter(([, info]) => info.home).flatMap(([type, info]) => {
+    const node = button(`${info.icon} ${info.name} · ${info.gold} gold`, () => build(type));
+    node.disabled = state.gold < info.gold;
+    return [node, el('small', { textContent: `Room for ${info.room}.` })];
+  });
+}
+
+const cropLine = (c) => `${c.icon} ${c.name} · ${c.days} ${c.days === 1 ? 'day' : 'days'} · seeds ${c.seed}g · sells ${c.sell}g each`;
+
+function farmPanel(farm) {
   const index = townUi.plot;
-  const tile = index === null ? null : town.tiles[index];
+  const panel = el('div', { className: 'panel' });
+  if (index === null) {
+    panel.append(el('p', { textContent: 'Pick a plot. Build a home, move someone in and tick "works the fields", then plant.' }));
+    return panel;
+  }
+  const tile = farm.tiles[index];
+  if (!tile) {
+    panel.append(el('h3', { textContent: 'Empty plot' }));
+    for (const type of Farm.BUILDINGS) {
+      const info = Town.TYPES[type];
+      const node = button(`${info.icon || '🛣️'} ${info.name} · ${info.cost} supplies`, () => act('farmBuild', { index, type }));
+      node.disabled = state.town.supplies < info.cost;
+      panel.append(node, el('small', { textContent: info.about }));
+    }
+    panel.append(el('h3', { textContent: 'Homes for your farmhands' }), ...homeButtons((type) => act('farmBuild', { index, type })));
+    return panel;
+  }
+  const info = Town.TYPES[tile.type];
+  panel.append(el('h3', { textContent: info.name }), el('p', { textContent: info.about }));
+  if (info.home) panel.append(...residentList(farm, index, false, 'farm'));
+  if (tile.type === 'field' && !tile.crop) {
+    for (const [id, c] of Object.entries(Farm.CROPS)) {
+      const node = button(`Plant ${c.name.toLowerCase()}`, () => { townUi.crop = id; act('farmPlant', { index, crop: id }); });
+      node.disabled = state.gold < c.seed;
+      panel.append(node, el('small', { textContent: cropLine(c) }));
+    }
+  } else if (tile.type === 'field') {
+    const c = Farm.CROPS[tile.crop];
+    panel.append(el('p', { textContent: `${c.icon} ${c.name}: ${Farm.ripe(tile) ? 'ready' : `${tile.age} of ${c.days} ${c.days === 1 ? 'day' : 'days'} grown`}` }));
+    if (Farm.ripe(tile)) panel.append(button('Harvest', () => act('farmHarvest', { index }), 'primary'));
+  }
+  panel.append(button(info.home ? `Sell home for ${Math.floor(info.gold / 2)} gold` : 'Clear plot', () => {
+    if (!info.home && !tile.crop) act('farmClear', { index });
+    else if (confirm(info.home ? `Sell the ${info.name}? Anyone living there moves out.` : 'Clear this field and lose the crop?')) act('farmClear', { index });
+  }));
+  return panel;
+}
+
+function farmStore(farm) {
+  const rows = Object.entries(farm.store).map(([id, amount]) => {
+    const c = Farm.CROPS[id];
+    return el('div', { className: 'item' },
+      el('span', { className: 'icon', textContent: c.icon }),
+      el('div', {}, el('strong', { textContent: c.name }), el('small', { textContent: `${amount} in the store` })),
+      el('span', { className: 'filters' },
+        button(`Sell for ${amount * c.sell}g`, () => act('farmSell', { crop: id }), 'primary'),
+        button('To my items', () => act('farmToItems', { crop: id })),
+        button(`Town food +${amount * 2}`, () => act('farmToTown', { crop: id }))));
+  });
+  return [el('h3', { textContent: 'Farm store' }), ...(rows.length ? rows : [el('p', { textContent: 'Nothing harvested yet.' })])];
+}
+
+function farmView() {
+  const farm = state.farm || Farm.blank();
+  const town = state.town;
+  const nameBox = el('input', { value: farm.name, ariaLabel: 'Farm name', maxLength: 40 });
+  nameBox.onchange = () => act('farmRename', { name: nameBox.value });
+  const crop = select('crop', Object.keys(Farm.CROPS), townUi.crop);
+  crop.onchange = () => { townUi.crop = crop.value; };
+  const all = button('Harvest everything', () => act('farmHarvest', {}), 'primary');
+  all.disabled = !Farm.fields(farm).some(Farm.ripe);
+  const growing = Farm.fields(farm).filter((t) => t.crop && !Farm.ripe(t)).length;
+  return [
+    el('div', { className: 'filters' }, nameBox, el('strong', { textContent: `Day ${town.day}` }), button('End day ▸', () => act('endDay'), 'primary')),
+    el('p', { textContent: `${farm.workers.length} farmhands can tend ${farm.workers.length * Farm.PER_WORKER} fields a day · ${growing} growing · ${town.supplies} supplies` }),
+    el('div', { className: 'filters' }, crop, button('Plant every empty field', () => act('farmPlant', { crop: crop.value })), all),
+    ...(town.log.length ? [el('ul', { className: 'log' }, ...town.log.map((line) => el('li', { textContent: line })))] : []),
+    el('div', { className: 'town' }, townMap(farm), farmPanel(farm)),
+    ...farmStore(farm),
+  ];
+}
+
+function freePanel(map) {
+  const index = townUi.plot;
+  const tile = index === null ? null : map.tiles[index];
   const panel = el('div', { className: 'panel' });
   if (townUi.brush === null && tile && Town.TYPES[tile.type].home) {
-    panel.append(el('h3', { textContent: Town.TYPES[tile.type].name }), ...residentList(town, index, true));
+    panel.append(el('h3', { textContent: Town.TYPES[tile.type].name }), ...residentList(map, index, true, townUi.freeMap));
   }
-  const pick = (label, brush) => {
-    const node = button(label, () => { townUi.brush = brush; render(); }, townUi.brush === brush ? 'primary' : '');
-    node.ariaPressed = String(townUi.brush === brush);
-    return node;
-  };
   if (!panel.childNodes.length) panel.append(el('p', { textContent: 'With Look / move in chosen, click a home to see who lives there.' }));
   return panel;
 }
@@ -221,32 +314,40 @@ function brushRow() {
     node.ariaPressed = String(townUi.brush === brush);
     return node;
   };
+  const farm = townUi.freeMap === 'farm';
+  const types = Object.entries(Town.TYPES).filter(([type, info]) => (farm ? info.home || type === 'barn' || type === 'road' : !info.farmOnly));
   return el('div', { className: 'filters brushes' }, pick('👆 Look / move in', null), pick('🧽 Eraser', ''),
-    ...Object.entries(Town.TYPES).map(([type, info]) => pick(`${info.icon || '🛣️'} ${info.name}`, type)));
+    ...(farm ? [pick('🟫 Empty field', 'field'), ...Object.entries(Farm.CROPS).map(([id, c]) => pick(`${c.icon} ${c.name}`, `field:${id}`))] : []),
+    ...types.map(([type, info]) => pick(`${info.icon || '🛣️'} ${info.name}`, type)));
 }
 
 function freeView() {
-  const town = state.freeTown || Town.blank();
-  const nameBox = el('input', { value: town.name, ariaLabel: 'Free Build town name', maxLength: 40 });
-  nameBox.onchange = () => act('freeRename', { name: nameBox.value });
+  const farm = townUi.freeMap === 'farm';
+  const map = (farm ? state.freeFarm : state.freeTown) || (farm ? Farm.blank() : Town.blank());
+  const which = farm ? 'farm' : 'town';
+  const nameBox = el('input', { value: map.name, ariaLabel: `Free Build ${which} name`, maxLength: 40 });
+  nameBox.onchange = () => act('freeRename', { map: which, name: nameBox.value });
+  const maps = [['town', 'Free town'], ['farm', 'Free farm']].map(([key, label]) =>
+    button(label, () => { Object.assign(townUi, { freeMap: key, plot: null, brush: null }); render(); }, townUi.freeMap === key ? 'primary' : ''));
   return [
-    el('div', { className: 'filters' }, nameBox, button('Clear everything', () => {
-      if (confirm('Erase the whole Free Build town?')) { townUi.plot = null; act('freeReset'); }
+    el('div', { className: 'filters' }, ...maps, nameBox, button('Clear everything', () => {
+      if (confirm(`Erase the whole Free Build ${which}?`)) { townUi.plot = null; act('freeReset', { map: which }); }
     })),
-    el('p', { textContent: 'Everything is free and unlocked, and apart from your main town. Pick a brush, then click plots; click again to make something bigger.' }),
+    el('p', { textContent: 'Everything is free and unlocked, and apart from your main town and farm. Pick a brush, then click plots.' }),
     brushRow(),
-    el('div', { className: 'town' }, townMap(town), freePanel(town)),
+    el('div', { className: 'town' }, townMap(map), freePanel(map)),
   ];
 }
 
 function townView() {
-  const sims = el('div', { className: 'filters', role: 'tablist' }, ...[['town', 'Town'], ['free', 'Free Build']].map(([sim, label]) => {
+  const sims = el('div', { className: 'filters', role: 'tablist' }, ...[['town', 'Town'], ['farm', 'Farm'], ['free', 'Free Build']].map(([sim, label]) => {
     const node = button(label, () => { Object.assign(townUi, { sim, plot: null }); say(''); render(); }, townUi.sim === sim ? 'primary' : '');
     node.role = 'tab';
     node.ariaSelected = String(townUi.sim === sim);
     return node;
   }));
   if (townUi.sim === 'free') return [sims, ...freeView()];
+  if (townUi.sim === 'farm') return [sims, ...farmView()];
   const town = state.town;
   const made = Town.income(town);
   const sign = (n) => (n >= 0 ? `+${n}` : String(n));

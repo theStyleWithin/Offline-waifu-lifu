@@ -111,8 +111,11 @@ function sendPanel() {
 const isPack = (item) => item.effect === 'pack' || item.effect === 'rarepack';
 
 function livesIn(id) {
-  const at = state.town ? Town.homeOf(state.town, id) : -1;
-  return at < 0 ? 'No home yet. Build one in Town.' : `Lives in the ${Town.TYPES[state.town.tiles[at].type].name} in ${state.town.name}.`;
+  for (const map of [state.town, state.farm]) {
+    const at = map ? Town.homeOf(map, id) : -1;
+    if (at >= 0) return `Lives in the ${Town.TYPES[map.tiles[at].type].name} ${map === state.farm ? 'on' : 'in'} ${map.name}.`;
+  }
+  return 'No home yet. Build one in Town or on the Farm.';
 }
 
 function openCharacter(id) {
@@ -407,7 +410,7 @@ function enter(loaded) {
   tab = 'food';
   Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' });
   Object.assign(hotelFilters, { ...filters, sort: 'level' });
-  Object.assign(townUi, { sim: 'town', tab: 'map', plot: null, brush: null });
+  Object.assign(townUi, { sim: 'town', tab: 'map', plot: null, brush: null, freeMap: 'town', crop: 'lemon' });
   battleUi.stage = null;
   wheelUi.angle = {};
   view = state.place.view;

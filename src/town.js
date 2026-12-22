@@ -23,6 +23,9 @@
     grove: { name: 'Grove', icon: '🌳', cost: 10, science: 0, about: 'Harvest it for berries once a day.' },
     road: { name: 'Road', icon: '', cost: 2, science: 0, about: 'For looks.' },
     rock: { name: 'Rocks', icon: '🪨', about: 'Clear them for supplies.' },
+    // Only for the farm.
+    field: { name: 'Field', icon: '🟫', farmOnly: true, cost: 5, about: 'Plant a crop here.' },
+    barn: { name: 'Barn', icon: '🛖', color: '#a8433a', farmOnly: true, cost: 30, about: '+1 produce from every harvest, up to 3 barns.' },
     // Homes for collected characters. They cost gold, not supplies.
     rv: { name: 'RV', icon: '🚐', home: true, gold: 200, room: 1, about: 'Because why not.' },
     cottage: { name: 'Forest Cottage', icon: '🛖', home: true, gold: 600, room: 2, about: 'A Scottish cottage among the pines.' },
@@ -91,7 +94,7 @@
   // `wallet` is the game, whose gold pays for homes.
   function build(town, index, type, wallet) {
     const info = Object.hasOwn(TYPES, type) ? TYPES[type] : null;
-    if (!info || (info.cost === undefined && !info.home)) throw new Error('That cannot be built.');
+    if (!info || info.farmOnly || (info.cost === undefined && !info.home)) throw new Error('That cannot be built.');
     if (tileAt(town, index)) throw new Error('That plot is taken.');
     if (info.home) {
       if (!wallet || wallet.gold < info.gold) throw new Error(`You need ${info.gold} gold.`);
@@ -206,10 +209,11 @@
   function prune(state) {
     const here = (id) => state.characters.some((c) => c.id === id);
     if (state.town) state.town.missions = state.town.missions.filter((m) => here(m.characterId));
-    for (const town of [state.town, state.freeTown]) {
-      for (const tile of town ? town.tiles : []) {
+    for (const map of [state.town, state.freeTown, state.farm, state.freeFarm]) {
+      for (const tile of map ? map.tiles : []) {
         if (tile && tile.residents) tile.residents = tile.residents.filter(here);
       }
+      if (map && map.workers) map.workers = map.workers.filter(here);
     }
   }
 
@@ -262,12 +266,18 @@
     town.name = clean;
   }
 
+  const CROP_IDS = ['lemon', 'strawberry', 'chili', 'watermelon', 'avocado'];
+
   function normalizeTiles(raw, characterIds) {
     const housed = new Set();
     return raw.map((t) => {
       if (!t || !Object.hasOwn(TYPES, t.type)) return null;
       const tile = { type: t.type, level: Math.min(clamp(t.level) || 1, MAX_TILE_LEVEL) };
       const info = TYPES[t.type];
+      // A planted field remembers its crop and how far it has grown.
+      if (t.type === 'field' && /^[a-z]+$/.test(t.crop || '') && CROP_IDS.includes(t.crop)) {
+        Object.assign(tile, { crop: t.crop, age: Math.min(clamp(t.age), 99) });
+      }
       if (info.home) {
         tile.level = 1;
         tile.residents = (Array.isArray(t.residents) ? t.residents : [])
@@ -303,7 +313,7 @@
     return town;
   }
 
-  const api = { blank, paint, moveIn, moveOut, homeOf, normalizeFree, SIZE, HALL, TYPES, MISSIONS, MAX_TILE_LEVEL, found, build, upgrade, clear, cost, harvest, ripe, available, required, power, sendOnMission, prune, endDay, rename, normalize, capacity, defense, jobs, staffing, income };
+  const api = { normalizeTiles, blank, paint, moveIn, moveOut, homeOf, normalizeFree, SIZE, HALL, TYPES, MISSIONS, MAX_TILE_LEVEL, found, build, upgrade, clear, cost, harvest, ripe, available, required, power, sendOnMission, prune, endDay, rename, normalize, capacity, defense, jobs, staffing, income };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Town = api;
 })(this);
