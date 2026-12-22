@@ -81,6 +81,14 @@
     Object.assign(card, fields);
   }
 
+  // Hides one card's art in the Card Maker until it is turned off again.
+  function blurCard(state, id) {
+    const card = findCard(state, id);
+    if (!card) throw new Error('That card no longer exists.');
+    if (card.blurred) delete card.blurred;
+    else card.blurred = true;
+  }
+
   function deleteCard(state, id) {
     const gone = new Set(state.characters.filter((c) => c.cardId === id).map((c) => c.id));
     state.cards = state.cards.filter((c) => c.id !== id);
@@ -522,7 +530,7 @@
     state.gold = count(raw.gold);
     for (const c of raw.cards) {
       if (!ID.test(c.id || '') || findCard(state, c.id)) throw new Error('The save has a damaged card.');
-      state.cards.push({ id: c.id, ...cardFields(c), minted: count(c.minted), createdAt: count(c.createdAt) });
+      state.cards.push({ id: c.id, ...cardFields(c), minted: count(c.minted), createdAt: count(c.createdAt), ...(c.blurred === true && { blurred: true }) });
     }
     for (const c of raw.characters) {
       if (!ID.test(c.id || '') || !findCard(state, c.cardId)) continue;
@@ -561,7 +569,7 @@
     return state;
   }
 
-  const api = { sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
+  const api = { sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

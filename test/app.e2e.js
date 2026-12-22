@@ -92,6 +92,15 @@ async function open(errors) {
   await page.getByRole('button', { name: 'Move', exact: true }).click();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: 'Edit' }).waitFor();
+  // The eye blurs one card without clearing what is typed in the form.
+  await page.locator('#field-name').fill('half typed');
+  await page.getByRole('button', { name: /^Blur the art of/ }).click();
+  await page.locator('.card.blurred').waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'blur.png') });
+  if (await page.locator('#field-name').inputValue() !== 'half typed') throw new Error('blurring cleared the form');
+  await page.getByRole('button', { name: /^Show the art of/ }).click();
+  await page.locator('.card.blurred').waitFor({ state: 'detached' });
+  await page.locator('#field-name').fill('');
   await page.getByRole('button', { name: 'Swiper' }).click();
   await page.getByText('Mira #1').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'swiper.png') });

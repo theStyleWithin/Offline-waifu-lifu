@@ -65,6 +65,8 @@ On the **Farm**, residents work the fields; selling what they grow earns gold
 (your first RV and lemon seeds are free), or feed it to characters or the town. **Free Build** has its own town and farm where
 everything is free.
 
+In the Card Maker, the eye on a card blurs its art there.
+
 In the Card Maker, **Copy** puts a card in another profile and keeps it here.
 **Move** takes the card, and the characters collected from it, to the other one.
 

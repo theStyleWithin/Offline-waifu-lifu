@@ -628,3 +628,15 @@ test('a player with no gold can farm their way to some', () => {
   store.act('farmClear', { index: 0 });
   assert.strictEqual(store.state.gold, 16);
 });
+
+test('blurring is per card and stays after a restart and an edit', () => {
+  const store = new Store(tmp());
+  add(store, { name: 'Mira' });
+  add(store, { name: 'Nova' });
+  const [mira] = store.state.cards;
+  store.act('blurCard', { id: mira.id });
+  store.act('saveCard', { card: { ...mira, name: 'Mira II' } });
+  assert.deepStrictEqual(new Store(store.dir).state.cards.map((c) => !!c.blurred), [true, false]);
+  store.act('blurCard', { id: mira.id });
+  assert.ok(!('blurred' in new Store(store.dir).state.cards[0]));
+});

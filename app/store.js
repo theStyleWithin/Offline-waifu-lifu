@@ -90,6 +90,7 @@ class Store {
         throw error;
       }
     } else if (action === 'deleteCard') core.deleteCard(next, args.id);
+    else if (action === 'blurCard') core.blurCard(next, args.id);
     else if (action === 'draw') core.draw(next, this.rng);
     else if (action === 'resolve') core.resolve(next, args.choice, newId, this.now());
     else if (action === 'buy') core.buy(next, args.itemId, args.quantity, this.today());

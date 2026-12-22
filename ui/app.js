@@ -136,6 +136,31 @@ function tile(card, title, ...extra) {
   return node;
 }
 
+// The eye in a card's corner. It changes the picture in place: drawing the page
+// again would wipe whatever is half typed into the Card Maker.
+function blurButton(node, card) {
+  const eye = el('button', { type: 'button', className: 'eye' },
+    svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+      svg('path', { d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z' }),
+      svg('circle', { cx: 12, cy: 12, r: 3 }),
+      svg('path', { class: 'slash', d: 'M4 20L20 4' })));
+  const show = (blurred) => {
+    node.classList.toggle('blurred', blurred);
+    eye.ariaPressed = String(blurred);
+    eye.ariaLabel = eye.title = `${blurred ? 'Show' : 'Blur'} the art of ${card.name}`;
+  };
+  eye.onclick = async () => {
+    try {
+      ({ state } = await game.act('blurCard', { id: card.id }));
+      show(!!cardById(card.id).blurred);
+    } catch (error) {
+      say(error.message);
+    }
+  };
+  show(!!card.blurred);
+  return eye;
+}
+
 // The search, filter and sort controls with a count. `draw` gets the matching
 // characters now and after every change.
 function roster(chosen, draw) {
@@ -340,13 +365,17 @@ const views = {
       if (saved) say(`Saved ${values.name}.`);
       else { editing = previous; submit.disabled = false; }
     };
-    const list = state.cards.map((c) => tile(c, c.name, el('div', { className: 'row' },
+    const list = state.cards.map((c) => {
+      const node = tile(c, c.name, el('div', { className: 'row' },
       button('Edit', () => { editing = c.id; sending = null; render(); $('main').scrollTop = 0; }),
       button('Move', () => pickDestination(c.id, true)),
       button('Copy', () => pickDestination(c.id, false)),
       button('Delete', () => {
         if (confirm(`Delete ${c.name} and every copy you own?`)) { editing = null; act('deleteCard', { id: c.id }); }
-      }))));
+      })));
+      node.append(blurButton(node, c));
+      return node;
+    });
     return [el('h2', { textContent: card.id ? `Edit ${card.name}` : 'Card Maker' }), sendPanel(), form, el('div', { className: 'grid' }, ...list)];
   },
 
