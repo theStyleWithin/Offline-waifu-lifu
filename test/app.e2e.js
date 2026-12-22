@@ -24,6 +24,19 @@ async function open(errors) {
   const errors = [];
   const shots = process.env.OWL_SHOTS;
   let { app, page } = await open(errors);
+  // A guest game is thrown away on leaving.
+  await page.getByRole('button', { name: 'Play as guest' }).click();
+  await page.getByText('Guest (not saved)').waitFor();
+  await page.getByRole('button', { name: 'Switch profile' }).click();
+  // Another guest saves their game as a profile.
+  await page.getByRole('button', { name: 'Play as guest' }).click();
+  await page.getByRole('button', { name: 'Save game' }).click();
+  await page.getByLabel('Profile name').fill('Tester');
+  await page.getByRole('button', { name: 'Save as profile' }).click();
+  await page.getByText('Tester is now a profile').waitFor();
+  await page.getByRole('button', { name: 'Switch profile' }).click();
+  if (shots) await page.screenshot({ path: path.join(shots, 'start.png') });
+  await page.getByRole('button', { name: 'Continue as Tester' }).click();
   await page.getByText('You have no cards yet').waitFor();
   await page.getByRole('button', { name: 'Make a card' }).click();
   await page.fill('#field-name', 'Mira');
@@ -83,9 +96,15 @@ async function open(errors) {
   await page.getByRole('button', { name: 'Spin Lucky Wheel 1 time', exact: true }).click();
   await page.getByText(/You won /).waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'wheels.png'), fullPage: true });
+  await page.getByRole('button', { name: 'My Party' }).click();
+  await page.getByRole('button', { name: 'Save game' }).click();
+  await page.getByText('Game saved for Tester').waitFor();
   await app.close();
 
   ({ app, page } = await open(errors));
+  await page.getByRole('button', { name: 'Continue as Tester' }).click();
+  // It reopens where it was left.
+  await page.getByText('Mira #1 · Lv.').waitFor();
   await page.getByRole('button', { name: 'Collection' }).click();
   await page.getByText('1 of 1').waitFor();
   await page.getByRole('button', { name: 'My Party' }).click();

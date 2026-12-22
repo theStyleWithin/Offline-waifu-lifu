@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   linux:
     runs-on: ubuntu-latest
@@ -39,11 +43,28 @@ jobs:
             dist/*.pacman
             dist/*.tar.gz
           retention-days: 14
-      - run: packaging/test-distros.sh
       - name: Start from a folder with unusual characters
         run: |
           cp -a dist/linux-unpacked "$RUNNER_TEMP/od~d [name] %x"
           OWL_SMOKE=1 OWL_DATA_DIR="$RUNNER_TEMP/data" timeout 60 xvfb-run -a "$RUNNER_TEMP/od~d [name] %x/offline-waifu-life" --no-sandbox | grep 'smoke ok'
+
+  distro:
+    needs: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [debian, ubuntu, fedora, opensuse, arch, cachyos, appimage, aur]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dist
+      - run: packaging/test-distros.sh ${{ matrix.name }}
 
   windows:
     runs-on: windows-latest

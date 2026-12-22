@@ -2,7 +2,7 @@
 const { app, BrowserWindow, dialog, ipcMain, net, protocol, session } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { Store } = require('./store');
+const { Profiles } = require('./profiles');
 
 // The portable Windows build keeps its saves beside the .exe. Tests use a throwaway folder.
 const { OWL_DATA_DIR, PORTABLE_EXECUTABLE_DIR } = process.env;
@@ -12,7 +12,8 @@ else if (PORTABLE_EXECUTABLE_DIR) app.setPath('userData', path.join(PORTABLE_EXE
 protocol.registerSchemesAsPrivileged([{ scheme: 'art', privileges: { standard: true, secure: true } }]);
 
 const page = path.join(__dirname, '..', 'ui', 'index.html');
-let store;
+let profiles;
+let store = null;
 let window;
 
 // Errors go back as data, so the screen can show the message as written.
@@ -40,6 +41,15 @@ function createWindow() {
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
+  // A guest is warned before losing a game that has something in it.
+  window.on('close', (event) => {
+    if (!store || !store.profile.guest || !store.state.cards.length) return;
+    const answer = dialog.showMessageBoxSync(window, {
+      type: 'warning', buttons: ['Keep playing', 'Quit and lose it'], defaultId: 0, cancelId: 0,
+      message: 'This is a guest game and it will be thrown away.', detail: 'Use "Save game" to keep it as a profile.',
+    });
+    if (answer === 0) event.preventDefault();
+  });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.loadFile(page);
@@ -62,34 +72,70 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => window && window.focus());
 
 app.whenReady().then(() => {
-  store = new Store(app.getPath('userData'));
+  profiles = new Profiles(app.getPath('userData'));
   // The game is offline: refuse every request that would leave this computer.
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_details, done) => done({ cancel: true }));
   session.defaultSession.setSpellCheckerEnabled(false);
 
   protocol.handle('art', (request) => {
-    const file = store.artPath(new URL(request.url).pathname.slice(1));
+    const file = store && store.artPath(new URL(request.url).pathname.slice(1));
     return file ? net.fetch(pathToFileURL(file).href) : new Response(null, { status: 404 });
   });
 
-  handle('load', () => ({ state: store.state, notice: store.notice, day: store.today() }));
+  // What the screen needs after a game is opened.
+  const snapshot = () => ({ state: store.state, notice: store.notice, day: store.today(), profile: store.profile });
+  const current = () => {
+    if (!store) throw new Error('Choose a profile first.');
+    return store;
+  };
+  const switchTo = (next) => {
+    profiles.discard(store);
+    store = next;
+  };
+
+  handle('profiles', () => profiles.list());
+  handle('createProfile', (name) => {
+    switchTo(profiles.open(profiles.create(name)));
+    return snapshot();
+  });
+  handle('openProfile', (id) => {
+    switchTo(profiles.open(id));
+    return snapshot();
+  });
+  handle('guest', () => {
+    switchTo(profiles.guest());
+    return snapshot();
+  });
+  handle('keepGuest', (name) => {
+    store = profiles.keep(current(), name);
+    return snapshot();
+  });
+  handle('leave', () => switchTo(null));
+  handle('deleteProfile', (id) => {
+    if (store && store.profile.id === id) throw new Error('Leave that profile first.');
+    profiles.remove(id);
+  });
+  handle('save', () => current().write());
   handle('act', (action, args) => {
-    const state = store.act(action, args);
+    const state = current().act(action, args);
     return { state, result: store.result, day: store.today() };
   });
   handle('backup', async () => {
+    const source = current();
     const pick = await dialog.showSaveDialog(window, { defaultPath: 'waifu-life-backup.json', filters: [{ name: 'Backup', extensions: ['json'] }] });
     if (pick.canceled) return false;
-    store.backup(pick.filePath);
+    source.backup(pick.filePath);
     return true;
   });
   handle('restore', async () => {
+    const target = current();
     const pick = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'Backup', extensions: ['json'] }] });
-    return pick.canceled ? null : store.restore(pick.filePaths[0]);
+    return pick.canceled ? null : target.restore(pick.filePaths[0]);
   });
 
   createWindow();
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });
 
+app.on('will-quit', () => profiles && profiles.discard(store));
 app.on('window-all-closed', () => process.platform !== 'darwin' && app.quit());

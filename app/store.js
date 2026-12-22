@@ -102,6 +102,7 @@ class Store {
     else if (action === 'claim') result = core.claim(next, args.questId);
     else if (action === 'spin') result = core.spin(next, args.wheelId, args.times, this.rng);
     else if (action === 'claimDaily') result = core.claimDaily(next, this.today());
+    else if (action === 'setPlace') core.setPlace(next, args.view, args.viewing);
     else result = core.townAction(next, action, args, this.rng);
     this.state = next;
     this.result = result;

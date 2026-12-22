@@ -38,10 +38,16 @@ for name in ${*:-debian ubuntu fedora opensuse arch cachyos appimage aur}; do
     appimage) image=debian:12; script="$ca_deb apt-get update -qq && apt-get install -y -qq xvfb xauth libgtk-3-0 libnss3 libasound2 >/dev/null && cp /d/*x86_64.AppImage /tmp/g && cd /tmp && APPIMAGE_EXTRACT_AND_RUN=1 $run ./g $flags" ;;
     *) echo "unknown: $name"; exit 2 ;;
   esac
-  if out=$(docker run --rm $extra -v "$PWD/dist:/d:ro" -v "$PWD:/repo:ro" "$image" sh -c "$script" 2>&1) && echo "$out" | grep -q 'smoke ok'; then
+  echo "== $name"
+  log=$(mktemp)
+  # --init reaps the X server's helpers. The outer limit catches a hang in the package manager.
+  timeout -k 10 1200 docker run --rm --init --name "owl-test-$name" $extra -v "$PWD/dist:/d:ro" -v "$PWD:/repo:ro" "$image" sh -c "$script" 2>&1 | tee "$log" || true
+  docker rm -f "owl-test-$name" >/dev/null 2>&1 || true
+  if grep -q 'smoke ok' "$log"; then
     echo "PASS $name"
   else
-    echo "FAIL $name"; echo "$out" | tail -15; fail=1
+    echo "FAIL $name"; fail=1
   fi
+  rm -f "$log"
 done
 exit $fail

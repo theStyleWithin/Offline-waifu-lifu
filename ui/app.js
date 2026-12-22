@@ -1,7 +1,9 @@
-/* global Core, Items, townView, battleView, questView, wheelView, game */
+/* global Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, battleUi, wheelUi, game */
 'use strict';
 
-let state;
+let state = null;
+// Who is playing, or null on the start screen.
+let session = null;
 let day;
 let viewing = null;
 let tab = 'food';
@@ -288,11 +290,18 @@ async function choose(choice) {
 }
 
 function render() {
+  if (!session) return;
   if (view === 'swiper' && !state.encounter && state.cards.length) { act('draw'); return; }
   if (view === 'town' && !state.town) { act('foundTown'); return; }
   $('#view').replaceChildren(...views[view]());
   $('#gold').textContent = `${state.gold} gold`;
-  for (const node of document.querySelectorAll('nav button')) node.classList.toggle('active', node.dataset.view === view);
+  $('#who').textContent = session.guest ? 'Guest (not saved)' : session.name;
+  for (const node of document.querySelectorAll('nav button[data-view]')) node.classList.toggle('active', node.dataset.view === view);
+}
+
+// Remembered so that the game reopens on the same screen.
+function remember() {
+  game.act('setPlace', { view, viewing }).then((reply) => { if (session) state.place = reply.state.place; }).catch(() => {});
 }
 
 function show(name) {
@@ -300,17 +309,43 @@ function show(name) {
   editing = null;
   say('');
   render();
+  remember();
 }
 
-for (const node of document.querySelectorAll('nav button')) node.onclick = () => show(node.dataset.view);
+// Shows a game that has just been opened.
+function enter(loaded) {
+  ({ state, day } = loaded);
+  session = loaded.profile;
+  editing = null;
+  tab = 'food';
+  Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' });
+  Object.assign(townUi, { tab: 'map', plot: null });
+  battleUi.stage = null;
+  wheelUi.angle = {};
+  view = state.place.view;
+  viewing = state.place.viewing || null;
+  document.body.classList.remove('at-start');
+  say(loaded.notice);
+  render();
+}
+
+$('#save').onclick = () => saveGame();
+$('#switch').onclick = async () => {
+  if (session && session.guest && state.cards.length && !confirm('Leave the guest game? It will be thrown away.')) return;
+  try {
+    await game.leave();
+    say('');
+    startScreen();
+  } catch (error) {
+    say(error.message);
+  }
+};
+
+for (const node of document.querySelectorAll('nav button[data-view]')) node.onclick = () => show(node.dataset.view);
 
 document.addEventListener('keydown', (e) => {
   const choice = { ArrowLeft: 'discard', ArrowRight: 'keep', ArrowDown: 'sell' }[e.key];
-  if (view === 'swiper' && choice && !e.repeat) { e.preventDefault(); choose(choice); }
+  if (session && view === 'swiper' && choice && !e.repeat) { e.preventDefault(); choose(choice); }
 });
 
-game.load().then((loaded) => {
-  ({ state, day } = loaded);
-  render();
-  say(loaded.notice);
-});
+startScreen();

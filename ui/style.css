@@ -71,3 +71,15 @@ button:disabled { opacity: .45; cursor: default; }
 .odds { font-size: 13px; color: #aaa3c2; }
 nav { overflow-y: auto; }
 nav button { flex-shrink: 0; }
+body.at-start { grid-template-columns: 1fr; }
+body.at-start nav { display: none; }
+.start { max-width: 520px; margin: 40px auto; display: flex; flex-direction: column; gap: 12px; }
+.profile { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; background: #25213a; border-radius: 12px; padding: 10px 14px; }
+.profile > div { display: flex; flex-direction: column; }
+.start small, .profile small { color: #aaa3c2; }
+.new-profile { display: flex; gap: 8px; margin: 0; max-width: none; }
+.new-profile input { flex: 1; }
+.new-profile button { grid-column: auto; }
+button.quiet { background: transparent; font-size: 12px; }
+#who { margin: auto 0 0; color: #aaa3c2; overflow-wrap: anywhere; }
+#gold { margin-top: 0; }

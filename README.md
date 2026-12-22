@@ -46,6 +46,10 @@ npm run dist:win
 
 ## Playing
 
+Pick a profile on the first screen, make one, or play as a guest. Every change
+is saved as you go and the game reopens where you left it. A guest game is
+thrown away unless you press **Save game** and name it.
+
 1. **Card Maker**: add a picture, name, rarity and the other details.
 2. **Swiper**: keep, sell or discard whoever shows up (arrow keys or drag).
 3. **Collection**: search, filter and sort what you kept.
