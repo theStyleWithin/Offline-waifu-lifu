@@ -98,7 +98,7 @@ async function startScreen() {
   ]));
 
   // An SVG cog, so that it looks the same on every system.
-  const cog = button('', settingsScreen, 'cog');
+  const cog = button('', () => settingsScreen(), 'cog');
   cog.ariaLabel = 'Settings';
   cog.title = 'Settings';
   cog.append(cogIcon());

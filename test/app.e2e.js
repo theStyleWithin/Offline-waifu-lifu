@@ -55,7 +55,10 @@ async function open(errors) {
   await page.getByText('Tester is hidden').waitFor();
   assert.strictEqual(await page.locator('.profile').count(), 0);
   await page.getByRole('button', { name: 'Settings' }).click();
-  if (shots) await page.screenshot({ path: path.join(shots, 'hidden.png'), fullPage: true });
+  await page.getByRole('tab', { name: 'Hidden users' }).click();
+  await page.getByRole('button', { name: 'Unhide Tester' }).waitFor();
+  assert.strictEqual(await page.getByLabel('Interface size').count(), 0);
+  if (shots) await page.screenshot({ path: path.join(shots, 'hidden.png') });
   await page.getByRole('button', { name: 'Unhide Tester' }).click();
   await page.getByText('Nobody is hidden').waitFor();
   await page.getByRole('button', { name: 'Back' }).click();
