@@ -41,7 +41,8 @@ function keepFocus(draw) {
   const at = usable(root).indexOf(held);
   draw();
   const now = usable(root);
-  (now.find((n) => name(n) === was) || now[Math.min(at, now.length - 1)])?.focus();
+  // Holding on to the focus must not scroll the page away from where it was.
+  (now.find((n) => name(n) === was) || now[Math.min(at, now.length - 1)])?.focus({ preventScroll: true });
 }
 
 // Puts down whatever is picked up, or closes the menu.

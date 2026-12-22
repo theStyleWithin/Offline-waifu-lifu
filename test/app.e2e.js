@@ -213,14 +213,27 @@ async function open(errors) {
     if (name === 'Chess') {
       // Drag a piece with the mouse, then move another with the keyboard alone.
       await page.locator('.square.moved').first().waitFor();
-      await page.getByRole('button', { name: 'd2 white pawn' }).dragTo(page.getByRole('button', { name: /^d4/ }));
-      await page.getByRole('button', { name: 'd4 white pawn' }).waitFor();
-      await page.getByRole('button', { name: 'h2 white pawn' }).focus();
-      for (const key of ['Enter', 'ArrowUp', 'Enter']) await page.keyboard.press(key);
-      await page.getByRole('button', { name: 'h3 white pawn' }).waitFor();
+      // Their replies vary, so take whatever move is allowed now.
+      const move = () => page.evaluate(() => Games.chessMoves(state.match.pos).find((m) => !m.promo));
+      const board = () => page.evaluate(() => JSON.stringify(state.match.pos.board));
+      const moved = (was) => page.waitForFunction((b) => JSON.stringify(state.match.pos.board) !== b, was);
+      const square = (i) => page.locator(`[data-key="s${i}"]`);
+      // The presses that walk from one square to another.
+      const walk = ({ from, to }) => [
+        ...Array(Math.abs((to >> 3) - (from >> 3))).fill((to >> 3) < (from >> 3) ? 'Up' : 'Down'),
+        ...Array(Math.abs((to & 7) - (from & 7))).fill((to & 7) < (from & 7) ? 'Left' : 'Right')];
+      let next = await move(), was = await board();
+      await square(next.from).dragTo(square(next.to));
+      await moved(was);
+      next = await move(); was = await board();
+      await square(next.from).focus();
+      for (const key of ['Enter', ...walk(next).map((d) => `Arrow${d}`), 'Enter']) await page.keyboard.press(key);
+      await moved(was);
       // A controller's presses walk the board the same way.
-      await page.evaluate(() => { document.querySelector('[data-key="s54"]').focus(); padDo('press'); padDo('up'); padDo('up'); padDo('press'); });
-      await page.getByRole('button', { name: 'g4 white pawn' }).waitFor();
+      next = await move(); was = await board();
+      await square(next.from).focus();
+      for (const press of ['press', ...walk(next).map((d) => d.toLowerCase()), 'press']) await page.evaluate((p) => padDo(p), press);
+      await moved(was);
     }
     if (name === 'Checkers') {
       await page.locator('[data-key="s40"]').dragTo(page.locator('[data-key="s33"]'));
