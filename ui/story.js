@@ -480,10 +480,10 @@ function storyPlay() {
       if (!tile) return slot('bare', 'empty', () => {});
       if (!seen.includes(i)) return slot('down', 'face down', () => walk(i));
       const turning = storyUi.turned.size && !storyUi.turned.has(i) ? 'turning' : '';
-      const can = Story.adjacent(at, i) && Story.walkable(tile);
+      const can = !ended && Story.adjacent(at, i) && Story.walkable(tile);
       return slot(`laid ${tile.kind} ${turning} ${can ? 'can' : ''} ${at === i ? 'here' : ''}`,
         `${cardLabel(tile)}${at === i ? ', your piece' : ''}`, () => walk(i),
-        // Only the maker sees where the doors, locks and ending are.
+        // Only the maker sees where the locks and the ending are.
         ...cardFace({ ...tile, foes: beaten.includes(i) ? undefined : tile.foes, needs: undefined, ending: false, chest: opened.includes(i) ? '' : tile.chest }), at === i ? el('span', { className: 'piece', textContent: '♟' }) : null);
     }),
     storyTalk(story.tiles[at]),
