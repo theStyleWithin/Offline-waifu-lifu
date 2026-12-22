@@ -261,6 +261,27 @@ const views = {
   },
 
   town: () => townView(),
+
+  // Where the characters you have kept rest, one to a row.
+  hotel() {
+    const guests = Core.collection(state, { sort: 'level' });
+    const rows = guests.map((c) => {
+      const rarity = Core.RARITIES.find((r) => r.name === c.card.rarity);
+      const label = (text) => el('b', { textContent: `${text}: ` });
+      const row = el('button', { type: 'button', className: 'guest', onclick: () => openCharacter(c.id) },
+        el('img', { src: `art://card/${c.card.art}`, alt: '' }),
+        el('span', {},
+          el('strong', {}, `${c.card.name} #${c.serial}`, el('span', { className: 'level', textContent: `Lv.${c.level}` })),
+          el('small', {}, ...Core.STATS.flatMap((stat, i) => [label(stat[0]), `${c.stats[i]} `])),
+          el('small', {}, label('Element'), `${c.card.element} `, label('Trait'), `${c.card.trait} `, label('Nature'), c.card.nature)));
+      row.style.setProperty('--rarity', rarity.color);
+      return row;
+    });
+    return [el('h2', { textContent: 'Hotel' }),
+      ...(rows.length ? [el('div', { className: 'hotel' }, ...rows)]
+        : [el('p', { textContent: 'Nobody is staying yet. Keep someone from the Swiper and they will rest here.' }),
+          button('Go to the Swiper', () => show('swiper'), 'primary')])];
+  },
   battle: () => battleView(),
   quests: () => questView(),
   wheels: () => wheelView(),
