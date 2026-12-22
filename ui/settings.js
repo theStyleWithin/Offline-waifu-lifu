@@ -2,7 +2,15 @@
 'use strict';
 
 // Loaded once at startup, and again whenever it is changed.
-let settings = { size: 100, fullscreen: false, animations: true };
+let settings = { size: 100, fullscreen: false, animations: true, mode: 'dark', color: 'purple' };
+
+// The dot shown beside each colour's name.
+const SWATCHES = { purple: '#7b68b8', pink: '#d6498f', red: '#c73a46', orange: '#d9701f', green: '#2f8f57', teal: '#1f8a93', blue: '#2f74c9', gray: '#888c94' };
+
+function applyTheme() {
+  document.documentElement.dataset.mode = settings.mode;
+  document.documentElement.dataset.color = settings.color;
+}
 
 async function settingsScreen(tab = 'general') {
   say('');
@@ -19,6 +27,7 @@ async function settingsScreen(tab = 'general') {
     try {
       say('');
       settings = await game.setSettings({ ...settings, ...part });
+      applyTheme();
     } catch (error) {
       say(error.message);
     }
@@ -32,7 +41,26 @@ async function settingsScreen(tab = 'general') {
     return el('label', { className: 'tick' }, box, label);
   };
 
+  const mode = el('select', { id: 'set-mode' },
+    el('option', { value: 'dark', textContent: 'Dark' }), el('option', { value: 'light', textContent: 'Light' }));
+  mode.value = settings.mode;
+  mode.onchange = () => change({ mode: mode.value });
+  const swatches = Object.entries(SWATCHES).map(([name, dot]) => {
+    const node = button('', async () => {
+      await change({ color: name });
+      for (const other of node.parentNode.children) other.ariaPressed = String(other.dataset.color === settings.color);
+    });
+    const mark = el('i');
+    mark.style.background = dot;
+    node.append(mark, name[0].toUpperCase() + name.slice(1));
+    node.dataset.color = name;
+    node.ariaPressed = String(settings.color === name);
+    return node;
+  });
+
   const general = () => [
+    el('label', { htmlFor: 'set-mode', textContent: 'Background' }), mode,
+    el('div', { className: 'swatches', role: 'group', ariaLabel: 'Color' }, ...swatches),
     el('label', { htmlFor: 'set-size', textContent: 'Interface size' }), size,
     tick('fullscreen', 'Full screen'),
     tick('animations', 'Spin the prize wheels'),

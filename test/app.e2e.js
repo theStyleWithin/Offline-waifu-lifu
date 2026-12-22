@@ -55,6 +55,14 @@ async function open(errors) {
   await page.getByText('Tester is hidden').waitFor();
   assert.strictEqual(await page.locator('.profile').count(), 0);
   await page.getByRole('button', { name: 'Settings' }).click();
+  // Light mode and a colour change the whole app at once.
+  const paint = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  const purple = await paint();
+  await page.getByLabel('Background').selectOption('light');
+  await page.getByRole('button', { name: 'Green' }).click();
+  await page.waitForFunction(() => document.documentElement.dataset.color === 'green');
+  assert.notStrictEqual(await paint(), purple);
+  if (shots) await page.screenshot({ path: path.join(shots, 'light.png') });
   await page.getByRole('tab', { name: 'Hidden users' }).click();
   await page.getByRole('button', { name: 'Blur the name of Tester' }).click();
   await page.locator('strong.blurred').waitFor();

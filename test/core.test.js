@@ -476,10 +476,10 @@ test('sending to a new profile, or to nowhere', () => {
 test('settings are remembered, and nonsense falls back', () => {
   const Settings = require('../app/settings');
   const dir = tmp();
-  const plain = { size: 100, fullscreen: false, animations: true };
+  const plain = { size: 100, fullscreen: false, animations: true, mode: 'dark', color: 'purple' };
   assert.deepStrictEqual(Settings.load(dir), plain);
-  Settings.save(dir, { size: 125, fullscreen: true, animations: false, extra: 1 });
-  assert.deepStrictEqual(Settings.load(dir), { size: 125, fullscreen: true, animations: false });
+  Settings.save(dir, { size: 125, fullscreen: true, animations: false, mode: 'light', color: 'blue', extra: 1 });
+  assert.deepStrictEqual(Settings.load(dir), { size: 125, fullscreen: true, animations: false, mode: 'light', color: 'blue' });
   assert.deepStrictEqual(Settings.save(dir, { size: 5000, fullscreen: 'yes' }), plain);
 });
 
