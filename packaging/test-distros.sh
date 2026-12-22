@@ -26,7 +26,7 @@ for name in ${*:-debian ubuntu fedora opensuse arch cachyos appimage aur}; do
     debian) image=debian:12; script=$deb ;;
     ubuntu) image=ubuntu:24.04; script=$deb ;;
     fedora) image=fedora:latest; script="$ca_rpm dnf install -y -q /d/*x86_64.rpm xorg-x11-server-Xvfb xorg-x11-xauth >/dev/null && $run offline-waifu-life $flags" ;;
-    opensuse) image=opensuse/tumbleweed:latest; script="$ca_rpm zypper -n -q --no-gpg-checks install /d/*x86_64.rpm xvfb-run xauth >/dev/null && $run offline-waifu-life $flags" ;;
+    opensuse) image=opensuse/tumbleweed:latest; script="$ca_rpm zypper -n -q --no-gpg-checks install /d/*x86_64.rpm xvfb-run xauth dejavu-fonts >/dev/null && $run offline-waifu-life $flags" ;;
     cachyos) image=cachyos/cachyos:latest
       # pacman's network sandbox cannot start inside a container, which would skip the install script.
       script="$ca_arch sed -i 's/^\\[options\\]/&\\nDisableSandboxNetwork/' /etc/pacman.conf && pacman -Syu --noconfirm xorg-server-xvfb xorg-xauth >/dev/null && pacman -U --noconfirm /d/*x64.pacman >/dev/null && $run offline-waifu-life $flags" ;;
