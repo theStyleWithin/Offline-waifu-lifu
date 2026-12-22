@@ -169,6 +169,9 @@ async function open(errors) {
   // Each mini game opens and takes a move.
   await page.getByRole('button', { name: 'Games', exact: true }).click();
   await page.getByRole('button', { name: 'Pick Mira' }).click();
+  // Every game's name fits inside its button.
+  assert.ok(await page.locator('.menu-games button').evaluateAll((all) => all.every((b) => b.scrollWidth <= b.clientWidth)));
+  if (shots) await page.screenshot({ path: path.join(shots, 'games-menu.png') });
   for (const [name, moves] of [['Chess', ['e2 white pawn', 'e4']], ['Checkers', []], ['Chinese Checkers', []], ['Solitaire', ['Draw a card']]]) {
     await page.getByRole('button', { name, exact: true }).click();
     await page.locator('.opponent').waitFor();
