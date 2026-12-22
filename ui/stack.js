@@ -106,7 +106,7 @@ function stackTable(match, quote) {
   const clock = el('strong', { className: 'stack-clock' });
   const myScore = el('strong'), theirScore = el('strong');
   run.canvas = mine;
-  run.start = button(run.pos.ms ? 'Resume' : 'Start', () => stackDo('pause'), 'primary');
+  run.start = button(!run.paused ? 'Pause' : run.pos.ms ? 'Resume' : 'Start', () => stackDo('pause'), 'primary');
   run.start.dataset.key = 'stock';
   run.start.disabled = run.done;
   quote.textContent = run.done ? match.line : run.said;

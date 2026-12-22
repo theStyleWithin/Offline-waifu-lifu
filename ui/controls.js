@@ -1,4 +1,4 @@
-/* global view:writable, session, show, render, gamesUi, closeMenu, stackPlaying, stackDo, pauseStack */
+/* global state, view:writable, session, show, render, gamesUi, closeMenu, stackPlaying, stackDo, pauseStack */
 'use strict';
 
 // Keyboard and game controller play, shared by every screen.
@@ -7,13 +7,22 @@ const CONTROLS = 'button, input, select, textarea, summary, [tabindex="0"], [rol
 
 const usable = (root) => [...root.querySelectorAll(CONTROLS)].filter((n) => !n.disabled && n.getClientRects().length);
 
+// While a mini game is going, its screen is as far as the pad can go.
+const gameGoing = () => Boolean(session && view === 'games' && state.match && !state.match.over);
+
+// Puts the focus on the board itself, or failing that the first thing on screen.
+function focusStart() {
+  const table = document.querySelector('#view .mg-table');
+  ((table && usable(table)[0]) || usable(document.querySelector('#view'))[0] || usable(document.body)[0])?.focus();
+}
+
 // Moves the focus to the nearest control in a direction, so that a board is
 // walked square by square.
 function steer(dx, dy, root = document.body) {
-  const all = usable(root);
+  const all = usable((gameGoing() && document.querySelector('#view .mg')) || root);
   const from = document.activeElement;
   if (!all.includes(from)) {
-    (usable(document.querySelector('#view'))[0] || all[0])?.focus();
+    focusStart();
     return;
   }
   const middle = (n) => { const b = n.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
@@ -106,7 +115,7 @@ function padHeld(pad) {
 
 function padPress() {
   const node = document.activeElement;
-  if (!node || node === document.body) return steer(0, 1);
+  if (!node || node === document.body || (gameGoing() && !node.closest('#view .mg'))) return focusStart();
   if (node.tagName === 'SELECT') {
     // A pad cannot open the list, so each press takes the next choice.
     node.selectedIndex = (node.selectedIndex + 1) % node.options.length;
@@ -127,7 +136,7 @@ function padDo(name) {
   else if (name === 'draw') document.querySelector('[data-key="stock"]')?.click();
   else if (name === 'home') document.activeElement?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
   else if (name === 'previous' || name === 'next') {
-    if (!session) return;
+    if (!session || gameGoing()) return;
     const screens = [...document.querySelectorAll('nav button[data-view]')].map((n) => n.dataset.view);
     const at = Math.max(0, screens.indexOf(view));
     show(screens[(at + (name === 'next' ? 1 : screens.length - 1)) % screens.length]);

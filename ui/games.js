@@ -1,4 +1,4 @@
-/* global state, Core, Games, act, el, button, tile, bar, cardById, render, artClass, dragSource, dropZone, stackTable, stackStop */
+/* global state, Core, Games, act, el, button, tile, bar, cardById, render, artClass, dragSource, dropZone, stackTable, stackStop, stackSync, pauseStack */
 'use strict';
 
 // Who was picked to play, and the squares clicked so far.
@@ -191,6 +191,26 @@ function opponent(ch) {
     bar(`Affection ${ch.bond}/${Core.MAX_BOND}`, ch.bond, Core.MAX_BOND));
 }
 
+// Leaves the game. Anything not saved is lost, so that is asked about first.
+function exitButton(match) {
+  const node = button('Exit', async () => {
+    if (match.kind === 'stack') { pauseStack(true); await stackSync(); }
+    const kept = state.saved.find((m) => m.kind === match.kind && m.characterId === match.characterId);
+    if (!node.dataset.sure && (!kept || JSON.stringify(kept.pos) !== JSON.stringify(state.match.pos))) {
+      node.dataset.sure = 'yes';
+      node.textContent = 'Exit without saving?';
+      return null;
+    }
+    gamesUi.picked = [];
+    // The board on screen is let go, so what was not saved is not kept.
+    if (match.kind === 'stack') await stackStop();
+    return act('gameExit');
+  });
+  node.dataset.key = 'exit';
+  node.addEventListener('blur', () => { delete node.dataset.sure; node.textContent = 'Exit'; });
+  return node;
+}
+
 // Asked twice in the page itself: a controller cannot answer a pop-up.
 function giveUp() {
   const node = button('Give up', () => {
@@ -212,8 +232,8 @@ function gamesView() {
     const verdict = { won: `You won ${kind.gold} gold.`, lost: 'You lost.', draw: 'A draw.' }[match.over];
     const quote = el('blockquote', { textContent: match.line });
     const stacking = match.kind === 'stack';
-    // Saving waits for the board on screen to be written down first.
-    const save = async () => { gamesUi.picked = []; if (stacking) await stackStop(); act('gameSave'); };
+    // Falling blocks stop, and are written down, before they are saved.
+    const save = async () => { if (stacking) { pauseStack(true); await stackSync(); } act('gameSave'); };
     return [el('h2', { textContent: kind.name }),
       el('div', { className: 'mg' },
         el('div', { className: 'mg-side' }, opponent(ch), quote,
@@ -221,11 +241,11 @@ function gamesView() {
           ...(match.over
             ? [button('Play again', () => act('gameStart', { kind: match.kind, characterId: ch.id }), 'primary'),
               button('Back to games', () => act('gameLeave'))]
-            : [button('Save & exit', save, 'primary'), giveUp()])),
+            : [button('Save', save, 'primary'), exitButton(match), giveUp()])),
         el('div', { className: 'mg-table' }, ...(stacking ? stackTable(match, quote) : BOARDS[match.kind](match)),
           el('p', { className: 'hint', textContent: stacking
             ? 'Mouse: move to steer, click to drop, right-click or wheel to turn. Keyboard: arrows (up turns), Space drops, P pauses. Controller: direction pad, A turns, X drops, B pauses. Clear rows with hearts for more points.'
-            : `Mouse: click or drag, right-click to put down. Keyboard: arrows, Enter, Esc${match.kind === 'solitaire' ? ', D to draw, F to foundation' : ''}. Controller: direction pad, A, B${match.kind === 'solitaire' ? ', X to draw, Y to foundation' : ''}.` })))];
+            : `Mouse: click or drag, right-click to put down. Keyboard: arrows, Enter, Esc${match.kind === 'solitaire' ? ', D to draw, F to foundation' : ''}. Controller (stays on this screen until you exit or finish): direction pad, A, B${match.kind === 'solitaire' ? ', X to draw, Y to foundation' : ''}.` })))];
   }
   const owned = Core.collection(state, { sort: 'bond' });
   const out = [el('h2', { textContent: 'Games' })];

@@ -437,6 +437,8 @@
   function settle(state, match, mood, rng) {
     const ch = findCharacter(state, match.characterId);
     match.line = Games.line(mood, rng);
+    // A finished game cannot be gone back to and won over again.
+    state.saved = state.saved.filter((m) => !savedAs(match.kind, match.characterId)(m));
     if (mood === 'quit') return;
     ch.bond = Math.min(MAX_BOND, ch.bond + { won: 3, draw: 2, lost: 1 }[mood]);
     if (mood === 'won') state.gold += Games.KINDS.find((k) => k.id === match.kind).gold;
@@ -449,7 +451,11 @@
     if (action === 'gameSave') {
       const { match } = state;
       if (!match || match.over) throw new Error('There is no game to save.');
-      state.saved = [...state.saved.filter((m) => !savedAs(match.kind, match.characterId)(m)), match];
+      state.saved = [...state.saved.filter((m) => !savedAs(match.kind, match.characterId)(m)), structuredClone(match)];
+      return 'Game saved.';
+    }
+    // Leaving keeps what was last saved, and nothing since.
+    if (action === 'gameExit') {
       state.match = null;
       return;
     }
@@ -457,8 +463,7 @@
       const found = state.saved.find(savedAs(args.kind, args.characterId));
       if (!found) throw new Error('That saved game is gone.');
       if (state.match && !state.match.over) throw new Error('Save or finish the game you are in first.');
-      state.saved = state.saved.filter((m) => m !== found);
-      state.match = found;
+      state.match = structuredClone(found);
       return;
     }
     if (action === 'gameStart') {

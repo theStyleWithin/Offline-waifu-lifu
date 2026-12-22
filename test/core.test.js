@@ -1177,22 +1177,30 @@ test('cards and characters keep a chosen order, folders, tags and a series', () 
   assert.strictEqual(store.state.cards[0].folder, undefined);
 });
 
-test('a mini game can be set aside and continued', () => {
+test('a mini game can be saved, left and continued', () => {
   const Games = require('../src/games');
   const store = owned({ rng: () => 0.5 });
   const { id } = store.state.characters[0];
+  const move = () => {
+    const [first] = Games.checkersMoves(store.state.match.pos);
+    store.act('gameMove', { move: { from: first.from, path: first.path } });
+  };
   store.act('gameStart', { kind: 'checkers', characterId: id });
-  const [first] = Games.checkersMoves(store.state.match.pos);
-  store.act('gameMove', { move: { from: first.from, path: first.path } });
+  move();
   const board = store.state.match.pos.board;
   store.act('gameSave');
-  store.act('gameStart', { kind: 'chess', characterId: id });
-  assert.throws(() => store.act('gameResume', { kind: 'checkers', characterId: id }), /first/);
-  store.act('gameSave');
+  assert.ok(store.state.match, 'saving keeps you in the game');
+  move();
+  // Leaving keeps the saved place, not what was played since.
+  store.act('gameExit');
   const again = new Store(store.dir);
-  assert.deepStrictEqual(again.state.saved.map((m) => m.kind), ['checkers', 'chess']);
   again.act('gameResume', { kind: 'checkers', characterId: id });
   assert.deepStrictEqual([again.state.match.pos.board, again.state.saved.length], [board, 1]);
+  // A finished game leaves nothing to go back to.
+  again.act('gameResign');
+  assert.deepStrictEqual(again.state.saved, []);
+  again.act('gameStart', { kind: 'chess', characterId: id });
+  again.act('gameSave');
   again.act('release', { id });
   assert.deepStrictEqual([again.state.match, again.state.saved], [null, []]);
 });
@@ -1225,6 +1233,7 @@ test('Waifu Stack-Off: rows score, the character plays, and only a finished boar
   boards.ms = 1000;
   store.act('gameSync', { pos: boards });
   store.act('gameSave');
+  store.act('gameExit');
   store.act('gameResume', { kind: 'stack', characterId: id });
   assert.deepStrictEqual([store.state.match.pos.you.score, store.state.match.pos.ms], [500, 1000]);
   boards.ms = Stack.LENGTH;
