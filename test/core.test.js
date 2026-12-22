@@ -1169,6 +1169,9 @@ test('cards and characters keep a chosen order, folders, tags and a series', () 
   assert.deepStrictEqual(again.folders.cards, [{ id: folder, name: 'Favourites' }]);
   assert.deepStrictEqual([again.cards[0].folder, again.cards[0].series, again.cards[1].series], [folder, 'Sky Saga', 'Old Tales']);
   assert.ok(again.cards[1].tags.includes('cute') && !again.cards[1].tags.includes('hat'));
+  const found = (filter) => core.collection(again, filter).length;
+  const kept = again.cards.find((c) => c.id === again.characters[0].cardId);
+  assert.deepStrictEqual([found({ series: kept.series }) > 0, found({ tag: 'no-such-tag' }), found({ search: kept.series.slice(0, 5) }) > 0], [true, 0, true]);
   assert.deepStrictEqual(again.lineup, [oldest, newest]);
   store.act('folderDelete', { area: 'cards', id: folder });
   assert.strictEqual(store.state.cards[0].folder, undefined);

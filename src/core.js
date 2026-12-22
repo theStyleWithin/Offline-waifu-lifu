@@ -771,13 +771,13 @@
   const matches = (card, needle) => [card.name, card.artist, card.series || '', ...card.tags].some((v) => v.toLowerCase().includes(needle));
 
   // Characters joined with their cards, filtered and sorted for the collection screen.
-  function collection(state, { search = '', rarity = '', element = '', trait = '', nature = '', series = '', folder = '', sort = 'newest' } = {}) {
+  function collection(state, { search = '', rarity = '', element = '', trait = '', nature = '', series = '', tag = '', folder = '', sort = 'newest' } = {}) {
     const needle = search.trim().toLowerCase();
     const rank = (r) => RARITIES.findIndex((x) => x.name === r);
     const rows = state.characters
       .map((ch, order) => ({ ...ch, order, card: findCard(state, ch.cardId) }))
       .filter(({ card, ...ch }) =>
-        inFolder(ch, folder) && (!series || card.series === series) &&
+        inFolder(ch, folder) && (!series || card.series === series) && (!tag || card.tags.includes(tag)) &&
         (!needle || matches(card, needle)) &&
         (!rarity || card.rarity === rarity) &&
         (!element || card.element === element) &&

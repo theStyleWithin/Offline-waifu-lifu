@@ -11,7 +11,7 @@ let viewing = null;
 let tab = 'food';
 let view = 'swiper';
 let editing = null;
-const filters = { search: '', rarity: '', element: '', trait: '', nature: '', series: '', sort: 'my order' };
+const filters = { search: '', rarity: '', element: '', trait: '', nature: '', series: '', tag: '', sort: 'my order' };
 const cardFilters = { search: '', series: '' };
 // The folder being looked in: '' is everything, 'none' is what is in no folder.
 const openFolder = { cards: '', characters: '' };
@@ -309,9 +309,16 @@ function movable(node, area, thing, redraw, label, sort) {
   return node;
 }
 
+function tagFilter(chosen) {
+  const all = [...new Set(state.cards.flatMap((c) => c.tags))].sort((a, b) => a.localeCompare(b));
+  if (!all.includes(chosen.tag)) chosen.tag = '';
+  return all.length ? select('tag', all, chosen.tag, 'Any tag') : null;
+}
+
 function roster(chosen, draw) {
   const total = el('p');
   const series = seriesFilter(chosen);
+  const tag = tagFilter(chosen);
   const fill = () => {
     const rows = Core.collection(state, chosen);
     total.textContent = `${rows.length} of ${state.characters.length}`;
@@ -320,6 +327,7 @@ function roster(chosen, draw) {
   const controls = el('div', { className: 'filters' },
     el('input', { name: 'search', placeholder: 'Search name, artist, tag or series', value: chosen.search }),
     series,
+    tag,
     select('rarity', Core.RARITIES.map((r) => r.name), chosen.rarity, 'Any rarity'),
     select('element', Core.ELEMENTS, chosen.element, 'Any element'),
     select('trait', Core.TRAITS, chosen.trait, 'Any trait'),
@@ -632,7 +640,7 @@ function enter(loaded) {
   editing = null;
   sending = null;
   tab = 'food';
-  Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', series: '', sort: 'my order' });
+  Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', series: '', tag: '', sort: 'my order' });
   Object.assign(cardFilters, { search: '', series: '' });
   Object.assign(openFolder, { cards: '', characters: '' });
   Object.assign(hotelFilters, { ...filters, sort: 'level' });

@@ -182,6 +182,7 @@ async function open(errors) {
   await page.getByRole('button', { name: 'Hotel', exact: true }).click();
   await page.locator('.guest').getByText('Mira #1').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'hotel.png') });
+  await page.getByLabel('tag', { exact: true }).selectOption('cute');
   await page.getByPlaceholder('Search name, artist, tag or series').fill('nobody');
   await page.getByText('0 of 1').waitFor();
   assert.strictEqual(await page.locator('.guest').count(), 0);
