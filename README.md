@@ -102,6 +102,9 @@ In the Card Maker, **Copy** puts a card in another profile and keeps it here.
 2. **Swiper**: keep (↑), sell (↓), discard (Del) or skip (S) whoever shows up,
    or drag the card. ← and → go back through skipped cards.
 3. **Collection**: search, filter and sort what you kept.
+- **Games**: pick a character and play chess, checkers, solitaire or Chinese
+  checkers. Playing raises their affection, winning pays gold, and losing gets
+  you called a loser.
 4. **My Party**: keep several parties of up to six and choose which is active;
    drag parties to reorder them and characters to swap slots. Their combined Luck, Perception and Charisma
    improve your odds, sale prices and shop prices.

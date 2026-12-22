@@ -149,6 +149,19 @@ async function open(errors) {
   await first.nth(0).locator('strong').dragTo(first.nth(3));
   await page.waitForFunction(() => document.querySelector('[aria-label="Party 1 slot 4"]').value !== '');
   if (shots) await page.screenshot({ path: path.join(shots, 'parties.png'), fullPage: true });
+  // Each mini game opens and takes a move.
+  await page.getByRole('button', { name: 'Games', exact: true }).click();
+  await page.getByRole('button', { name: 'Pick Mira' }).click();
+  for (const [name, moves] of [['Chess', ['e2 white pawn', 'e4']], ['Checkers', []], ['Chinese Checkers', []], ['Solitaire', ['Draw a card']]]) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await page.locator('.opponent').waitFor();
+    for (const label of moves) await page.getByRole('button', { name: label, exact: true }).click();
+    if (name === 'Chess') await page.locator('.square.moved').first().waitFor();
+    if (shots) await page.screenshot({ path: path.join(shots, `game-${name.split(' ')[0].toLowerCase()}.png`), fullPage: true });
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Give up' }).click();
+    await page.getByRole('button', { name: 'Back to games' }).click();
+  }
   await page.getByRole('button', { name: 'Hotel', exact: true }).click();
   await page.locator('.guest').getByText('Mira #1').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'hotel.png') });
