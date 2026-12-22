@@ -12,6 +12,7 @@ let tab = 'food';
 let view = 'swiper';
 let editing = null;
 const filters = { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' };
+const hotelFilters = { ...filters, sort: 'level' };
 const $ = (selector) => document.querySelector(selector);
 
 // Builds elements with textContent only, so card text is never read as markup.
@@ -125,6 +126,27 @@ function tile(card, title, ...extra) {
       ...extra));
   node.style.setProperty('--rarity', Core.RARITIES.find((r) => r.name === card.rarity).color);
   return node;
+}
+
+// The search, filter and sort controls with a count. `draw` gets the matching
+// characters now and after every change.
+function roster(chosen, draw) {
+  const total = el('p');
+  const fill = () => {
+    const rows = Core.collection(state, chosen);
+    total.textContent = `${rows.length} of ${state.characters.length}`;
+    draw(rows);
+  };
+  const controls = el('div', { className: 'filters' },
+    el('input', { name: 'search', placeholder: 'Search name, artist or tag', value: chosen.search }),
+    select('rarity', Core.RARITIES.map((r) => r.name), chosen.rarity, 'Any rarity'),
+    select('element', Core.ELEMENTS, chosen.element, 'Any element'),
+    select('trait', Core.TRAITS, chosen.trait, 'Any trait'),
+    select('nature', Core.NATURES, chosen.nature, 'Any nature'),
+    select('sort', ['newest', 'oldest', 'name', 'rarity', 'level', 'bond'], chosen.sort));
+  controls.oninput = (e) => { chosen[e.target.name] = e.target.value; fill(); };
+  fill();
+  return [controls, total];
 }
 
 const views = {
@@ -241,26 +263,36 @@ const views = {
 
   collection() {
     const grid = el('div', { className: 'grid' });
-    const total = el('p');
-    const fill = () => {
-      const rows = Core.collection(state, filters);
-      total.textContent = `${rows.length} of ${state.characters.length}`;
-      grid.replaceChildren(...rows.map((c) => tile(c.card, `${c.card.name} #${c.serial} · Lv.${c.level}`,
-        button('Open', () => openCharacter(c.id)))));
-    };
-    const controls = el('div', { className: 'filters' },
-      el('input', { name: 'search', placeholder: 'Search name, artist or tag', value: filters.search }),
-      select('rarity', Core.RARITIES.map((r) => r.name), filters.rarity, 'Any rarity'),
-      select('element', Core.ELEMENTS, filters.element, 'Any element'),
-      select('trait', Core.TRAITS, filters.trait, 'Any trait'),
-      select('nature', Core.NATURES, filters.nature, 'Any nature'),
-      select('sort', ['newest', 'oldest', 'name', 'rarity', 'level', 'bond'], filters.sort));
-    controls.oninput = (e) => { filters[e.target.name] = e.target.value; fill(); };
-    fill();
-    return [el('h2', { textContent: 'Collection' }), controls, total, grid];
+    const shown = roster(filters, (rows) => grid.replaceChildren(...rows.map((c) => tile(c.card, `${c.card.name} #${c.serial} · Lv.${c.level}`,
+      button('Open', () => openCharacter(c.id))))));
+    return [el('h2', { textContent: 'Collection' }), ...shown, grid];
   },
 
   town: () => townView(),
+
+  // Where the characters you have kept rest, one to a row.
+  hotel() {
+    if (!state.characters.length) {
+      return [el('h2', { textContent: 'Hotel' }),
+        el('p', { textContent: 'Nobody is staying yet. Keep someone from the Swiper and they will rest here.' }),
+        button('Go to the Swiper', () => show('swiper'), 'primary')];
+    }
+    const list = el('div', { className: 'hotel' });
+    const guest = (c) => {
+      const rarity = Core.RARITIES.find((r) => r.name === c.card.rarity);
+      const label = (text) => el('b', { textContent: `${text}: ` });
+      const row = el('button', { type: 'button', className: 'guest', onclick: () => openCharacter(c.id) },
+        el('img', { src: `art://card/${c.card.art}`, alt: '' }),
+        el('span', {},
+          el('strong', {}, `${c.card.name} #${c.serial}`, el('span', { className: 'level', textContent: `Lv.${c.level}` })),
+          el('small', {}, ...Core.STATS.flatMap((stat, i) => [label(stat[0]), `${c.stats[i]} `])),
+          el('small', {}, label('Element'), `${c.card.element} `, label('Trait'), `${c.card.trait} `, label('Nature'), c.card.nature)));
+      row.style.setProperty('--rarity', rarity.color);
+      return row;
+    };
+    const shown = roster(hotelFilters, (rows) => list.replaceChildren(...rows.map(guest)));
+    return [el('h2', { textContent: 'Hotel' }), ...shown, list];
+  },
   battle: () => battleView(),
   quests: () => questView(),
   wheels: () => wheelView(),
@@ -368,6 +400,7 @@ function enter(loaded) {
   sending = null;
   tab = 'food';
   Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' });
+  Object.assign(hotelFilters, { ...filters, sort: 'level' });
   Object.assign(townUi, { tab: 'map', plot: null });
   battleUi.stage = null;
   wheelUi.angle = {};

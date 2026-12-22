@@ -23,7 +23,7 @@
   const Quests = typeof require === 'function' && typeof module !== 'undefined' ? require('./quests') : root.Quests;
   const Wheels = typeof require === 'function' && typeof module !== 'undefined' ? require('./wheels') : root.Wheels;
   // The screens a game can be reopened on.
-  const VIEWS = ['swiper', 'party', 'collection', 'character', 'items', 'trader', 'town', 'battle', 'quests', 'wheels', 'cards', 'backup'];
+  const VIEWS = ['swiper', 'party', 'collection', 'character', 'items', 'trader', 'town', 'hotel', 'battle', 'quests', 'wheels', 'cards', 'backup'];
   const TALLIES = ['met', 'kept', 'sold', 'fed', 'gifted', 'wins', 'missions', 'built', 'picked'];
   // Which stat each trait leans towards.
   const TRAIT_STAT = { Strong: 0, Perceptive: 1, Enduring: 2, Charismatic: 3, Intelligent: 4, Agile: 5, Lucky: 6 };

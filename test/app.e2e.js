@@ -111,6 +111,16 @@ async function open(errors) {
   await page.getByRole('button', { name: 'My Party' }).click();
   await page.getByLabel('Slot 1').selectOption({ label: 'Mira #1' });
   await page.getByText('Mira #1 · Lv.').waitFor();
+  await page.getByRole('button', { name: 'Hotel', exact: true }).click();
+  await page.locator('.guest').getByText('Mira #1').waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'hotel.png') });
+  await page.getByPlaceholder('Search name, artist or tag').fill('nobody');
+  await page.getByText('0 of 1').waitFor();
+  assert.strictEqual(await page.locator('.guest').count(), 0);
+  await page.getByPlaceholder('Search name, artist or tag').fill('mir');
+  await page.getByText('1 of 1').waitFor();
+  await page.locator('.guest').click();
+  await page.getByRole('heading', { name: /Mira #1 · Lv/ }).waitFor();
   await page.getByRole('button', { name: 'Town', exact: true }).click();
   await page.getByText('Day 1', { exact: true }).waitFor();
   // Build on the first empty plot.

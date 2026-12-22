@@ -56,6 +56,10 @@ their own tab in Settings, where you can blur their names. Every change
 is saved as you go and the game reopens where you left it. A guest game is
 thrown away unless you press **Save game** and name it.
 
+The **Hotel** is where the characters you have kept rest, listed with their
+levels and stats. Search, filter and sort them, and click one to visit, feed,
+give gifts or release.
+
 In the Card Maker, **Copy** puts a card in another profile and keeps it here.
 **Move** takes the card, and the characters collected from it, to the other one.
 
