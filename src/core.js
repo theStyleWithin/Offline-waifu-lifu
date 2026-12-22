@@ -26,8 +26,9 @@
   const Battle = typeof require === 'function' && typeof module !== 'undefined' ? require('./battle') : root.Battle;
   const Quests = typeof require === 'function' && typeof module !== 'undefined' ? require('./quests') : root.Quests;
   const Wheels = typeof require === 'function' && typeof module !== 'undefined' ? require('./wheels') : root.Wheels;
+  const Games = typeof require === 'function' && typeof module !== 'undefined' ? require('./games') : root.Games;
   // The screens a game can be reopened on.
-  const VIEWS = ['swiper', 'party', 'collection', 'character', 'items', 'trader', 'town', 'story', 'vn', 'hotel', 'battle', 'quests', 'wheels', 'cards', 'backup'];
+  const VIEWS = ['swiper', 'party', 'collection', 'character', 'items', 'trader', 'town', 'story', 'vn', 'hotel', 'games', 'battle', 'quests', 'wheels', 'cards', 'backup'];
   const TALLIES = ['met', 'kept', 'sold', 'fed', 'gifted', 'wins', 'missions', 'built', 'picked'];
   // Which stat each trait leans towards.
   const TRAIT_STAT = { Strong: 0, Perceptive: 1, Enduring: 2, Charismatic: 3, Intelligent: 4, Agile: 5, Lucky: 6 };
@@ -35,7 +36,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], battle: null, match: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -423,6 +424,37 @@
     state.place = { view: VIEWS.includes(view) ? view : 'swiper', viewing: state.characters.some((c) => c.id === viewing) ? viewing : '' };
   }
 
+  // A finished mini game pays out once: gold for a win, affection for playing.
+  function settle(state, match, mood, rng) {
+    const ch = findCharacter(state, match.characterId);
+    match.line = Games.line(mood, rng);
+    if (mood === 'quit') return;
+    ch.bond = Math.min(MAX_BOND, ch.bond + { won: 3, draw: 2, lost: 1 }[mood]);
+    if (mood === 'won') state.gold += Games.KINDS.find((k) => k.id === match.kind).gold;
+  }
+
+  function gameAction(state, action, args, rng) {
+    if (action === 'gameStart') {
+      findCharacter(state, args.characterId);
+      state.match = { ...Games.start(args.kind, rng), characterId: args.characterId, line: Games.line('start', rng) };
+      return;
+    }
+    if (action === 'gameLeave') {
+      if (state.match && !state.match.over) throw new Error('Finish the game, or give up, first.');
+      state.match = null;
+      return;
+    }
+    if (!state.match) throw new Error('There is no game going.');
+    if (action === 'gameResign') {
+      if (state.match.over) return;
+      state.match.over = 'lost';
+      settle(state, state.match, 'quit', rng);
+    } else if (action === 'gameMove') {
+      state.match = Games.play(state.match, args.move || {}, rng);
+      if (state.match.over) settle(state, state.match, state.match.over, rng);
+    } else throw new Error('Unknown action.');
+  }
+
   function counted(state, name, by = 1) {
     state.tally[name] = (state.tally[name] || 0) + by;
   }
@@ -624,6 +656,7 @@
   }
 
   function dropMembers(state, gone) {
+    if (state.match && gone.has(state.match.characterId)) state.match = null;
     for (const party of state.parties) {
       keepSlots(state, party.id, partySlots(state, party.id).map((p) => (gone.has(p) ? null : p)));
     }
@@ -769,6 +802,10 @@
       state.vns.push({ id: vn.id, name: String(vn.name || 'Visual novel').slice(0, 120), saves });
     }
     state.battle = Battle.normalize(raw.battle);
+    const match = Games.normalize(raw.match);
+    if (match && state.characters.some((ch) => ch.id === raw.match.characterId)) {
+      state.match = { ...match, characterId: raw.match.characterId, line: String(raw.match.line || '').slice(0, 200) };
+    }
     if (raw.place) setPlace(state, raw.place.view, raw.place.viewing);
     state.stage = count(raw.stage);
     for (const name of TALLIES) if (count((raw.tally || {})[name])) state.tally[name] = raw.tally[name];
@@ -804,7 +841,7 @@
   // Every picture file the save points at.
   const artNames = (state) => [...new Set([...state.cards.map((c) => c.art), ...Story.pictures(state.stories)])];
 
-  const api = { MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
+  const api = { gameAction, MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

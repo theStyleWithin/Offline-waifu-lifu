@@ -1,4 +1,4 @@
-/* global vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
+/* global gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -304,6 +304,8 @@ const views = {
       ...state.parties.map((party, index) => partyBlock(party, index, owned)),
       el('div', { className: 'filters' }, add)];
   },
+
+  games: () => gamesView(),
 
   character() {
     const ch = state.characters.find((c) => c.id === viewing);

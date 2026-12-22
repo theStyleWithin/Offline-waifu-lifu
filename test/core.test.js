@@ -1090,3 +1090,57 @@ test('several parties: one active, kept in order, and old saves become one', () 
   const old = core.normalize({ version: 1, cards: [], characters: [], party: [] });
   assert.deepStrictEqual([old.parties.length, old.activeParty], [1, 'party-1']);
 });
+
+test('mini games: rules, payouts and a finished race', () => {
+  const Games = require('../src/games');
+  const rng = () => 0.5;
+  // Twenty opening moves for each side in chess and seven in checkers.
+  assert.strictEqual(Games.chessMoves(Games.chessStart()).length, 20);
+  assert.strictEqual(Games.checkersMoves(Games.checkersStart()).length, 7);
+  assert.strictEqual(Games.HOLES.length, 121);
+  // Fool's mate the other way round: the player mates.
+  const mate = Games.start('chess', rng);
+  mate.pos.board = Array(64).fill('');
+  Object.assign(mate.pos.board, { 7: 'k', 14: 'p', 15: 'p', 56: 'R', 60: 'K' });
+  mate.pos.castle = '';
+  assert.strictEqual(Games.play(mate, { from: 56, to: 0 }, rng).over, 'won');
+  assert.throws(() => Games.play(mate, { from: 56, to: 1 }, rng), /not allowed/);
+  // A jump has to be taken.
+  const jump = Games.start('checkers', rng);
+  jump.pos.board = Array(64).fill('');
+  Object.assign(jump.pos.board, { 42: 'r', 33: 'b', 46: 'r' });
+  assert.deepStrictEqual(Games.checkersMoves(jump.pos).map((m) => [m.from, ...m.path]), [[42, 24]]);
+  // The character can carry a race of Chinese checkers to the end.
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let pos = Games.chineseStart();
+  while (!Games.filled(pos.board, 'r') && !Games.filled(pos.board, 'b') && pos.turns < 600) {
+    pos = Games.chineseApply(pos, Games.chineseReply(pos, random));
+  }
+  assert.ok(pos.turns < 600, 'the race never ended');
+  // Solitaire refuses a bad move and always keeps 52 cards.
+  const table = Games.start('solitaire', random).pos;
+  const drawn = Games.solitaireMove(table, { draw: true });
+  assert.strictEqual(drawn.waste.length, 1);
+  assert.strictEqual(Games.solitaireMove(table, { from: { pile: 'waste' }, to: { pile: 'home' } }), null);
+  assert.strictEqual([drawn.stock, drawn.waste, ...drawn.columns.flatMap((c) => [c.down, c.up])].flat().length, 52);
+
+  const store = owned();
+  const { id, bond } = store.state.characters[0];
+  const gold = store.state.gold;
+  store.act('gameStart', { kind: 'checkers', characterId: id });
+  assert.throws(() => store.act('gameLeave'), /give up/);
+  const [first] = Games.checkersMoves(store.state.match.pos);
+  store.act('gameMove', { move: { from: first.from, path: first.path } });
+  assert.strictEqual(new Store(store.dir).state.match.kind, 'checkers');
+  store.act('gameResign');
+  assert.deepStrictEqual([store.state.gold, store.state.characters[0].bond], [gold, bond]);
+  assert.match(store.state.match.line, /oser/);
+  // Winning pays gold and affection.
+  store.act('gameStart', { kind: 'chess', characterId: id });
+  store.state.match.pos = mate.pos;
+  store.act('gameMove', { move: { from: 56, to: 0 } });
+  assert.deepStrictEqual([store.state.gold, store.state.characters[0].bond], [gold + 150, bond + 3]);
+  store.act('release', { id });
+  assert.strictEqual(store.state.match, null);
+});
