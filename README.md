@@ -112,7 +112,8 @@ In the Card Maker, **Copy** puts a card in another profile and keeps it here.
   direction pad to move, A to press, B to back out, shoulder buttons to change
   screen. While a mini game, story or visual novel is being played, the
   pad stays with it until you leave.
-- **Menu**: drag the buttons down the side into any order you like.
+- **Menu**: drag the buttons down the side into any order you like. **Settings** sits
+  at the bottom, and behind the cog wheel on the first screen.
 - **Folders and order**: drag cards in the Card Maker or the Collection to
   reorder them, or onto a folder to file them. Cards take tags and a series.
 4. **My Party**: keep several parties of up to six and choose which is active;

@@ -1,4 +1,4 @@
-/* global stackStop, keepFocus, gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
+/* global settingsScreen, stackStop, keepFocus, gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -360,6 +360,8 @@ const makerCard = (redraw) => (c) => {
 };
 
 const views = {
+  // Settings draws itself; drawing again leaves it as it is.
+  settings: () => [...$('#view').children],
   swiper() {
     const out = [el('h2', { textContent: 'Swiper' })];
     if (!state.cards.length) {
@@ -634,6 +636,7 @@ for (const node of menuButtons()) {
 function render() {
   if (!session) { vnStop(); return; }
   orderMenu();
+  $('#settings').classList.toggle('active', view === 'settings');
   if (view !== 'vn') vnStop();
   if (view === 'swiper' && !state.encounter && state.cards.length) { act('draw'); return; }
   if (view === 'town' && !state.town) { act('foundTown'); return; }
@@ -683,6 +686,7 @@ function enter(loaded) {
 }
 
 $('#save').onclick = () => saveGame();
+$('#settings').onclick = () => settingsScreen();
 $('#switch').onclick = async () => {
   if (session && session.guest && state.cards.length && !confirm('Leave the guest game? It will be thrown away.')) return;
   try {

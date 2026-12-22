@@ -584,7 +584,16 @@ async function open(errors) {
   await page.waitForFunction(() => document.querySelector('nav button[data-view]').dataset.view === 'games');
   const order = await menu();
   assert.deepStrictEqual(order.slice(0, 3), ['games', 'swiper', 'party']);
+  // Settings is in the menu too, and Back returns to where you were.
   await page.getByRole('button', { name: 'My Party' }).click();
+  await page.locator('#settings').click();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor();
+  await page.getByRole('tab', { name: 'Hidden users' }).click();
+  await page.getByRole('tab', { name: 'General' }).click();
+  await page.getByLabel('Interface size').waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'menu-settings.png') });
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByText('Mira #1 · Lv.').waitFor();
   await app.close();
 
   ({ app, page } = await open(errors));
