@@ -174,3 +174,85 @@ test('a stage 1 save still loads', () => {
   assert.deepStrictEqual(loaded.characters[0].stats, Array(7).fill(0));
   assert.deepStrictEqual(loaded.inventory, {});
 });
+
+const Town = require('../src/town');
+const townStore = () => {
+  const store = owned({ rng: () => 0.9 });
+  store.act('foundTown');
+  return store;
+};
+
+test('build, upgrade and clear cost and return supplies', () => {
+  const store = townStore();
+  store.act('build', { index: 0, type: 'house' });
+  store.act('upgrade', { index: 0 });
+  assert.strictEqual(store.state.town.supplies, 0);
+  assert.throws(() => store.act('build', { index: 1, type: 'farm' }), /supplies/);
+  store.act('clearPlot', { index: 0 });
+  assert.strictEqual(store.state.town.supplies, 10);
+});
+
+test('the hall stays, locked and unknown buildings are refused', () => {
+  const store = townStore();
+  assert.throws(() => store.act('clearPlot', { index: Town.HALL }), /cleared/);
+  assert.throws(() => store.act('build', { index: 0, type: 'cafe' }), /science/);
+  for (const type of ['hall', 'rock', '__proto__', 'constructor']) {
+    assert.throws(() => store.act('build', { index: 0, type }), /built/);
+  }
+  assert.throws(() => store.act('build', { index: 999, type: 'house' }), /plot/);
+});
+
+test('ending a day produces and grows the town', () => {
+  const store = townStore();
+  store.act('build', { index: 0, type: 'farm' });
+  store.act('endDay');
+  const town = store.state.town;
+  assert.deepStrictEqual([town.day, town.food, town.pop], [2, 24, 3]);
+});
+
+test('a mission pays out at the end of the day and opens the next', () => {
+  const store = townStore();
+  const { id } = store.state.characters[0];
+  const gold = store.state.gold;
+  store.act('mission', { missionId: 'hall-1', characterId: id });
+  assert.throws(() => store.act('mission', { missionId: 'hall-1', characterId: id }), /already/);
+  store.act('endDay');
+  assert.strictEqual(store.state.gold, gold + 60);
+  assert.deepStrictEqual(store.state.town.done, ['hall-1']);
+  assert.ok(Town.available(store.state.town).some((m) => m.id === 'hall-2'));
+});
+
+test('releasing someone on a mission cancels it', () => {
+  const store = townStore();
+  const { id } = store.state.characters[0];
+  store.act('mission', { missionId: 'hall-1', characterId: id });
+  store.act('release', { id });
+  assert.deepStrictEqual(store.state.town.missions, []);
+});
+
+test('groves give berries once a day', () => {
+  const store = townStore();
+  store.act('build', { index: 0, type: 'grove' });
+  store.act('harvest', {});
+  assert.strictEqual(Object.values(store.state.inventory).reduce((a, b) => a + b), 1);
+  assert.throws(() => store.act('harvest', {}), /Nothing/);
+  store.act('endDay');
+  store.act('harvest', { index: 0 });
+});
+
+test('finishing every mission raises prestige', () => {
+  const store = townStore();
+  store.state.town.done = Town.MISSIONS.map((m) => m.id).filter((id) => id !== 'hall-3');
+  store.state.characters[0].level = 100;
+  store.act('mission', { missionId: 'hall-3', characterId: store.state.characters[0].id });
+  store.act('endDay');
+  assert.strictEqual(store.state.town.prestige, 1);
+  assert.deepStrictEqual(store.state.town.done, []);
+});
+
+test('the town survives a save and reload', () => {
+  const store = townStore();
+  store.act('build', { index: 0, type: 'house' });
+  store.act('renameTown', { name: 'Harbor' });
+  assert.deepStrictEqual(new Store(store.dir).state.town, store.state.town);
+});

@@ -36,3 +36,21 @@ form button { grid-column: 2; }
 .meter { display: flex; flex-direction: column; margin-bottom: 8px; max-width: 320px; }
 progress { width: 100%; accent-color: #e0588f; }
 button:disabled { opacity: .45; cursor: default; }
+.town { display: grid; grid-template-columns: 1fr 230px; gap: 16px; align-items: start; }
+.map { width: 100%; background: #7fc4e8; border-radius: 14px; }
+.map text { text-anchor: middle; font-size: 18px; pointer-events: none; }
+.map text.picked { opacity: .35; }
+.plot { cursor: pointer; outline: none; }
+.grass { fill: #9bb03c; stroke: #8a9d33; }
+.road { fill: #b98762; stroke: #a5754f; }
+.plot:hover > polygon:first-child, .plot:focus > polygon:first-child, .plot.chosen > polygon:first-child { fill: #e6dd7a; stroke: #fff; stroke-width: 2; }
+.panel { display: flex; flex-direction: column; gap: 6px; background: #1d1a29; border-radius: 14px; padding: 12px; }
+.panel h3, .panel p { margin: 0 0 4px; }
+.panel small { color: #aaa3c2; margin-bottom: 4px; }
+.send { display: flex; gap: 8px; }
+.log { background: #1d1a29; border-radius: 10px; padding: 10px 28px; }
+.map .shade { filter: brightness(.75); }
+.map .lit { filter: brightness(1.3); }
+.map text.size-1 { font-size: 17px; }
+.map text.size-2 { font-size: 22px; }
+.map text.size-3 { font-size: 27px; }

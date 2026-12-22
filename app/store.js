@@ -96,7 +96,7 @@ class Store {
     else if (action === 'useItem') result = core.useItem(next, args.itemId, args.characterId, this.rng, newId, this.now());
     else if (action === 'release') core.release(next, args.id);
     else if (action === 'setParty') core.setParty(next, args.slot, args.characterId);
-    else throw new Error('Unknown action.');
+    else result = core.townAction(next, action, args, this.rng);
     this.state = next;
     this.result = result;
     this.write();
