@@ -1,9 +1,9 @@
-/* global Story, state, act, el, button, select, render, say, cardById, artClass, game, view */
+/* global bar, Story, state, act, el, button, select, render, say, cardById, artClass, game, view */
 // The Story screen: building the table of cards, and walking it.
 
 // `brush` is a card kind, '' to erase, 'move' or 'start', or null to just select.
 // `id` is the game that is open, or null for the list of games.
-const storyUi = { id: null, mode: 'edit', brush: null, at: null, holding: null, line: 0, turned: new Set() };
+const storyUi = { id: null, mode: 'edit', brush: null, at: null, holding: null, line: 0, target: 0, turned: new Set() };
 
 const storyNow = () => state.stories.find((s) => s.id === storyUi.id);
 // Which progress is showing: real progress when finished, else the playtest.
@@ -32,6 +32,52 @@ const UNKNOWN = { name: 'Unknown character', art: null };
 const whoIs = (tile) => (tile.unknown ? UNKNOWN : tile.cardId ? cardById(tile.cardId) : null);
 const portrait = (who, className) => (who.art ? picture(who.art, className) : el('span', { className: `${className} unknown`, textContent: '?' }));
 
+// Age and gender boxes. The last gender choice lets the player type their own.
+function traitInputs(value, changed = () => {}) {
+  const age = el('input', { type: 'number', min: 0, max: 9999, value: value.age ?? '', ariaLabel: 'Age', placeholder: 'Age' });
+  const standard = ['', 'Female', 'Male'];
+  const custom = !standard.includes(value.gender || '');
+  const gender = el('select', { ariaLabel: 'Gender' },
+    ...[['', 'Not set'], ['Female', 'Female'], ['Male', 'Male'], ['own', 'Insert your own']]
+      .map(([v, label]) => el('option', { value: v, textContent: label })));
+  gender.value = custom ? 'own' : value.gender || '';
+  const own = el('input', { value: custom ? value.gender : '', maxLength: 30, ariaLabel: 'Your own gender', placeholder: 'Type it here', hidden: !custom });
+  const read = () => ({ age: age.value, gender: gender.value === 'own' ? own.value : gender.value });
+  const tell = () => changed(read());
+  age.onchange = tell;
+  own.onchange = tell;
+  gender.onchange = () => {
+    own.hidden = gender.value !== 'own';
+    if (own.hidden) tell();
+    else own.focus();
+  };
+  return { nodes: [el('label', { textContent: 'Age' }), age, el('label', { textContent: 'Gender' }), gender, own], read };
+}
+
+const roleTitle = (role) => [`Role ${role.key.slice(1)}`, role.gender, role.age === undefined ? '' : `age ${role.age}`].filter(Boolean).join(' · ');
+
+// Who plays each role of a shared game.
+function storyCast() {
+  const story = storyNow();
+  return [
+    el('h2', { textContent: `Cast of ${story.title}` }),
+    el('p', { textContent: 'Pick who plays each role; it fills every card that role is on. Auto-fill matches the gender and age set on your cards.' }),
+    el('div', { className: 'filters' }, button('◀ Back', () => { openStory(story.done ? null : story.id, 'edit'); render(); }),
+      button('Auto-fill roles', () => act('storyAutoCast', { id: story.id }), 'primary')),
+    ...Story.rolesIn(story).map((role) => {
+      const picker = el('select', { ariaLabel: `Who plays role ${role.key.slice(1)}` }, el('option', { value: '', textContent: UNKNOWN.name }),
+        ...state.cards.map((c) => el('option', { value: c.id, textContent: c.name })));
+      picker.value = role.cardId;
+      picker.onchange = () => act('storyCast', { id: story.id, role: role.key, cardId: picker.value });
+      const where = `${role.count} ${role.count === 1 ? 'place' : 'places'}`;
+      return el('article', { className: 'game' },
+        el('div', {}, el('strong', { textContent: roleTitle(role) }),
+          el('small', { textContent: role.line ? `${where} · says “${role.line}”` : where })),
+        picker);
+    }),
+  ];
+}
+
 // The front of a map card. A character standing on it is drawn over the land.
 function cardFace(tile) {
   const info = Story.KINDS[tile.kind];
@@ -40,12 +86,13 @@ function cardFace(tile) {
     tile.art ? picture(tile.art, 'land') : el('span', { className: 'icon', textContent: info.icon }),
     who ? portrait(who, 'who') : null,
     !who && (tile.lines || tile.text) ? el('span', { className: 'note', textContent: '✎' }) : null,
+    tile.foes ? el('span', { className: 'swords', textContent: '⚔' }) : null,
   ];
 }
 
 function cardLabel(tile) {
   const who = whoIs(tile);
-  return `${Story.KINDS[tile.kind].name}${who ? ` with ${who.name}` : ''}`;
+  return `${Story.KINDS[tile.kind].name}${who ? ` with ${who.name}` : ''}${tile.foes ? ', fight' : ''}`;
 }
 
 function storyGrid(story, draw) {
@@ -104,20 +151,93 @@ function cardEditor(story, index) {
   file.onchange = async () => {
     if (file.files[0]) act('storyArt', { id: story.id, index, bytes: new Uint8Array(await file.files[0].arrayBuffer()) });
   };
+  const enemies = Array.from({ length: Story.MAX_FOES }, (_, i) => {
+    const foe = (tile.foes || [])[i];
+    const label = `Enemy ${i + 1}`;
+    const card = el('select', { ariaLabel: `${label} card` }, el('option', { value: '', textContent: 'No card' }),
+      ...(foe && foe.unknown ? [el('option', { value: 'unknown', textContent: UNKNOWN.name })] : []),
+      ...state.cards.map((c) => el('option', { value: c.id, textContent: c.name })));
+    card.value = foe ? (foe.unknown ? 'unknown' : foe.cardId || '') : '';
+    const named = el('input', { value: foe ? foe.name : '', maxLength: 60, placeholder: 'Name (optional)', ariaLabel: `${label} name` });
+    const strength = el('select', { ariaLabel: `${label} strength` }, el('option', { value: '0', textContent: 'No enemy' }),
+      ...Array.from({ length: 10 }, (__, n) => el('option', { value: String(n + 1), textContent: `Strength ${n + 1}` })));
+    strength.value = foe ? String(foe.strength) : '0';
+    return { card, named, strength, was: foe };
+  });
+  // An enemy left as it was stays in its role.
+  const allFoes = () => enemies.map((e) => {
+    const same = e.was && e.card.value === (e.was.unknown ? 'unknown' : e.was.cardId || '');
+    return { cardId: e.card.value, name: e.named.value, strength: Number(e.strength.value), role: same ? e.was.role : undefined };
+  });
+  for (const enemy of enemies) {
+    // Choosing who, before how strong, still makes an enemy.
+    enemy.card.onchange = () => {
+      if (enemy.card.value && enemy.strength.value === '0') enemy.strength.value = '1';
+      act('storyEdit', save({ foes: allFoes() }));
+    };
+    enemy.named.onchange = () => {
+      if (enemy.named.value && enemy.strength.value === '0') enemy.strength.value = '1';
+      storyQuiet('storyEdit', save({ foes: allFoes() }));
+    };
+    enemy.strength.onchange = () => {
+      if (enemy.strength.value === '0') { enemy.card.value = ''; enemy.named.value = ''; }
+      act('storyEdit', save({ foes: allFoes() }));
+    };
+  }
   panel.append(el('h3', { textContent: `${Story.KINDS[tile.kind].name}${story.start === index ? ' · the piece starts here' : ''}` }),
     el('label', { textContent: 'Narrator' }), narration,
     el('label', { textContent: 'Character' }), who,
+    ...(tile.cardId && cardById(tile.cardId)
+      ? traitInputs(cardById(tile.cardId), (values) => act('cardTraits', { id: tile.cardId, ...values })).nodes : []),
+    ...(tile.unknown && tile.role ? [el('small', { textContent: roleTitle({ key: tile.role, ...story.roles[tile.role] }) })] : []),
     ...(state.cards.length ? [] : [el('small', { textContent: 'Make cards in the Card Maker to put characters here.' })]),
     el('label', { textContent: 'Dialogue' }), talk,
     el('label', { className: 'tick' }, blocks, 'Blocks the way'),
     el('label', { textContent: 'Own picture' }), file,
-    ...(tile.art ? [button('Remove picture', () => act('storyEdit', save({ art: '' })))] : []));
+    ...(tile.art ? [button('Remove picture', () => act('storyEdit', save({ art: '' })))] : []),
+    el('h3', { textContent: 'Fight' }), el('small', { textContent: 'Landing on this card starts a battle with these.' }),
+    ...enemies.flatMap((e) => [el('div', { className: 'foe-row' }, e.card, e.strength, e.named)]));
   return panel;
 }
 
 function playStory(id, restart) {
+  const story = state.stories.find((s) => s.id === id);
+  if (Story.hasFights(story) && !story.party.length) {
+    openStory(id, 'heroes');
+    render();
+    say('This game has fights. Choose your heroes, then play.');
+    return;
+  }
   openStory(id, 'play');
   act('storyPlay', { id, restart });
+}
+
+function showHeroes(id) {
+  openStory(id, 'heroes');
+  render();
+}
+
+const heroName = (hero) => (cardById(hero.cardId) || { name: 'Someone' }).name;
+
+// The game's own party. Nothing done with it touches the collection.
+function storyHeroes() {
+  const story = storyNow();
+  const picker = el('select', { ariaLabel: 'Card to add' }, ...state.cards.map((c) => el('option', { value: c.id, textContent: c.name })));
+  const full = story.party.length >= Story.MAX_HEROES;
+  const add = button('Add hero', () => act('storyHeroAdd', { id: story.id, cardId: picker.value }));
+  add.disabled = full || !state.cards.length;
+  return [
+    el('h2', { textContent: `Heroes of ${story.title}` }),
+    el('div', { className: 'filters' }, button('◀ Back', () => { openStory(story.done ? null : story.id, 'edit'); render(); }),
+      button('▶ Play', () => playStory(story.id, !story.done), 'primary')),
+    el('p', { textContent: `Up to ${Story.MAX_HEROES}. This party belongs to this game: nothing here changes My Party or your collection.` }),
+    el('div', { className: 'filters' }, button('Bring in My Party', () => act('storyBringParty', { id: story.id })), picker, add),
+    ...(story.party.length ? story.party.map((hero, slot) => el('article', { className: 'game' },
+      el('div', { className: 'resident' }, portrait(cardById(hero.cardId), 'face'),
+        el('div', {}, el('strong', { textContent: heroName(hero) }), el('small', { textContent: `Level ${hero.level}` }))),
+      button(`Remove ${heroName(hero)}`, () => act('storyHeroRemove', { id: story.id, slot }))))
+      : [el('p', { textContent: 'No heroes yet.' })]),
+  ];
 }
 
 function storyLibrary() {
@@ -145,6 +265,8 @@ function storyLibrary() {
         button('Playtest', () => playStory(story.id, true)),
         button('Mark finished', () => act('storyDone', { id: story.id, done: true }))];
     if (!story.done) for (const node of actions.slice(1)) node.disabled = !Story.playable(story);
+    actions.push(button('Heroes', () => showHeroes(story.id)));
+    if (Story.rolesIn(story).length) actions.push(button('Cast', () => { openStory(story.id, 'cast'); render(); }));
     actions.push(button('Export', async () => {
       try {
         say('');
@@ -170,8 +292,11 @@ function storyLibrary() {
         const got = await game.importStory();
         if (!got) return;
         state = got.state;
+        const added = state.stories[state.stories.length - 1];
+        const roles = Story.rolesIn(added).length;
+        if (roles) openStory(added.id, 'cast');
         render();
-        say(`Imported ${got.title}.`);
+        say(`Imported ${got.title}.${roles ? ' Choose who plays its roles.' : ''}`);
       } catch (error) {
         say(error.message);
       }
@@ -186,6 +311,7 @@ function storyEditor() {
   title.onchange = () => storyQuiet('storyTitle', { id: story.id, title: title.value });
   const play = button('▶ Playtest', () => playStory(story.id, true), 'primary');
   play.disabled = !Story.playable(story);
+  const heroes = button(`Heroes (${story.party.length})`, () => showHeroes(story.id));
   const brush = (label, value) => {
     const node = button(label, () => { Object.assign(storyUi, { brush: value, holding: null }); render(); }, storyUi.brush === value ? 'primary' : '');
     node.ariaPressed = String(storyUi.brush === value);
@@ -196,7 +322,7 @@ function storyEditor() {
     el('h2', { textContent: 'Build' }),
     ...(story.tiles.some((t) => t && t.unknown)
       ? [el('p', { textContent: 'Cards marked ? held someone else\'s character. Select one and choose who takes their place.' })] : []),
-    el('div', { className: 'filters' }, button('◀ My games', () => { openStory(null, 'edit'); render(); }), title, play),
+    el('div', { className: 'filters' }, button('◀ My games', () => { openStory(null, 'edit'); render(); }), title, play, heroes),
     el('p', { textContent: play.disabled
       ? `${empty ? 'A blank table. Nothing to play yet: you build the world.' : 'Not playable yet.'} Lay some cards, then use Start to choose where your piece begins.`
       : 'Ready to playtest. Your work saves as you go.' }),
@@ -214,7 +340,7 @@ function storyEditor() {
 function walk(i) {
   const story = storyNow();
   const now = story && runOf(story);
-  if (!now || !Story.adjacent(now.at, i) || !Story.walkable(story.tiles[i])) return;
+  if (!now || now.battle || !Story.adjacent(now.at, i) || !Story.walkable(story.tiles[i])) return;
   storyUi.line = 0;
   storyUi.turned = new Set(now.seen);
   act('storyStep', { id: story.id, index: i });
@@ -237,9 +363,49 @@ function storyTalk(tile) {
   return box;
 }
 
+// The battle takes the table's place until it is over.
+function storyBattle(story, battle) {
+  const name = (one) => one.name || (one.unknown ? UNKNOWN.name : (cardById(one.cardId) || { name: 'Someone' }).name);
+  const art = (one) => {
+    const card = one.cardId ? cardById(one.cardId) : null;
+    return card ? picture(card.art, 'face') : el('span', { className: 'face unknown', textContent: one.unknown ? '?' : '👾' });
+  };
+  if (!battle.foes[storyUi.target] || !battle.foes[storyUi.target].hp) storyUi.target = battle.foes.findIndex((f) => f.hp > 0);
+  const fighter = (one, className, onclick) => {
+    const node = el(onclick ? 'button' : 'div', { className: `fighter ${className} ${one.hp ? '' : 'down'}`, ...(onclick ? { type: 'button', onclick } : {}) },
+      art(one), el('strong', { textContent: name(one) }), bar(`${one.hp}/${one.max} HP`, one.hp, one.max));
+    return node;
+  };
+  const actor = battle.heroes[battle.turn];
+  return [
+    el('h2', { textContent: `Battle · ${story.title}` }),
+    el('p', { className: 'side-name', textContent: 'Enemies' }),
+    el('div', { className: 'fighters' }, ...battle.foes.map((f, i) => {
+      const node = fighter(f, i === storyUi.target ? 'chosen' : '', () => { storyUi.target = i; render(); });
+      node.disabled = !f.hp;
+      node.ariaLabel = `Target ${name(f)}, ${f.hp} of ${f.max} HP`;
+      return node;
+    })),
+    el('p', { className: 'side-name', textContent: 'Your heroes' }),
+    el('div', { className: 'fighters' }, ...battle.heroes.map((h, i) => fighter(h, i === battle.turn ? 'turn' : ''))),
+    el('div', { className: 'talk' }, el('div', {},
+      el('strong', { textContent: `${name(actor)}'s turn · Gems ${'◆'.repeat(battle.gems) || 'none'}` }),
+      el('div', { className: 'filters' }, ...Object.entries(Story.MOVES).map(([move, info]) => {
+        const node = button(`${info.name}${info.cost ? ` ◆${info.cost}` : ''}`,
+          () => act('storyFight', { id: story.id, move, target: storyUi.target }), move === 'strike' ? 'primary' : '');
+        node.title = info.about;
+        node.disabled = battle.gems < info.cost;
+        return node;
+      }), button('Flee', () => act('storyFlee', { id: story.id }))),
+      el('ul', { className: 'log' }, ...battle.log.map((line) => el('li', { textContent: line }))))),
+    el('p', { className: 'hint', textContent: 'Click an enemy to aim at it.' }),
+  ];
+}
+
 function storyPlay() {
   const story = storyNow();
-  const { at, seen } = runOf(story);
+  const { at, seen, beaten, battle } = runOf(story);
+  if (battle) return storyBattle(story, battle);
   const out = [
     el('h2', { textContent: story.title }),
     el('div', { className: 'filters' },
@@ -253,7 +419,7 @@ function storyPlay() {
       const can = Story.adjacent(at, i) && Story.walkable(tile);
       return slot(`laid ${tile.kind} ${turning} ${can ? 'can' : ''} ${at === i ? 'here' : ''}`,
         `${cardLabel(tile)}${at === i ? ', your piece' : ''}`, () => walk(i),
-        ...cardFace(tile), at === i ? el('span', { className: 'piece', textContent: '♟' }) : null);
+        ...cardFace(beaten.includes(i) ? { ...tile, foes: undefined } : tile), at === i ? el('span', { className: 'piece', textContent: '♟' }) : null);
     }),
     storyTalk(story.tiles[at]),
     el('p', { className: 'hint', textContent: 'Click a card next to your piece, or use the arrow keys.' }),
@@ -269,6 +435,8 @@ function storyView() {
   const story = storyNow();
   if (!story) return storyLibrary();
   if (storyUi.mode === 'play' && runOf(story)) return storyPlay();
+  if (storyUi.mode === 'heroes') return storyHeroes();
+  if (storyUi.mode === 'cast') return storyCast();
   // A finished game is played, not edited.
   if (story.done) return storyLibrary();
   storyUi.mode = 'edit';

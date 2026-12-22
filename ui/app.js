@@ -1,4 +1,4 @@
-/* global storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, battleUi, wheelUi, game */
+/* global traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -360,6 +360,8 @@ const views = {
       input.id = `field-${label}`;
       form.append(el('label', { htmlFor: input.id, textContent: label[0].toUpperCase() + label.slice(1) }), input);
     }
+    const who = traitInputs(card);
+    form.append(...who.nodes);
     form.append(el('button', { className: 'primary', textContent: card.id ? 'Save changes' : 'Create card' }));
     if (card.id) form.append(button('Cancel', () => { editing = null; render(); }));
     form.onsubmit = async (e) => {
@@ -371,7 +373,7 @@ const views = {
       const previous = editing;
       editing = null;
       const saved = await act('saveCard', {
-        card: { ...values, id: card.id, art: card.art },
+        card: { ...values, ...who.read(), id: card.id, art: card.art },
         bytes: file ? new Uint8Array(await file.arrayBuffer()) : null,
       });
       if (saved) say(`Saved ${values.name}.`);

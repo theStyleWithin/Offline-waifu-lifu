@@ -98,9 +98,13 @@ class Store {
         fs.rmSync(path.join(this.artDir, art), { force: true });
         throw error;
       }
-    } else if (action.startsWith('story')) result = core.storyAction(next, action, args, newId);
+    } else if (action.startsWith('story')) {
+      // storyNew answers with the new game's id; a fight with how it ended.
+      result = core.storyAction(next, action, args, newId, this.rng);
+    }
     else if (action === 'deleteCard') core.deleteCard(next, args.id);
     else if (action === 'blurCard') core.blurCard(next, args.id);
+    else if (action === 'cardTraits') core.setTraits(next, args.id, args);
     else if (action === 'draw') core.draw(next, this.rng);
     else if (action === 'skip') core.skip(next, this.rng);
     else if (action === 'back') core.back(next);

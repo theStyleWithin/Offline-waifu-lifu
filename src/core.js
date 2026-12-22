@@ -66,6 +66,7 @@
       nature: oneOf(input.nature, NATURES),
       tags: tagList(input.tags),
       art: input.art,
+      ...Story.traits(input),
     };
   }
 
@@ -79,7 +80,18 @@
     }
     const card = findCard(state, input.id);
     if (!card) throw new Error('That card no longer exists.');
+    // Left out means cleared.
+    delete card.age;
+    delete card.gender;
     Object.assign(card, fields);
+  }
+
+  function setTraits(state, id, input) {
+    const card = findCard(state, id);
+    if (!card) throw new Error('That card no longer exists.');
+    delete card.age;
+    delete card.gender;
+    Object.assign(card, Story.traits(input));
   }
 
   // Hides one card's art in the Card Maker until it is turned off again.
@@ -323,7 +335,7 @@
   }
 
   // One change to one of the games the player is building or playing.
-  function storyAction(state, action, args, newId) {
+  function storyAction(state, action, args, newId, rng) {
     if (action === 'storyNew') {
       if (state.stories.length >= Story.MAX_GAMES) throw new Error(`There is room for ${Story.MAX_GAMES} games. Delete one first.`);
       const story = Story.blank(newId(), args.title);
@@ -347,12 +359,26 @@
       if (args.restart || !story[run]) Story.begin(story, run);
     }
     else if (action === 'storyStep') Story.step(story, args.index, story.done ? 'play' : 'test');
+    else if (action === 'storyFlee') Story.flee(story, story.done ? 'play' : 'test');
+    else if (action === 'storyFight') {
+      const names = (one) => one.name || (one.unknown ? 'Unknown character' : (findCard(state, one.cardId) || { name: 'Someone' }).name);
+      return Story.fight(story, story.done ? 'play' : 'test', args.move, args.target, rng, names);
+    }
+    // Heroes are the player's choice, so they can change in a finished game too.
+    else if (action === 'storyHeroAdd') Story.addHero(story, args.cardId, 1, state.cards);
+    else if (action === 'storyHeroRemove') Story.removeHero(story, args.slot);
+    else if (action === 'storyBringParty') Story.bringParty(story, state.party, state.characters);
+    else if (action === 'storyCast') Story.assign(story, args.role, args.cardId, state.cards);
+    else if (action === 'storyAutoCast') {
+      const { filled, open } = Story.autoCast(story, state.cards);
+      return `Filled ${filled} of ${open} empty ${open === 1 ? 'role' : 'roles'}.`;
+    }
     else if (action === 'storyPaint') { building(); Story.paint(story, args.index, args.kind); }
     else if (action === 'storyMove') { building(); Story.move(story, args.from, args.to); }
     else if (action === 'storyEdit') { building(); Story.edit(story, args.index, args.changes, state.cards); }
     else if (action === 'storyStart') { building(); Story.setStart(story, args.index); }
     else throw new Error('Unknown action.');
-    return story.id;
+    return '';
   }
 
   function setPlace(state, view, viewing) {
@@ -639,14 +665,14 @@
   function exportStory(state, id) {
     const story = state.stories.find((s) => s.id === id);
     if (!story) throw new Error('That game is gone.');
-    const { title, done, start, tiles } = story;
-    return structuredClone({ title, done, start, tiles: Story.shared(tiles) });
+    const { title, done, start } = story;
+    return structuredClone({ title, done, start, ...Story.shared(story, state.cards) });
   }
 
   // An imported game gets a slot of its own and never touches the player's cards.
   function importStory(state, game, newId) {
     if (state.stories.length >= Story.MAX_GAMES) throw new Error(`There is room for ${Story.MAX_GAMES} games. Delete one first.`);
-    const story = Story.normalize({ ...game, tiles: Story.shared(game.tiles.map((t) => t || null)), play: null, test: null }, [], newId());
+    const story = Story.normalize({ ...game, party: [], play: null, test: null }, [], newId());
     if (!story) throw new Error('That is not a game from here.');
     state.stories.push(story);
     return story.title;
@@ -655,7 +681,7 @@
   // Every picture file the save points at.
   const artNames = (state) => [...new Set([...state.cards.map((c) => c.art), ...Story.pictures(state.stories)])];
 
-  const api = { exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
+  const api = { setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);
