@@ -3,14 +3,16 @@
 
 // `brush` is a card kind, '' to erase, 'move' or 'start', or null to just select.
 // `id` is the game that is open, or null for the list of games.
-const storyUi = { id: null, mode: 'edit', brush: null, at: null, holding: null, line: 0, target: 0, turned: new Set() };
+const storyUi = { id: null, mode: 'edit', brush: null, at: null, holding: null, line: 0, target: 0, turned: new Set(),
+  // The map being built, and the card waiting to be joined to another.
+  map: 0, linking: null };
 
 const storyNow = () => state.stories.find((s) => s.id === storyUi.id);
 // Which progress is showing: real progress when finished, else the playtest.
 const runOf = (story) => (story.done ? story.play : story.test);
 
 function openStory(id, mode) {
-  Object.assign(storyUi, { id, mode, brush: null, at: null, holding: null, line: 0, turned: new Set() });
+  Object.assign(storyUi, { id, mode, brush: null, at: null, holding: null, line: 0, turned: new Set(), map: 0, linking: null });
   say('');
 }
 
@@ -87,17 +89,21 @@ function cardFace(tile) {
     who ? portrait(who, 'who') : null,
     !who && (tile.lines || tile.text) ? el('span', { className: 'note', textContent: '✎' }) : null,
     tile.foes ? el('span', { className: 'swords', textContent: '⚔' }) : null,
+    el('span', { className: 'marks', textContent: `${tile.door === undefined ? '' : '🚪'}${tile.chest ? '🎁' : ''}${tile.needs ? '🔒' : ''}${tile.ending ? '🏁' : ''}` }),
   ];
 }
 
 function cardLabel(tile) {
   const who = whoIs(tile);
-  return `${Story.KINDS[tile.kind].name}${who ? ` with ${who.name}` : ''}${tile.foes ? ', fight' : ''}`;
+  const marks = [[tile.foes, 'fight'], [tile.door !== undefined, 'door'], [tile.chest, 'treasure'], [tile.needs, 'locked'], [tile.ending, 'ending']]
+    .filter(([on]) => on).map(([, word]) => `, ${word}`).join('');
+  return `${Story.KINDS[tile.kind].name}${who ? ` with ${who.name}` : ''}${marks}`;
 }
 
-function storyGrid(story, draw) {
-  return el('div', { className: 'table' }, ...story.tiles.map((tile, i) => {
-    const node = draw(tile, i);
+// One map of the story. Cards are known by their place among all the maps.
+function storyGrid(story, map, draw) {
+  return el('div', { className: 'table' }, ...story.tiles.slice(map * Story.SIZE, (map + 1) * Story.SIZE).map((tile, i) => {
+    const node = draw(tile, map * Story.SIZE + i);
     const name = `Card ${Math.floor(i / Story.WIDTH) + 1},${(i % Story.WIDTH) + 1}`;
     node.ariaLabel = `${name}: ${node.dataset.label}`;
     return node;
@@ -113,8 +119,16 @@ function slot(className, label, onclick, ...children) {
 function editClick(i) {
   const story = storyNow();
   const { brush } = storyUi;
-  storyUi.at = i;
   say('');
+  if (storyUi.linking) {
+    const { kind, from } = storyUi.linking;
+    storyUi.linking = null;
+    if (i !== from) {
+      act('storyEdit', { id: story.id, index: from, changes: kind === 'door' ? { door: i } : { needs: { at: i } } });
+      return;
+    }
+  }
+  storyUi.at = i;
   if (brush === 'move') {
     if (storyUi.holding === null) {
       if (story.tiles[i]) storyUi.holding = i;
@@ -126,6 +140,36 @@ function editClick(i) {
   } else if (brush === 'start') { act('storyStart', { id: story.id, index: i }); return; }
   else if (brush !== null) { act('storyPaint', { id: story.id, index: i, kind: brush }); return; }
   render();
+}
+
+const placeName = (story, i) => `card ${Math.floor((i % Story.SIZE) / Story.WIDTH) + 1},${(i % Story.WIDTH) + 1} of ${story.maps[Story.mapOf(i)]}`;
+
+// Doors, treasure, locks and the ending.
+function eventEditor(story, index, tile, save) {
+  const link = (kind) => { storyUi.linking = { kind, from: index }; render(); };
+  const chest = el('input', { value: tile.chest || '', maxLength: 40, ariaLabel: 'Treasure', placeholder: 'An item found here' });
+  chest.onchange = () => act('storyEdit', save({ chest: chest.value }));
+  const need = el('input', { value: (tile.needs && tile.needs.item) || '', maxLength: 40, ariaLabel: 'Item needed', placeholder: 'An item needed to come here' });
+  need.onchange = () => act('storyEdit', save({ needs: { item: need.value } }));
+  const locked = el('input', { value: tile.locked || '', maxLength: 600, ariaLabel: 'Words while locked', placeholder: 'What to say while locked' });
+  locked.onchange = () => storyQuiet('storyEdit', save({ locked: locked.value }));
+  const ending = el('input', { type: 'checkbox', checked: !!tile.ending });
+  ending.onchange = () => act('storyEdit', save({ ending: ending.checked }));
+  const after = tile.needs && tile.needs.at !== undefined ? tile.needs.at : null;
+  return [
+    el('h3', { textContent: 'Door' }),
+    el('small', { textContent: tile.door === undefined ? 'Joins this card to another, on any map. It leads both ways.' : `Leads to ${placeName(story, tile.door)}.` }),
+    button('Pick where it leads', () => link('door')),
+    ...(tile.door === undefined ? [] : [button('Remove door', () => act('storyEdit', save({ door: null })))]),
+    el('h3', { textContent: 'Treasure' }), chest,
+    el('h3', { textContent: 'Locked until' }),
+    need,
+    el('small', { textContent: after === null ? 'Or ask for another card to be visited first: someone to talk to, or a fight to win.' : `Visit ${placeName(story, after)} first.` }),
+    button('Pick a card to visit first', () => link('need')),
+    ...(tile.needs ? [button('Remove lock', () => act('storyEdit', save({ needs: null })))] : []),
+    ...(tile.needs ? [locked] : []),
+    el('label', { className: 'tick' }, ending, 'The story ends here'),
+  ];
 }
 
 function cardEditor(story, index) {
@@ -196,7 +240,8 @@ function cardEditor(story, index) {
     el('label', { textContent: 'Own picture' }), file,
     ...(tile.art ? [button('Remove picture', () => act('storyEdit', save({ art: '' })))] : []),
     el('h3', { textContent: 'Fight' }), el('small', { textContent: 'Landing on this card starts a battle with these.' }),
-    ...enemies.flatMap((e) => [el('div', { className: 'foe-row' }, e.card, e.strength, e.named)]));
+    ...enemies.flatMap((e) => [el('div', { className: 'foe-row' }, e.card, e.strength, e.named)]),
+    ...eventEditor(story, index, tile, save));
   return panel;
 }
 
@@ -318,6 +363,22 @@ function storyEditor() {
     return node;
   };
   const empty = !story.tiles.some(Boolean);
+  if (storyUi.map >= story.maps.length) storyUi.map = 0;
+  const { map } = storyUi;
+  const mapTitle = el('input', { value: story.maps[map], maxLength: 60, ariaLabel: 'Map name' });
+  mapTitle.onchange = () => act('storyMapName', { id: story.id, map, name: mapTitle.value });
+  const show = (i) => { Object.assign(storyUi, { map: i, at: null }); render(); };
+  const remove = button('Delete map', () => {
+    if (!confirm(`Delete ${story.maps[map]} and every card on it?`)) return;
+    Object.assign(storyUi, { map: 0, at: null, holding: null, linking: null });
+    act('storyMapDelete', { id: story.id, map });
+  });
+  remove.disabled = story.maps.length === 1;
+  const add = button('+ Add map', () => {
+    Object.assign(storyUi, { map: story.maps.length, at: null });
+    act('storyMapAdd', { id: story.id });
+  });
+  add.disabled = story.maps.length >= Story.MAX_MAPS;
   return [
     el('h2', { textContent: 'Build' }),
     ...(story.tiles.some((t) => t && t.unknown)
@@ -328,7 +389,9 @@ function storyEditor() {
       : 'Ready to playtest. Your work saves as you go.' }),
     el('div', { className: 'filters brushes' }, brush('👆 Select', null), brush('✋ Move', 'move'), brush('🚩 Start', 'start'), brush('🧽 Eraser', ''),
       ...Object.entries(Story.KINDS).map(([id, info]) => brush(`${info.icon} ${info.name}`, id))),
-    el('div', { className: 'town' }, storyGrid(story, (tile, i) => slot(
+    el('div', { className: 'filters maps' }, ...story.maps.map((name, i) => button(name, () => show(i), i === map ? 'primary' : '')), add, mapTitle, remove),
+    ...(storyUi.linking ? [el('p', { textContent: `Now click the card ${storyUi.linking.kind === 'door' ? 'the door leads to' : 'to visit first'}. You can switch maps first.` })] : []),
+    el('div', { className: 'town' }, storyGrid(story, map, (tile, i) => slot(
       `${tile ? `laid ${tile.kind}` : 'bare'} ${storyUi.at === i || storyUi.holding === i ? 'chosen' : ''}`,
       tile ? `${cardLabel(tile)}${story.start === i ? ', start' : ''}` : 'empty',
       () => editClick(i),
@@ -340,7 +403,7 @@ function storyEditor() {
 function walk(i) {
   const story = storyNow();
   const now = story && runOf(story);
-  if (!now || now.battle || !Story.adjacent(now.at, i) || !Story.walkable(story.tiles[i])) return;
+  if (!now || now.battle || now.ended || !Story.adjacent(now.at, i) || !Story.walkable(story.tiles[i])) return;
   storyUi.line = 0;
   storyUi.turned = new Set(now.seen);
   act('storyStep', { id: story.id, index: i });
@@ -404,25 +467,29 @@ function storyBattle(story, battle) {
 
 function storyPlay() {
   const story = storyNow();
-  const { at, seen, beaten, battle } = runOf(story);
+  const { at, seen, beaten, opened, items, ended, battle } = runOf(story);
   if (battle) return storyBattle(story, battle);
+  const map = Story.mapOf(at);
   const out = [
-    el('h2', { textContent: story.title }),
+    el('h2', { textContent: story.maps.length > 1 ? `${story.title} · ${story.maps[map]}` : story.title }),
     el('div', { className: 'filters' },
       button(story.done ? '◀ My games' : 'Back to building', () => { openStory(story.done ? null : story.id, 'edit'); render(); }),
       button('Start over', () => { if (!story.done || confirm('Lose your progress?')) playStory(story.id, true); }),
       el('small', { textContent: story.done ? 'Your progress is saved.' : 'Playtest' })),
-    storyGrid(story, (tile, i) => {
+    storyGrid(story, map, (tile, i) => {
       if (!tile) return slot('bare', 'empty', () => {});
       if (!seen.includes(i)) return slot('down', 'face down', () => walk(i));
       const turning = storyUi.turned.size && !storyUi.turned.has(i) ? 'turning' : '';
       const can = Story.adjacent(at, i) && Story.walkable(tile);
       return slot(`laid ${tile.kind} ${turning} ${can ? 'can' : ''} ${at === i ? 'here' : ''}`,
         `${cardLabel(tile)}${at === i ? ', your piece' : ''}`, () => walk(i),
-        ...cardFace(beaten.includes(i) ? { ...tile, foes: undefined } : tile), at === i ? el('span', { className: 'piece', textContent: '♟' }) : null);
+        // Only the maker sees where the doors, locks and ending are.
+        ...cardFace({ ...tile, foes: beaten.includes(i) ? undefined : tile.foes, needs: undefined, ending: false, chest: opened.includes(i) ? '' : tile.chest }), at === i ? el('span', { className: 'piece', textContent: '♟' }) : null);
     }),
     storyTalk(story.tiles[at]),
-    el('p', { className: 'hint', textContent: 'Click a card next to your piece, or use the arrow keys.' }),
+    ...(items.length ? [el('p', { textContent: `Carrying: ${items.join(', ')}` })] : []),
+    ended ? el('div', { className: 'ending' }, el('h2', { textContent: 'The End' }))
+      : el('p', { className: 'hint', textContent: 'Click a card next to your piece, or use the arrow keys.' }),
   ];
   out[2].classList.add('playing');
   // Each card turns over once, not again every time the page is redrawn.

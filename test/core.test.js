@@ -1003,3 +1003,62 @@ test('residents have a day of their own that changes nothing', () => {
   }
   assert.strictEqual(days[3][0].at, index);
 });
+
+test('a story joins maps with doors, hides items, locks cards and ends', () => {
+  const Story = require('../src/story');
+  const store = new Store(tmp());
+  const id = store.act('storyNew', { title: 'Keys' }) && store.state.stories[0].id;
+  const lay = (index, changes) => {
+    store.act('storyPaint', { id, index, kind: 'grass' });
+    if (changes) store.act('storyEdit', { id, index, changes });
+  };
+  const story = () => store.state.stories[0];
+  const other = Story.SIZE;
+  store.act('storyMapAdd', { id, name: 'Cellar' });
+  lay(0);
+  lay(1, { lines: 'Take this.', chest: 'Brass key' });
+  lay(12);
+  lay(13, { needs: { item: 'Brass key' }, locked: 'It is locked.' });
+  lay(other + 5);
+  lay(other + 17, { text: 'A note.' });
+  lay(other + 6, { needs: { at: other + 17 } });
+  lay(other + 7, { ending: true });
+  lay(other + 18);
+  store.act('storyEdit', { id, index: 13, changes: { door: other + 5 } });
+  assert.strictEqual(story().tiles[other + 5].door, 13);
+  store.act('storyStart', { id, index: 0 });
+  store.act('storyPlay', { id });
+  const go = (index) => {
+    store.act('storyStep', { id, index });
+    return story().test;
+  };
+  assert.strictEqual(go(12).at, 12);
+  assert.strictEqual(go(13).at, 12);
+  go(0);
+  assert.deepStrictEqual(go(1).items, ['Brass key']);
+  assert.strictEqual(go(13).at, other + 5);
+  assert.strictEqual(go(other + 6).at, other + 5);
+  go(other + 17);
+  go(other + 18);
+  go(other + 6);
+  assert.strictEqual(go(other + 7).ended, true);
+  assert.throws(() => store.act('storyStep', { id, index: other + 6 }), /over/);
+
+  // Shared whole, with its maps and links.
+  const file = path.join(tmp(), 'keys.owlstory');
+  store.exportStory(id, file);
+  const friend = new Store(tmp());
+  friend.importStory(file);
+  const got = friend.state.stories[0];
+  assert.deepStrictEqual(got.maps, ['Map 1', 'Cellar']);
+  assert.deepStrictEqual([got.tiles[13].door, got.tiles[13].needs, got.tiles[1].chest, got.tiles[other + 6].needs, got.tiles[other + 7].ending],
+    [other + 5, { item: 'Brass key' }, 'Brass key', { at: other + 17 }, true]);
+  assert.strictEqual(new Store(store.dir).state.stories[0].test.ended, true);
+
+  // Moving a card takes its links along; deleting a map drops them.
+  store.act('storyMove', { id, from: other + 5, to: other + 30 });
+  assert.strictEqual(story().tiles[13].door, other + 30);
+  store.act('storyMapDelete', { id, map: 1 });
+  assert.deepStrictEqual([story().tiles.length, story().tiles[13].door, story().test], [Story.SIZE, undefined, null]);
+  assert.throws(() => store.act('storyMapDelete', { id, map: 0 }), /one map/);
+});

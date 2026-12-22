@@ -171,7 +171,7 @@ class Store {
     this.state = next;
     this.result = result;
     this.write();
-    if (['saveCard', 'deleteCard', 'storyArt', 'storyEdit', 'storyPaint', 'storyDelete'].includes(action)) this.removeUnusedArt();
+    if (['saveCard', 'deleteCard', 'storyArt', 'storyEdit', 'storyPaint', 'storyDelete', 'storyMapDelete'].includes(action)) this.removeUnusedArt();
     if (action === 'vnDelete') this.removeUnusedVns();
     return this.state;
   }

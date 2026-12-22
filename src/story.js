@@ -8,6 +8,8 @@
   const SIZE = WIDTH * HEIGHT;
   const MAX_TEXT = 600;
   const MAX_LINES = 40;
+  const MAX_MAPS = 10;
+  const MAX_ITEM = 40;
   const ART = /^[a-z0-9-]+\.(png|jpg|gif|webp)$/;
 
   // `blocks` is what the kind does until the player says otherwise.
@@ -25,13 +27,14 @@
   // `play` is the player's progress in a finished game and `test` is a
   // playtest of one still being built, so testing never touches progress.
   const name = (value) => String(value || '').trim().slice(0, 60);
-  const blank = (id, title) => ({ id, title: name(title) || 'Untitled story', done: false, party: [], roles: {}, tiles: Array(SIZE).fill(null), start: null, play: null, test: null });
+  const blank = (id, title) => ({ id, title: name(title) || 'Untitled story', done: false, party: [], roles: {}, maps: ['Map 1'], tiles: Array(SIZE).fill(null), start: null, play: null, test: null });
+  const mapOf = (index) => Math.floor(index / SIZE);
   const kind = (id) => (Object.hasOwn(KINDS, id) ? KINDS[id] : null);
   const walkable = (tile) => !!tile && !tile.blocks;
   const playable = (story) => !!story && story.start !== null && walkable(story.tiles[story.start]);
 
   function tileAt(story, index) {
-    if (!Number.isInteger(index) || index < 0 || index >= SIZE) throw new Error('No such place on the table.');
+    if (!Number.isInteger(index) || index < 0 || index >= story.tiles.length) throw new Error('No such place on the table.');
     return story.tiles[index];
   }
 
@@ -41,8 +44,13 @@
     return tile;
   }
 
-  // Forgets a start or a game in progress that the map no longer allows.
+  // Forgets a start, a link or a game in progress that the maps no longer allow.
   function settle(story) {
+    story.tiles.forEach((tile, i) => {
+      if (!tile) return;
+      if (tile.door !== undefined && (tile.door === i || !walkable(story.tiles[tile.door]))) delete tile.door;
+      if (tile.needs && tile.needs.at !== undefined && (tile.needs.at === i || !walkable(story.tiles[tile.needs.at]))) delete tile.needs;
+    });
     if (story.start !== null && !story.tiles[story.start]) story.start = null;
     for (const run of ['play', 'test']) if (story[run] && !walkable(story.tiles[story[run].at])) story[run] = null;
   }
@@ -66,10 +74,59 @@
   function move(story, from, to) {
     const card = cardAt(story, from);
     const other = tileAt(story, to);
+    // Doors and requirements follow the cards they point at.
+    relink(story, (at) => (at === from ? to : at === to ? from : at));
     story.tiles[to] = card;
     story.tiles[from] = other;
     if (story.start === from) story.start = to;
     else if (story.start === to) story.start = other ? from : null;
+    settle(story);
+  }
+
+  function relink(story, where) {
+    for (const tile of story.tiles) {
+      if (!tile) continue;
+      if (tile.door !== undefined) {
+        const next = where(tile.door);
+        if (next === null) delete tile.door;
+        else tile.door = next;
+      }
+      if (tile.needs && tile.needs.at !== undefined) {
+        const next = where(tile.needs.at);
+        if (next === null) delete tile.needs;
+        else tile.needs = { at: next };
+      }
+    }
+  }
+
+  const mapName = (value, i) => name(value) || `Map ${i + 1}`;
+
+  function addMap(story, title) {
+    if (story.maps.length >= MAX_MAPS) throw new Error(`A story holds ${MAX_MAPS} maps.`);
+    story.maps.push(mapName(title, story.maps.length));
+    story.tiles.push(...Array(SIZE).fill(null));
+  }
+
+  function mapAt(story, map) {
+    if (!Number.isInteger(map) || map < 0 || map >= story.maps.length) throw new Error('No such map.');
+    return map;
+  }
+
+  function renameMap(story, map, title) {
+    story.maps[mapAt(story, map)] = mapName(title, map);
+  }
+
+  function deleteMap(story, map) {
+    mapAt(story, map);
+    if (story.maps.length === 1) throw new Error('A story needs one map.');
+    const where = (at) => (mapOf(at) === map ? null : mapOf(at) > map ? at - SIZE : at);
+    relink(story, where);
+    story.maps.splice(map, 1);
+    story.tiles.splice(map * SIZE, SIZE);
+    if (story.start !== null) story.start = where(story.start);
+    // Progress counts cards by their place, so it cannot carry over.
+    story.play = null;
+    story.test = null;
     settle(story);
   }
 
@@ -257,7 +314,7 @@
     if (!standing(battle.foes).length) {
       now.beaten.push(battle.index);
       now.battle = null;
-      return 'You won the fight.';
+      return ['You won the fight.', arrive(story, now)].filter(Boolean).join(' ');
     }
     let next = battle.turn + 1;
     while (next < battle.heroes.length && battle.heroes[next].hp <= 0) next += 1;
@@ -302,46 +359,111 @@
     if ('foes' in changes) set(tile, 'foes', foes(changes.foes, cards));
     if ('blocks' in changes) set(tile, 'blocks', !!changes.blocks);
     if ('art' in changes) set(tile, 'art', ART.test(changes.art) ? changes.art : '');
+    if ('chest' in changes) set(tile, 'chest', item(changes.chest));
+    if ('locked' in changes) set(tile, 'locked', words(changes.locked).trim());
+    if ('ending' in changes) set(tile, 'ending', changes.ending === true);
+    if ('needs' in changes) {
+      const want = changes.needs || {};
+      if (item(want.item)) tile.needs = { item: item(want.item) };
+      else if (Number.isInteger(want.at)) {
+        if (want.at === index || !walkable(tileAt(story, want.at))) throw new Error('Pick another card that can be walked on.');
+        tile.needs = { at: want.at };
+      } else delete tile.needs;
+    }
+    if ('door' in changes) {
+      if (changes.door === null || changes.door === '') delete tile.door;
+      else {
+        if (changes.door === index || !walkable(tileAt(story, changes.door)) || tile.blocks) throw new Error('A door joins two cards that can be walked on.');
+        tile.door = changes.door;
+        // The other side leads back, unless it already goes somewhere.
+        const other = story.tiles[changes.door];
+        if (other.door === undefined) other.door = index;
+      }
+    }
     settle(story);
   }
+
+  const item = (value) => String(value || '').trim().slice(0, MAX_ITEM);
 
   function setStart(story, index) {
     if (!walkable(cardAt(story, index))) throw new Error('The piece cannot stand there.');
     story.start = index;
   }
 
-  // The cards around the piece, including the corners.
+  // The cards around the piece on its own map, including the corners.
   function around(index) {
     const out = [];
+    const first = mapOf(index) * SIZE;
     const x = index % WIDTH;
-    const y = Math.floor(index / WIDTH);
+    const y = Math.floor((index - first) / WIDTH);
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
-        if (x + dx >= 0 && x + dx < WIDTH && y + dy >= 0 && y + dy < HEIGHT) out.push((y + dy) * WIDTH + x + dx);
+        if (x + dx >= 0 && x + dx < WIDTH && y + dy >= 0 && y + dy < HEIGHT) out.push(first + (y + dy) * WIDTH + x + dx);
       }
     }
     return out;
   }
 
-  const adjacent = (a, b) => Math.abs((a % WIDTH) - (b % WIDTH)) + Math.abs(Math.floor(a / WIDTH) - Math.floor(b / WIDTH)) === 1;
+  const adjacent = (a, b) => mapOf(a) === mapOf(b) && Math.abs((a % WIDTH) - (b % WIDTH)) + Math.abs(Math.floor(a / WIDTH) - Math.floor(b / WIDTH)) === 1;
+
+  // Whether what a card asks for has been done.
+  function met(story, now, tile) {
+    const needs = tile.needs;
+    if (!needs) return true;
+    if (needs.item) return now.items.includes(needs.item);
+    return now.visited.includes(needs.at) && !unbeaten(story, now, needs.at);
+  }
+
+  const lockedWords = (tile) => tile.locked || (tile.needs.item ? `You need the ${tile.needs.item}.` : 'Not yet. Something else needs doing first.');
+
+  // What happens on the card the piece has reached, once any fight there is won.
+  function arrive(story, now, through = false) {
+    const index = now.at;
+    const tile = story.tiles[index];
+    const said = [];
+    if (!now.visited.includes(index)) now.visited.push(index);
+    if (tile.chest && !now.opened.includes(index)) {
+      now.opened.push(index);
+      if (!now.items.includes(tile.chest)) now.items.push(tile.chest);
+      said.push(`You found: ${tile.chest}.`);
+    }
+    if (tile.ending) now.ended = true;
+    else if (!through && tile.door !== undefined && walkable(story.tiles[tile.door])) {
+      const to = story.tiles[tile.door];
+      if (!met(story, now, to)) said.push(lockedWords(to));
+      else {
+        now.at = tile.door;
+        now.seen = [...new Set([...now.seen, ...around(now.at)])];
+        if (unbeaten(story, now, now.at)) startFight(story, now, now.at);
+        else said.push(arrive(story, now, true));
+      }
+    }
+    return said.filter(Boolean).join(' ');
+  }
 
   function begin(story, run) {
     if (!playable(story)) throw new Error('Lay a card and choose where the piece starts.');
     if (hasFights(story) && !story.party.length) throw new Error('Choose your heroes first.');
-    const now = { at: story.start, from: story.start, seen: around(story.start), beaten: [], battle: null };
+    const now = { at: story.start, from: story.start, seen: around(story.start), beaten: [], visited: [], opened: [], items: [], ended: false, battle: null };
     if (unbeaten(story, now, story.start)) startFight(story, now, story.start);
+    else arrive(story, now, true);
     story[run] = now;
   }
 
+  // Returns what to tell the player.
   function step(story, index, run) {
     const now = story[run];
     if (!now) throw new Error('The story has not started.');
     if (now.battle) throw new Error('Finish the fight first.');
+    if (now.ended) throw new Error('The story is over.');
     if (!adjacent(now.at, index) || !walkable(story.tiles[index])) throw new Error('The piece cannot go there.');
-    if (unbeaten(story, now, index)) startFight(story, now, index);
+    if (!met(story, now, story.tiles[index])) return lockedWords(story.tiles[index]);
+    const fighting = unbeaten(story, now, index);
+    if (fighting) startFight(story, now, index);
     now.from = now.at;
     now.at = index;
     now.seen = [...new Set([...now.seen, ...around(index)])];
+    return fighting ? '' : arrive(story, now);
   }
 
   // Forgets characters whose card has been deleted.
@@ -393,7 +515,7 @@
       if (out.foes) out.foes = out.foes.map(anonymous);
       return out;
     });
-    return { tiles, roles };
+    return { maps: [...story.maps], tiles, roles };
   }
 
   function restoreFight(raw, tile, index, cards) {
@@ -410,19 +532,32 @@
 
   // Rebuilds one game from untrusted save data.
   function normalize(raw, cards, id) {
-    if (!raw || !Array.isArray(raw.tiles) || raw.tiles.length !== SIZE) return null;
+    if (!raw || !Array.isArray(raw.tiles) || !raw.tiles.length || raw.tiles.length % SIZE || raw.tiles.length > SIZE * MAX_MAPS) return null;
     const story = blank(id, raw.title);
+    story.maps = Array.from({ length: raw.tiles.length / SIZE }, (_, i) => mapName((raw.maps || [])[i], i));
+    story.tiles = Array(raw.tiles.length).fill(null);
     raw.tiles.forEach((t, i) => {
       if (!t || !kind(t.kind)) return;
       story.tiles[i] = { kind: t.kind };
       edit(story, i, {
         text: t.text, lines: t.lines, blocks: t.blocks === true, art: String(t.art || ''),
         cardId: cards.some((c) => c.id === t.cardId) ? t.cardId : '', foes: t.foes,
+        chest: t.chest, locked: t.locked, ending: t.ending === true,
       }, cards);
       // A character from someone else's game, waiting to be given one of ours.
       if (t.unknown === true && !story.tiles[i].cardId) story.tiles[i].unknown = true;
       if (ROLE.test(t.role || '')) story.tiles[i].role = t.role;
     });
+    // Links come last, when every card they could point at has been laid.
+    const inside = (i) => Number.isInteger(i) && i >= 0 && i < story.tiles.length;
+    raw.tiles.forEach((t, i) => {
+      const tile = story.tiles[i];
+      if (!tile) return;
+      if (inside(t.door) && !tile.blocks) tile.door = t.door;
+      if (t.needs && item(t.needs.item)) tile.needs = { item: item(t.needs.item) };
+      else if (t.needs && inside(t.needs.at)) tile.needs = { at: t.needs.at };
+    });
+    settle(story);
     if (Number.isInteger(raw.start) && walkable(story.tiles[raw.start])) story.start = raw.start;
     for (const [key, value] of Object.entries(raw.roles || {})) {
       if (ROLE.test(key)) story.roles[key] = traits(value);
@@ -430,15 +565,20 @@
     for (const h of Array.isArray(raw.party) ? raw.party.slice(0, MAX_HEROES) : []) {
       if (h && cards.some((c) => c.id === h.cardId)) story.party.push(hero(h.cardId, h.level));
     }
-    const place = (i) => Number.isInteger(i) && i >= 0 && i < SIZE;
+    const place = (i) => Number.isInteger(i) && i >= 0 && i < story.tiles.length;
+    const places_ = (list) => [...new Set((Array.isArray(list) ? list : []).filter(place))];
     for (const run of ['play', 'test']) {
       const was = raw[run];
       if (!was || !playable(story) || !walkable(story.tiles[was.at]) || !Array.isArray(was.seen)) continue;
       story[run] = {
         at: was.at,
         from: walkable(story.tiles[was.from]) ? was.from : story.start,
-        seen: [...new Set(was.seen.filter(place))],
-        beaten: [...new Set((Array.isArray(was.beaten) ? was.beaten : []).filter(place))],
+        seen: places_(was.seen),
+        beaten: places_(was.beaten),
+        visited: places_(was.visited),
+        opened: places_(was.opened),
+        items: [...new Set((Array.isArray(was.items) ? was.items : []).map(item).filter(Boolean))].slice(0, 200),
+        ended: was.ended === true,
         battle: restoreFight(was.battle, story.tiles[was.at], was.at, cards),
       };
       // A fight that could not be read starts over when the card is stepped on again.
@@ -448,7 +588,7 @@
     return story;
   }
 
-  const api = { traits, rolesIn, assign, autoCast, MAX_HEROES, MAX_FOES, MOVES, addHero, removeHero, bringParty, fight, flee, hasFights, MAX_GAMES, name, shared, WIDTH, HEIGHT, KINDS, blank, walkable, playable, paint, move, edit, setStart, around, adjacent, begin, step, prune, pictures, normalize };
+  const api = { MAX_MAPS, SIZE, mapOf, addMap, renameMap, deleteMap, traits, rolesIn, assign, autoCast, MAX_HEROES, MAX_FOES, MOVES, addHero, removeHero, bringParty, fight, flee, hasFights, MAX_GAMES, name, shared, WIDTH, HEIGHT, KINDS, blank, walkable, playable, paint, move, edit, setStart, around, adjacent, begin, step, prune, pictures, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Story = api;
 })(this);

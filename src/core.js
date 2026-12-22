@@ -371,7 +371,7 @@
       const run = story.done ? 'play' : 'test';
       if (args.restart || !story[run]) Story.begin(story, run);
     }
-    else if (action === 'storyStep') Story.step(story, args.index, story.done ? 'play' : 'test');
+    else if (action === 'storyStep') return Story.step(story, args.index, story.done ? 'play' : 'test');
     else if (action === 'storyFlee') Story.flee(story, story.done ? 'play' : 'test');
     else if (action === 'storyFight') {
       const names = (one) => one.name || (one.unknown ? 'Unknown character' : (findCard(state, one.cardId) || { name: 'Someone' }).name);
@@ -390,6 +390,9 @@
     else if (action === 'storyMove') { building(); Story.move(story, args.from, args.to); }
     else if (action === 'storyEdit') { building(); Story.edit(story, args.index, args.changes, state.cards); }
     else if (action === 'storyStart') { building(); Story.setStart(story, args.index); }
+    else if (action === 'storyMapAdd') { building(); Story.addMap(story, args.name); }
+    else if (action === 'storyMapName') { building(); Story.renameMap(story, args.map, args.name); }
+    else if (action === 'storyMapDelete') { building(); Story.deleteMap(story, args.map); }
     else throw new Error('Unknown action.');
     return '';
   }
