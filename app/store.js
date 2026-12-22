@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const core = require('../src/core');
 
 const MAX_ART_BYTES = 20 * 1024 * 1024;
+const MAX_GAME_BYTES = 300 * 1024 * 1024;
 
 function imageType(b) {
   if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return 'png';
@@ -92,12 +93,12 @@ class Store {
     } else if (action === 'storyArt') {
       const art = this.addArt(args.bytes);
       try {
-        core.storyAction(next, 'storyEdit', { index: args.index, changes: { art } });
+        core.storyAction(next, 'storyEdit', { id: args.id, index: args.index, changes: { art } }, newId);
       } catch (error) {
         fs.rmSync(path.join(this.artDir, art), { force: true });
         throw error;
       }
-    } else if (action.startsWith('story')) core.storyAction(next, action, args);
+    } else if (action.startsWith('story')) result = core.storyAction(next, action, args, newId);
     else if (action === 'deleteCard') core.deleteCard(next, args.id);
     else if (action === 'blurCard') core.blurCard(next, args.id);
     else if (action === 'draw') core.draw(next, this.rng);
@@ -119,8 +120,54 @@ class Store {
     this.state = next;
     this.result = result;
     this.write();
-    if (['saveCard', 'deleteCard', 'storyArt', 'storyEdit', 'storyPaint', 'storyReset'].includes(action)) this.removeUnusedArt();
+    if (['saveCard', 'deleteCard', 'storyArt', 'storyEdit', 'storyPaint', 'storyDelete'].includes(action)) this.removeUnusedArt();
     return this.state;
+  }
+
+  // One file holding a single game and the pictures it uses, to hand to someone.
+  exportStory(id, target) {
+    const game = core.exportStory(this.state, id);
+    const art = {};
+    for (const name of new Set(game.tiles.filter((t) => t && t.art).map((t) => t.art))) {
+      const file = path.join(this.artDir, name);
+      if (fs.existsSync(file)) art[name] = fs.readFileSync(file).toString('base64');
+    }
+    fs.writeFileSync(target, JSON.stringify({ format: 'owl-story', version: 1, game, art }));
+  }
+
+  // The file may come from anyone: every picture is checked, and saved under a
+  // new name so that it can never replace one already here.
+  importStory(source) {
+    const refuse = () => new Error('That is not a game from here.');
+    if (fs.statSync(source).size > MAX_GAME_BYTES) throw new Error('That file is too big.');
+    let data;
+    try {
+      data = JSON.parse(fs.readFileSync(source, 'utf8'));
+    } catch {
+      throw refuse();
+    }
+    const game = data && data.format === 'owl-story' && data.version === 1 ? data.game : null;
+    if (!game || !Array.isArray(game.tiles)) throw refuse();
+    const wanted = game.tiles.filter((t) => t && t.art);
+    const renamed = new Map();
+    try {
+      for (const item of wanted) {
+        if (!renamed.has(item.art)) {
+          const bytes = Buffer.from(String(Object.hasOwn(data.art || {}, item.art) ? data.art[item.art] : ''), 'base64');
+          renamed.set(item.art, this.addArt(bytes));
+        }
+        item.art = renamed.get(item.art);
+      }
+      const next = structuredClone(this.state);
+      const title = core.importStory(next, game, () => crypto.randomUUID());
+      this.state = next;
+      this.write();
+      this.removeUnusedArt();
+      return title;
+    } catch (error) {
+      for (const name of renamed.values()) fs.rmSync(path.join(this.artDir, name), { force: true });
+      throw error;
+    }
   }
 
   // One file holding the save and every picture.

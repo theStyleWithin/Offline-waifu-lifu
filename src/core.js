@@ -33,7 +33,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, story: null, battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -98,7 +98,7 @@
     Town.prune(state);
     state.battle = null;
     if (state.encounter && state.encounter.cardId === id) state.encounter = null;
-    Story.prune(state.story, state.cards);
+    Story.prune(state.stories, state.cards);
     state.behind = state.behind.filter((met) => met.cardId !== id);
     state.ahead = state.ahead.filter((met) => met.cardId !== id);
   }
@@ -322,24 +322,37 @@
     return '';
   }
 
-  // One change to the story the player is building or playing.
-  function storyAction(state, action, args) {
-    if (action === 'storyReset') {
-      state.story = null;
-      return;
+  // One change to one of the games the player is building or playing.
+  function storyAction(state, action, args, newId) {
+    if (action === 'storyNew') {
+      if (state.stories.length >= Story.MAX_GAMES) throw new Error(`There is room for ${Story.MAX_GAMES} games. Delete one first.`);
+      const story = Story.blank(newId(), args.title);
+      state.stories.push(story);
+      return story.id;
     }
-    const story = state.story || Story.blank();
-    if (action === 'storyTitle') story.title = String(args.title || '').trim().slice(0, 60) || story.title;
-    else if (action === 'storyPaint') Story.paint(story, args.index, args.kind);
-    else if (action === 'storyMove') Story.move(story, args.from, args.to);
-    else if (action === 'storyEdit') Story.edit(story, args.index, args.changes, state.cards);
-    else if (action === 'storyStart') Story.setStart(story, args.index);
+    const story = state.stories.find((s) => s.id === args.id);
+    if (!story) throw new Error('That game is gone.');
+    const building = () => {
+      if (story.done) throw new Error('Move it back to development to change it.');
+    };
+    if (action === 'storyDelete') state.stories = state.stories.filter((s) => s !== story);
+    else if (action === 'storyTitle') story.title = Story.name(args.title) || story.title;
+    else if (action === 'storyDone') {
+      if (args.done && !Story.playable(story)) throw new Error('A finished game needs a card and a start.');
+      story.done = !!args.done;
+    }
+    // Only a finished game keeps real progress; anything else is a playtest.
     else if (action === 'storyPlay') {
-      if (args.restart || !story.play) Story.begin(story);
+      const run = story.done ? 'play' : 'test';
+      if (args.restart || !story[run]) Story.begin(story, run);
     }
-    else if (action === 'storyStep') Story.step(story, args.index);
+    else if (action === 'storyStep') Story.step(story, args.index, story.done ? 'play' : 'test');
+    else if (action === 'storyPaint') { building(); Story.paint(story, args.index, args.kind); }
+    else if (action === 'storyMove') { building(); Story.move(story, args.from, args.to); }
+    else if (action === 'storyEdit') { building(); Story.edit(story, args.index, args.changes, state.cards); }
+    else if (action === 'storyStart') { building(); Story.setStart(story, args.index); }
     else throw new Error('Unknown action.');
-    state.story = story;
+    return story.id;
   }
 
   function setPlace(state, view, viewing) {
@@ -599,7 +612,13 @@
     state.freeTown = Town.normalizeFree(raw.freeTown, state.characters.map((c) => c.id));
     state.farm = Farm.normalize(raw.farm, state.characters.map((c) => c.id));
     state.freeFarm = Farm.normalize(raw.freeFarm, state.characters.map((c) => c.id));
-    state.story = Story.normalize(raw.story, state.cards);
+    // Saves made before there were slots held a single story.
+    const games = Array.isArray(raw.stories) ? raw.stories : raw.story ? [raw.story] : [];
+    games.slice(0, Story.MAX_GAMES).forEach((game, i) => {
+      const id = ID.test((game || {}).id || '') && !state.stories.some((s) => s.id === game.id) ? game.id : `story-${i + 1}`;
+      const story = Story.normalize(game, state.cards, id);
+      if (story) state.stories.push(story);
+    });
     state.battle = Battle.normalize(raw.battle);
     if (raw.place) setPlace(state, raw.place.view, raw.place.viewing);
     state.stage = count(raw.stage);
@@ -616,10 +635,27 @@
     return state;
   }
 
-  // Every picture file the save points at.
-  const artNames = (state) => [...new Set([...state.cards.map((c) => c.art), ...Story.pictures(state.story)])];
+  // A game as it is shared: the map and the words, without characters or progress.
+  function exportStory(state, id) {
+    const story = state.stories.find((s) => s.id === id);
+    if (!story) throw new Error('That game is gone.');
+    const { title, done, start, tiles } = story;
+    return structuredClone({ title, done, start, tiles: Story.shared(tiles) });
+  }
 
-  const api = { storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
+  // An imported game gets a slot of its own and never touches the player's cards.
+  function importStory(state, game, newId) {
+    if (state.stories.length >= Story.MAX_GAMES) throw new Error(`There is room for ${Story.MAX_GAMES} games. Delete one first.`);
+    const story = Story.normalize({ ...game, tiles: Story.shared(game.tiles.map((t) => t || null)), play: null, test: null }, [], newId());
+    if (!story) throw new Error('That is not a game from here.');
+    state.stories.push(story);
+    return story.title;
+  }
+
+  // Every picture file the save points at.
+  const artNames = (state) => [...new Set([...state.cards.map((c) => c.art), ...Story.pictures(state.stories)])];
+
+  const api = { exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

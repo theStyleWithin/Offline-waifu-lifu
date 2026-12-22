@@ -669,42 +669,83 @@ test('skipping decides nothing and can be gone back through', () => {
   assert.deepStrictEqual([store.state.behind, store.state.ahead, store.state.encounter], [[], [], null]);
 });
 
-test('a story starts blank and unplayable, then can be built and walked', () => {
+// A store with one new game, and `act` calls aimed at it.
+const withGame = () => {
   const store = new Store(tmp());
+  store.act('storyNew', { title: 'Quest' });
+  const id = store.result;
+  return { store, id, on: (action, args) => store.act(action, { id, ...args }) };
+};
+
+test('a story starts blank and unplayable, then can be built and walked', () => {
+  const { store, on } = withGame();
   add(store, { name: 'Mira' });
   const [mira] = store.state.cards;
-  assert.throws(() => store.act('storyPlay', {}), /start/);
-  store.act('storyPaint', { index: 0, kind: 'grass' });
-  store.act('storyPaint', { index: 1, kind: 'water' });
-  store.act('storyPaint', { index: 12, kind: 'forest' });
-  assert.throws(() => store.act('storyStart', { index: 1 }), /stand/);
-  assert.throws(() => store.act('storyPaint', { index: 2, kind: 'lava' }), /no such/);
-  store.act('storyStart', { index: 0 });
-  store.act('storyEdit', { index: 12, changes: { cardId: mira.id, text: 'Trees.', lines: 'Hello.\n\nWho are you?' } });
-  store.act('storyPlay', {});
-  assert.throws(() => store.act('storyStep', { index: 1 }), /cannot/);
-  assert.throws(() => store.act('storyStep', { index: 13 }), /cannot/);
-  store.act('storyStep', { index: 12 });
-  assert.deepStrictEqual(store.state.story.tiles[12].lines, ['Hello.', 'Who are you?']);
-  assert.ok(store.state.story.play.seen.includes(24));
-  assert.deepStrictEqual(new Store(store.dir).state.story, store.state.story);
-  store.act('storyMove', { from: 0, to: 5 });
-  assert.strictEqual(store.state.story.start, 5);
-  assert.strictEqual(store.state.story.play, null);
+  const game = () => store.state.stories[0];
+  assert.throws(() => on('storyPlay'), /start/);
+  on('storyPaint', { index: 0, kind: 'grass' });
+  on('storyPaint', { index: 1, kind: 'water' });
+  on('storyPaint', { index: 12, kind: 'forest' });
+  assert.throws(() => on('storyStart', { index: 1 }), /stand/);
+  assert.throws(() => on('storyPaint', { index: 2, kind: 'lava' }), /no such/);
+  on('storyStart', { index: 0 });
+  on('storyEdit', { index: 12, changes: { cardId: mira.id, text: 'Trees.', lines: 'Hello.\n\nWho are you?' } });
+  on('storyPlay');
+  assert.throws(() => on('storyStep', { index: 1 }), /cannot/);
+  assert.throws(() => on('storyStep', { index: 13 }), /cannot/);
+  on('storyStep', { index: 12 });
+  assert.deepStrictEqual(game().tiles[12].lines, ['Hello.', 'Who are you?']);
+  assert.ok(game().test.seen.includes(24));
+  assert.deepStrictEqual(new Store(store.dir).state.stories, store.state.stories);
+  on('storyMove', { from: 0, to: 5 });
+  assert.strictEqual(game().start, 5);
   store.act('deleteCard', { id: mira.id });
-  assert.ok(!('cardId' in store.state.story.tiles[12]));
-  store.act('storyPaint', { index: 5, kind: '' });
-  assert.strictEqual(store.state.story.start, null);
-  store.act('storyReset');
-  assert.strictEqual(store.state.story, null);
+  assert.ok(!('cardId' in game().tiles[12]));
+  on('storyPaint', { index: 5, kind: '' });
+  assert.strictEqual(game().start, null);
+});
+
+test('each game has its own slot, and playtests leave progress alone', () => {
+  const { store, id, on } = withGame();
+  store.act('storyNew', { title: '' });
+  assert.deepStrictEqual(store.state.stories.map((g) => g.title), ['Quest', 'Untitled story']);
+  assert.throws(() => on('storyDone', { done: true }), /needs/);
+  for (const index of [0, 1, 2]) on('storyPaint', { index, kind: 'grass' });
+  on('storyStart', { index: 0 });
+  on('storyDone', { done: true });
+  assert.throws(() => on('storyPaint', { index: 3, kind: 'grass' }), /development/);
+  on('storyPlay');
+  on('storyStep', { index: 1 });
+  on('storyDone', { done: false });
+  on('storyPlay', { restart: true });
+  on('storyStep', { index: 1 });
+  on('storyStep', { index: 2 });
+  on('storyDone', { done: true });
+  const again = new Store(store.dir).state.stories.find((g) => g.id === id);
+  assert.deepStrictEqual([again.play.at, again.test.at, again.done], [1, 2, true]);
+  on('storyPlay');
+  assert.strictEqual(store.state.stories[0].play.at, 1);
+  on('storyDelete');
+  assert.deepStrictEqual(store.state.stories.map((g) => g.title), ['Untitled story']);
+  assert.throws(() => on('storyPlay'), /gone/);
+});
+
+test('a story saved before there were slots becomes the first one', () => {
+  const { store, on } = withGame();
+  on('storyPaint', { index: 0, kind: 'grass' });
+  const { stories, ...old } = structuredClone(store.state);
+  old.story = { title: 'Old one', tiles: stories[0].tiles, start: 0, play: null };
+  fs.writeFileSync(store.file, JSON.stringify(old));
+  const [game] = new Store(store.dir).state.stories;
+  assert.deepStrictEqual([game.id, game.title, game.start, game.done], ['story-1', 'Old one', 0, false]);
 });
 
 test('story pictures are kept, backed up and cleared away', () => {
-  const store = new Store(tmp());
+  const { store, on } = withGame();
   const png = fs.readFileSync(path.join(__dirname, 'pixel.png'));
-  store.act('storyPaint', { index: 0, kind: 'grass' });
-  store.act('storyArt', { index: 0, bytes: png });
-  const art = store.state.story.tiles[0].art;
+  on('storyPaint', { index: 0, kind: 'grass' });
+  on('storyArt', { index: 0, bytes: png });
+  const art = store.state.stories[0].tiles[0].art;
   add(store, { name: 'Mira' });
   assert.ok(fs.existsSync(store.artPath(art)));
   const file = path.join(store.dir, 'backup.json');
@@ -712,6 +753,47 @@ test('story pictures are kept, backed up and cleared away', () => {
   const other = new Store(tmp());
   other.restore(file);
   assert.ok(fs.existsSync(other.artPath(art)));
-  store.act('storyEdit', { index: 0, changes: { art: '' } });
+  on('storyDelete');
   assert.ok(!fs.existsSync(store.artPath(art)));
+});
+
+test('a shared game keeps its words but not its maker\'s characters', () => {
+  const { store, id, on } = withGame();
+  add(store, { name: 'Mira' });
+  const [mira] = store.state.cards;
+  for (const index of [0, 1]) on('storyPaint', { index, kind: 'grass' });
+  on('storyStart', { index: 0 });
+  on('storyArt', { index: 0, bytes: fs.readFileSync(path.join(__dirname, 'pixel.png')) });
+  on('storyEdit', { index: 1, changes: { cardId: mira.id, lines: 'Hi.' } });
+  on('storyDone', { done: true });
+  on('storyPlay');
+  const file = path.join(tmp(), 'quest.owlstory');
+  store.exportStory(id, file);
+
+  const other = new Store(tmp());
+  assert.strictEqual(other.importStory(file), 'Quest');
+  const [game] = other.state.stories;
+  assert.deepStrictEqual([game.done, game.play, other.state.cards.length], [true, null, 0]);
+  assert.deepStrictEqual(game.tiles[1], { kind: 'grass', lines: ['Hi.'], unknown: true });
+  const sent = fs.readFileSync(file, 'utf8');
+  assert.ok(!sent.includes('Mira') && !sent.includes(mira.id) && !sent.includes(mira.art));
+  assert.notStrictEqual(game.tiles[0].art, store.state.stories[0].tiles[0].art);
+  assert.ok(fs.existsSync(other.artPath(game.tiles[0].art)));
+  assert.deepStrictEqual(new Store(other.dir).state.stories, other.state.stories);
+  // The new owner puts their own character in that place.
+  add(other, { name: 'Nova' });
+  other.act('storyDone', { id: game.id, done: false });
+  other.act('storyEdit', { id: game.id, index: 1, changes: { cardId: other.state.cards[0].id } });
+  assert.deepStrictEqual(other.state.stories[0].tiles[1], { kind: 'grass', lines: ['Hi.'], cardId: other.state.cards[0].id });
+  other.importStory(file);
+  assert.strictEqual(new Set(other.state.stories.map((g) => g.id)).size, 2);
+
+  const before = fs.readdirSync(other.artDir).length;
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const bad = path.join(tmp(), 'bad.owlstory');
+  fs.writeFileSync(bad, JSON.stringify({ ...data, art: {} }));
+  assert.throws(() => other.importStory(bad), /picture/);
+  fs.writeFileSync(bad, 'nonsense');
+  assert.throws(() => other.importStory(bad), /not a game/);
+  assert.strictEqual(fs.readdirSync(other.artDir).length, before);
 });

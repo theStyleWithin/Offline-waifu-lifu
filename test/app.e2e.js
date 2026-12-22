@@ -151,7 +151,10 @@ async function open(errors) {
   if (shots) await page.screenshot({ path: path.join(shots, 'town.png') });
   // Story: blank and unplayable, then three cards, a line of dialogue, and a walk.
   await page.getByRole('button', { name: 'Story', exact: true }).click();
-  const play = page.getByRole('button', { name: '▶ Play' });
+  await page.getByLabel('Name of the new game').fill('The First Quest');
+  await page.getByRole('button', { name: '+ New game' }).click();
+  const play = page.getByRole('button', { name: '▶ Playtest' });
+  await play.waitFor();
   if (!await play.isDisabled()) throw new Error('an empty story should not be playable');
   const card = (row, column) => page.getByRole('button', { name: new RegExp(`^Card ${row},${column}:`) });
   await page.getByRole('button', { name: /Grass$/ }).click();
@@ -179,6 +182,39 @@ async function open(errors) {
   await page.getByRole('button', { name: 'Next ▸' }).click();
   await page.getByText('You came after all.').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'story-play.png') });
+  await page.getByRole('button', { name: 'Back to building' }).click();
+  await page.getByRole('button', { name: '◀ My games' }).click();
+  await page.getByRole('button', { name: 'Mark finished' }).click();
+  await page.getByRole('button', { name: '▶ Play', exact: true }).click();
+  await page.keyboard.press('ArrowRight');
+  await page.getByText('A quiet field.').waitFor();
+  await page.getByRole('button', { name: '◀ My games' }).click();
+  await page.getByRole('button', { name: '▶ Continue' }).waitFor();
+  await page.getByLabel('Name of the new game').fill('Second game');
+  await page.getByRole('button', { name: '+ New game' }).click();
+  await page.getByRole('button', { name: '◀ My games' }).click();
+  await page.getByText('In development · 0 cards').waitFor();
+  // Export the finished game and bring it back in. The file dialogs are stood in for.
+  const shared = path.join(data, 'first.owlstory');
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+  }, shared);
+  await page.getByRole('button', { name: 'Export' }).first().click();
+  await page.getByText('Exported The First Quest.').waitFor();
+  await page.getByRole('button', { name: 'Import a game' }).click();
+  await page.getByText('Imported The First Quest.').waitFor();
+  // In the copy the character is unknown until someone takes their place.
+  const copy = page.locator('.game').last();
+  await copy.getByRole('button', { name: 'Back to development' }).click();
+  await copy.getByRole('button', { name: '✎ Build' }).click();
+  await page.getByRole('button', { name: 'Card 3,3: Grass with Unknown character' }).click();
+  await page.getByRole('button', { name: /Select$/ }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'story-unknown.png') });
+  await page.getByLabel('Character on this card').selectOption({ label: 'Mira' });
+  await page.getByRole('button', { name: 'Card 3,3: Grass with Mira' }).waitFor();
+  await page.getByRole('button', { name: '◀ My games' }).click();
+  if (shots) await page.screenshot({ path: path.join(shots, 'story-games.png') });
   await page.getByRole('button', { name: 'Town', exact: true }).click();
   // Free Build: paint every home and move someone in.
   await page.getByRole('tab', { name: 'Free Build' }).click();

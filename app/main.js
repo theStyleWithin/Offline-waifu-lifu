@@ -158,6 +158,24 @@ app.whenReady().then(() => {
     return pick.canceled ? null : target.restore(pick.filePaths[0]);
   });
 
+  const gameFiles = [{ name: 'Story game', extensions: ['owlstory'] }];
+  handle('exportStory', async (id) => {
+    const source = current();
+    const story = source.state.stories.find((s) => s.id === id);
+    const file = `${(story ? story.title : 'game').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'game'}.owlstory`;
+    const pick = await dialog.showSaveDialog(window, { defaultPath: file, filters: gameFiles });
+    if (pick.canceled) return false;
+    source.exportStory(id, pick.filePath);
+    return true;
+  });
+  handle('importStory', async () => {
+    const target = current();
+    const pick = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: gameFiles });
+    if (pick.canceled) return null;
+    const title = target.importStory(pick.filePaths[0]);
+    return { title, state: target.state };
+  });
+
   createWindow();
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });
