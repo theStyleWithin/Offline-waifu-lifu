@@ -1,4 +1,6 @@
-**An offline gacha game with no money in it.** First test release. No accounts, no tracking, nothing to buy. You start with no cards and make your own.
+**An offline gacha game with no money in it.** No accounts, no tracking, nothing to buy. You start with no cards and make your own.
+
+New in this version: **Move** and **Copy** buttons in the Card Maker send a card to another profile.
 
 | System | Download |
 | --- | --- |
