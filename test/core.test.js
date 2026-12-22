@@ -797,3 +797,74 @@ test('a shared game keeps its words but not its maker\'s characters', () => {
   assert.throws(() => other.importStory(bad), /not a game/);
   assert.strictEqual(fs.readdirSync(other.artDir).length, before);
 });
+
+// A two-card road with one weak enemy on the second card.
+const withFight = () => {
+  const game = withGame();
+  const { store, on } = game;
+  add(store, { name: 'Mira' });
+  const card = store.state.cards[0];
+  for (const index of [0, 1]) on('storyPaint', { index, kind: 'path' });
+  on('storyStart', { index: 0 });
+  on('storyEdit', { index: 1, changes: { foes: [{ cardId: card.id, name: 'Rival', strength: 1 }, { strength: 0 }] } });
+  return { ...game, card, now: () => store.state.stories[0].test };
+};
+
+test('landing on a fight card starts a battle that can be won', () => {
+  const { store, on, card, now } = withFight();
+  assert.throws(() => on('storyPlay'), /heroes/);
+  on('storyHeroAdd', { cardId: card.id });
+  on('storyPlay');
+  on('storyStep', { index: 1 });
+  assert.deepStrictEqual([now().battle.foes.length, now().battle.gems], [1, 2]);
+  assert.throws(() => on('storyStep', { index: 0 }), /fight first/);
+  assert.throws(() => on('storyFight', { move: 'sweep', target: 0 }), /3 gems/);
+  assert.deepStrictEqual(new Store(store.dir).state.stories, store.state.stories);
+  on('storyFight', { move: 'power', target: 0 });
+  assert.strictEqual(now().battle.gems, 1);
+  for (let i = 0; i < 20 && now().battle; i++) on('storyFight', { move: 'strike', target: 0 });
+  assert.strictEqual(store.result, 'You won the fight.');
+  assert.deepStrictEqual([now().at, now().beaten], [1, [1]]);
+  on('storyStep', { index: 0 });
+  on('storyStep', { index: 1 });
+  assert.strictEqual(now().battle, null);
+  assert.strictEqual(store.state.characters.length, 0);
+});
+
+test('losing or fleeing puts the piece back, with the fight still there', () => {
+  const { store, on, card, now } = withFight();
+  on('storyHeroAdd', { cardId: card.id });
+  on('storyEdit', { index: 1, changes: { foes: [{ strength: 10, name: 'Dragon' }] } });
+  on('storyPlay');
+  on('storyStep', { index: 1 });
+  on('storyFlee');
+  assert.deepStrictEqual([now().at, now().battle], [0, null]);
+  on('storyStep', { index: 1 });
+  for (let i = 0; i < 20 && now().battle; i++) on('storyFight', { move: 'strike', target: 0 });
+  assert.match(store.result, /beaten/);
+  assert.deepStrictEqual([now().at, now().beaten], [0, []]);
+});
+
+test('heroes are the game\'s own and stay behind when it is shared', () => {
+  const { store, id, on, card } = withFight();
+  assert.throws(() => on('storyBringParty'), /empty/);
+  store.act('draw');
+  store.act('resolve', { choice: 'keep' });
+  store.act('setParty', { slot: 0, characterId: store.state.characters[0].id });
+  store.state.characters[0].level = 7;
+  on('storyBringParty');
+  assert.deepStrictEqual(store.state.stories[0].party, [{ cardId: card.id, level: 7 }]);
+  on('storyHeroRemove', { slot: 0 });
+  assert.strictEqual(store.state.characters.length, 1);
+  on('storyHeroAdd', { cardId: card.id });
+  const file = path.join(tmp(), 'fight.owlstory');
+  store.exportStory(id, file);
+  assert.ok(!fs.readFileSync(file, 'utf8').includes(card.id));
+  const other = new Store(tmp());
+  other.importStory(file);
+  const [game] = other.state.stories;
+  assert.deepStrictEqual(game.party, []);
+  assert.deepStrictEqual(game.tiles[1].foes, [{ name: 'Rival', strength: 1, unknown: true }]);
+  store.act('deleteCard', { id: card.id });
+  assert.deepStrictEqual([store.state.stories[0].party, store.state.stories[0].tiles[1].foes], [[], [{ name: 'Rival', strength: 1, unknown: true }]]);
+});

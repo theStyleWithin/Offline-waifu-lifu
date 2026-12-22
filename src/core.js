@@ -323,7 +323,7 @@
   }
 
   // One change to one of the games the player is building or playing.
-  function storyAction(state, action, args, newId) {
+  function storyAction(state, action, args, newId, rng) {
     if (action === 'storyNew') {
       if (state.stories.length >= Story.MAX_GAMES) throw new Error(`There is room for ${Story.MAX_GAMES} games. Delete one first.`);
       const story = Story.blank(newId(), args.title);
@@ -347,12 +347,21 @@
       if (args.restart || !story[run]) Story.begin(story, run);
     }
     else if (action === 'storyStep') Story.step(story, args.index, story.done ? 'play' : 'test');
+    else if (action === 'storyFlee') Story.flee(story, story.done ? 'play' : 'test');
+    else if (action === 'storyFight') {
+      const names = (one) => one.name || (one.unknown ? 'Unknown character' : (findCard(state, one.cardId) || { name: 'Someone' }).name);
+      return Story.fight(story, story.done ? 'play' : 'test', args.move, args.target, rng, names);
+    }
+    // Heroes are the player's choice, so they can change in a finished game too.
+    else if (action === 'storyHeroAdd') Story.addHero(story, args.cardId, 1, state.cards);
+    else if (action === 'storyHeroRemove') Story.removeHero(story, args.slot);
+    else if (action === 'storyBringParty') Story.bringParty(story, state.party, state.characters);
     else if (action === 'storyPaint') { building(); Story.paint(story, args.index, args.kind); }
     else if (action === 'storyMove') { building(); Story.move(story, args.from, args.to); }
     else if (action === 'storyEdit') { building(); Story.edit(story, args.index, args.changes, state.cards); }
     else if (action === 'storyStart') { building(); Story.setStart(story, args.index); }
     else throw new Error('Unknown action.');
-    return story.id;
+    return '';
   }
 
   function setPlace(state, view, viewing) {

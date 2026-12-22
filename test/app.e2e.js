@@ -192,8 +192,37 @@ async function open(errors) {
   await page.getByRole('button', { name: '▶ Continue' }).waitFor();
   await page.getByLabel('Name of the new game').fill('Second game');
   await page.getByRole('button', { name: '+ New game' }).click();
+  // A fight card, a hero, and the battle played out.
+  await page.getByRole('button', { name: /Grass$/ }).click();
+  for (const column of [2, 3]) {
+    await card(3, column).click();
+    await page.getByRole('button', { name: `Card 3,${column}: Grass` }).waitFor();
+  }
+  await page.getByRole('button', { name: /Start$/ }).click();
+  await card(3, 2).click();
+  await page.getByRole('button', { name: 'Card 3,2: Grass, start' }).waitFor();
+  await page.getByRole('button', { name: /Select$/ }).click();
+  await card(3, 3).click();
+  await page.getByLabel('Enemy 1 card').selectOption({ label: 'Mira' });
+  await page.getByRole('button', { name: 'Card 3,3: Grass, fight' }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'fight-edit.png') });
+  await page.getByRole('button', { name: '▶ Playtest' }).click();
+  await page.getByRole('button', { name: 'Add hero' }).click();
+  await page.getByRole('button', { name: 'Remove Mira' }).waitFor();
+  await page.getByRole('button', { name: '▶ Play', exact: true }).click();
+  await page.getByRole('button', { name: /^Card 3,2: Grass, your piece/ }).waitFor();
+  await page.keyboard.press('ArrowRight');
+  await page.getByRole('button', { name: /^Target Mira/ }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'fight.png') });
+  const strike = page.getByRole('button', { name: 'Strike', exact: true });
+  for (let i = 0; i < 12 && await strike.count(); i++) {
+    await strike.click();
+    await page.waitForTimeout(100);
+  }
+  await page.getByText('You won the fight.').waitFor();
+  await page.getByRole('button', { name: 'Back to building' }).click();
   await page.getByRole('button', { name: '◀ My games' }).click();
-  await page.getByText('In development · 0 cards').waitFor();
+  await page.getByText('In development · 2 cards').waitFor();
   // Export the finished game and bring it back in. The file dialogs are stood in for.
   const shared = path.join(data, 'first.owlstory');
   await app.evaluate(({ dialog }, file) => {

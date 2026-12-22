@@ -72,6 +72,9 @@ you: your characters stay yours, and theirs arrive as "Unknown character" for
 you to replace. Each starts as a blank table: lay map
 cards, put your characters on them with dialogue you write, pick a start, then
 walk it with your piece as the cards turn over.
+Cards can hold fights: turn-based battles with shared gems, against enemies
+made from your cards. Each game has its own heroes, which you can copy from
+My Party.
 
 In the Card Maker, the eye on a card blurs its art everywhere in the game.
 
