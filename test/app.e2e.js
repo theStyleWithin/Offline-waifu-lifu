@@ -104,6 +104,18 @@ async function open(errors) {
   await page.getByRole('button', { name: 'Swiper' }).click();
   await page.getByText('Mira #1').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'swiper.png') });
+  // Skip, look back, come forward again, and keep.
+  const swiped = () => page.locator('.swiper strong').textContent();
+  const firstMet = await swiped();
+  await page.getByRole('button', { name: /Skip/ }).click();
+  await page.locator('.swiper strong', { hasNotText: firstMet }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'swiper.png') });
+  await page.getByRole('button', { name: 'Previous card' }).click();
+  await page.locator('.swiper strong', { hasText: firstMet }).waitFor();
+  await page.keyboard.press('ArrowRight');
+  await page.locator('.swiper strong', { hasNotText: firstMet }).waitFor();
+  await page.keyboard.press('ArrowLeft');
+  await page.locator('.swiper strong', { hasText: firstMet }).waitFor();
   await page.getByRole('button', { name: /Keep/ }).click();
   await page.getByText('Mira #2').waitFor();
   await page.getByRole('button', { name: /Sell/ }).click();

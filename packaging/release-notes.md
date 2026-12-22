@@ -1,6 +1,6 @@
 **An offline gacha game with no money in it.** No accounts, no tracking, nothing to buy. You start with no cards and make your own.
 
-New in this version: **Move** and **Copy** buttons in the Card Maker send a card to another profile, and a cog on the first screen opens Settings. Right-click a user to hide them, and blur hidden names in Settings. The new Hotel lists the characters you have kept. Six homes for them can be bought in Town, an eye button blurs any card's art in the Card Maker, a Farm grows crops you can sell for gold, and Free Build lets you design a town and farm for nothing.
+New in this version: **Move** and **Copy** buttons in the Card Maker send a card to another profile, and a cog on the first screen opens Settings. Right-click a user to hide them, and blur hidden names in Settings. The new Hotel lists the characters you have kept. Six homes for them can be bought in Town, an eye button in the Card Maker blurs any card's art everywhere, the Swiper gains Skip and back/forward arrows, a Farm grows crops you can sell for gold, and Free Build lets you design a town and farm for nothing.
 
 | System | Download |
 | --- | --- |

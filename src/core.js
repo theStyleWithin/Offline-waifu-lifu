@@ -32,7 +32,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -97,6 +97,8 @@
     Town.prune(state);
     state.battle = null;
     if (state.encounter && state.encounter.cardId === id) state.encounter = null;
+    state.behind = state.behind.filter((met) => met.cardId !== id);
+    state.ahead = state.ahead.filter((met) => met.cardId !== id);
   }
 
   // Sends a card from one game to another. A copy is just the card, so the other
@@ -133,11 +135,28 @@
     return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
   }
 
+  const HISTORY = 50;
+
   function draw(state, rng) {
     if (state.encounter || !state.cards.length) return;
     const card = pickCard(state, rng);
     card.minted += 1;
     state.encounter = { cardId: card.id, serial: card.minted };
+  }
+
+  // Skipping decides nothing: whoever was passed over can be gone back to.
+  function skip(state, rng) {
+    if (!state.encounter) throw new Error('There is nobody to skip.');
+    state.behind.push(state.encounter);
+    if (state.behind.length > HISTORY) state.behind.shift();
+    state.encounter = state.ahead.shift() || null;
+    draw(state, rng);
+  }
+
+  function back(state) {
+    if (!state.behind.length) throw new Error('There is nobody to go back to.');
+    if (state.encounter) state.ahead.unshift(state.encounter);
+    state.encounter = state.behind.pop();
   }
 
   function newCharacter(card, serial, id, now) {
@@ -160,7 +179,8 @@
     else if (choice !== 'discard') throw new Error('Unknown choice.');
     counted(state, 'met');
     if (choice !== 'discard') counted(state, choice === 'keep' ? 'kept' : 'sold');
-    state.encounter = null;
+    // After going back, carry on with whoever came next.
+    state.encounter = state.ahead.shift() || null;
   }
 
   function findCharacter(state, id) {
@@ -566,10 +586,14 @@
     state.daily = { last: String(daily.last || '').slice(0, 10), count: count(daily.count) };
     const met = raw.encounter;
     if (met && findCard(state, met.cardId)) state.encounter = { cardId: met.cardId, serial: count(met.serial) };
+    for (const key of ['behind', 'ahead']) {
+      state[key] = (Array.isArray(raw[key]) ? raw[key] : []).filter((m) => m && findCard(state, m.cardId))
+        .slice(-HISTORY).map((m) => ({ cardId: m.cardId, serial: count(m.serial) }));
+    }
     return state;
   }
 
-  const api = { sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, resolve, setParty, collection, normalize };
+  const api = { sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

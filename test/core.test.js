@@ -640,3 +640,31 @@ test('blurring is per card and stays after a restart and an edit', () => {
   store.act('blurCard', { id: mira.id });
   assert.ok(!('blurred' in new Store(store.dir).state.cards[0]));
 });
+
+test('skipping decides nothing and can be gone back through', () => {
+  const store = new Store(tmp(), { rng: () => 0.5 });
+  add(store, { name: 'Mira' });
+  store.act('draw');
+  assert.throws(() => store.act('back'), /nobody/);
+  const first = store.state.encounter;
+  store.act('skip');
+  const second = store.state.encounter;
+  store.act('skip');
+  const third = store.state.encounter;
+  assert.strictEqual(store.state.characters.length, 0);
+  assert.deepStrictEqual(store.state.tally, {});
+  store.act('back');
+  store.act('back');
+  assert.deepStrictEqual(store.state.encounter, first);
+  assert.deepStrictEqual(new Store(store.dir).state.ahead, [second, third]);
+  // Changing your mind about the first carries on to the one after it.
+  store.act('resolve', { choice: 'keep' });
+  assert.strictEqual(store.state.characters[0].serial, first.serial);
+  assert.deepStrictEqual(store.state.encounter, second);
+  store.act('skip');
+  assert.deepStrictEqual(store.state.encounter, third);
+  for (let i = 0; i < 60; i++) store.act('skip');
+  assert.strictEqual(store.state.behind.length, 50);
+  store.act('deleteCard', { id: store.state.cards[0].id });
+  assert.deepStrictEqual([store.state.behind, store.state.ahead, store.state.encounter], [[], [], null]);
+});

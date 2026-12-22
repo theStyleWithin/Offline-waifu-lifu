@@ -1,4 +1,4 @@
-/* global Farm, Items, cardById, openCharacter, Town, Core, state, act, button, el, say, render, select */
+/* global artClass, Farm, Items, cardById, openCharacter, Town, Core, state, act, button, el, say, render, select */
 'use strict';
 
 // The town screen: an angled map, the missions and the farms.
@@ -103,7 +103,7 @@ function residentList(town, index, free, map) {
   const out = [el('small', { textContent: `${living.length} of ${info.room} living here` })];
   for (const c of living) {
     out.push(el('div', { className: 'resident' },
-      el('img', { src: `art://card/${cardById(c.cardId).art}`, alt: '' }),
+      el('img', { src: `art://card/${cardById(c.cardId).art}`, alt: '', className: artClass(cardById(c.cardId).art) }),
       button(characterName(c), () => openCharacter(c.id), 'quiet'),
       button(`Move ${characterName(c)} out`, () => act(free ? 'freeMoveOut' : 'moveOut', { map, characterId: c.id }), 'quiet')));
     if (map === 'farm' && !free) {

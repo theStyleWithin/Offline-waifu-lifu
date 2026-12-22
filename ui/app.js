@@ -124,8 +124,11 @@ function openCharacter(id) {
   $('main').scrollTop = 0;
 }
 
+// A blurred card stays blurred wherever its picture shows.
+const artClass = (art) => (state.cards.some((c) => c.blurred && c.art === art) ? 'blurred' : '');
+
 function tile(card, title, ...extra) {
-  const node = el('article', { className: 'card' },
+  const node = el('article', { className: `card ${artClass(card.art)}`.trim() },
     el('img', { src: `art://card/${card.art}`, alt: card.name }),
     el('div', { className: 'body' },
       el('strong', { textContent: title }),
@@ -208,10 +211,18 @@ const views = {
       if (Math.abs(moved) > 120) choose(moved > 0 ? 'keep' : 'discard');
     };
     const price = Core.sellPrice(state, card);
-    out.push(node, el('div', { className: 'choices' },
-      button('🗑 Discard (←)', () => choose('discard')),
+    const earlier = button('◀', () => act('back'));
+    earlier.ariaLabel = earlier.title = 'Previous card';
+    earlier.disabled = !state.behind.length;
+    const later = button('▶', () => act('skip'));
+    later.ariaLabel = later.title = 'Next card';
+    later.disabled = !state.ahead.length;
+    out.push(el('div', { className: 'browse' }, earlier, node, later), el('div', { className: 'choices' },
+      button('🗑 Discard (Del)', () => choose('discard')),
       button(`$ Sell for ${price} (↓)`, () => choose('sell')),
-      button('♥ Keep (→)', () => choose('keep'), 'primary')));
+      button('⏭ Skip (S)', () => act('skip')),
+      button('♥ Keep (↑)', () => choose('keep'), 'primary')),
+    el('p', { className: 'hint', textContent: '← and → look back through skipped cards.' }));
     return out;
   },
 
@@ -316,7 +327,7 @@ const views = {
       const rarity = Core.RARITIES.find((r) => r.name === c.card.rarity);
       const label = (text) => el('b', { textContent: `${text}: ` });
       const row = el('button', { type: 'button', className: 'guest', onclick: () => openCharacter(c.id) },
-        el('img', { src: `art://card/${c.card.art}`, alt: '' }),
+        el('img', { src: `art://card/${c.card.art}`, alt: '', className: artClass(c.card.art) }),
         el('span', {},
           el('strong', {}, `${c.card.name} #${c.serial}`, el('span', { className: 'level', textContent: `Lv.${c.level}` })),
           el('small', {}, ...Core.STATS.flatMap((stat, i) => [label(stat[0]), `${c.stats[i]} `])),
@@ -464,8 +475,13 @@ $('#switch').onclick = async () => {
 for (const node of document.querySelectorAll('nav button[data-view]')) node.onclick = () => show(node.dataset.view);
 
 document.addEventListener('keydown', (e) => {
-  const choice = { ArrowLeft: 'discard', ArrowRight: 'keep', ArrowDown: 'sell' }[e.key];
-  if (session && view === 'swiper' && choice && !e.repeat) { e.preventDefault(); choose(choice); }
+  if (!session || view !== 'swiper' || e.repeat || !state.encounter) return;
+  const choice = { Delete: 'discard', ArrowUp: 'keep', ArrowDown: 'sell' }[e.key];
+  let run = choice && (() => choose(choice));
+  if (e.key === 's' || e.key === 'S') run = () => act('skip');
+  if (e.key === 'ArrowLeft' && state.behind.length) run = () => act('back');
+  if (e.key === 'ArrowRight' && state.ahead.length) run = () => act('skip');
+  if (run) { e.preventDefault(); run(); }
 });
 
 startScreen();
