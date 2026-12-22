@@ -1,0 +1,54 @@
+// Drives the real app: make a card, keep it, add it to the party, restart, check it is still there.
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron } = require('playwright-core');
+
+const root = path.join(__dirname, '..');
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'owl-e2e-'));
+
+async function open(errors) {
+  const app = await _electron.launch({
+    executablePath: require('electron'),
+    args: [root, ...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : [])],
+    env: { ...process.env, OWL_DATA_DIR: data },
+  });
+  const page = await app.firstWindow();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  return { app, page };
+}
+
+(async () => {
+  const errors = [];
+  const shots = process.env.OWL_SHOTS;
+  let { app, page } = await open(errors);
+  await page.getByText('You have no cards yet').waitFor();
+  await page.getByRole('button', { name: 'Make a card' }).click();
+  await page.fill('#field-name', 'Mira');
+  await page.setInputFiles('#field-picture', process.env.OWL_PICTURE || path.join(__dirname, 'pixel.png'));
+  await page.selectOption('#field-rarity', 'Epic');
+  await page.getByRole('button', { name: 'Create card' }).click();
+  await page.getByText('Saved Mira.').waitFor();
+  await page.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0));
+  if (shots) await page.screenshot({ path: path.join(shots, 'maker.png') });
+  await page.getByRole('button', { name: 'Swiper' }).click();
+  await page.getByText('Mira #1').waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'swiper.png') });
+  await page.getByRole('button', { name: /Keep/ }).click();
+  await page.getByText('Mira #2').waitFor();
+  await page.getByRole('button', { name: 'My Party' }).click();
+  await page.getByLabel('Slot 1').selectOption({ label: 'Mira #1' });
+  await page.getByText('Mira #1 · Lv.1').waitFor();
+  await app.close();
+
+  ({ app, page } = await open(errors));
+  await page.getByRole('button', { name: 'Collection' }).click();
+  await page.getByText('1 of 1').waitFor();
+  await page.getByRole('button', { name: 'My Party' }).click();
+  await page.getByText('Mira #1 · Lv.1').waitFor();
+  await app.close();
+  assert.deepStrictEqual(errors, []);
+  console.log('app test passed');
+})().catch((error) => { console.error(error); process.exit(1); });

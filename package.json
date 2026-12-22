@@ -1,0 +1,37 @@
+{
+  "name": "offline-waifu-life",
+  "productName": "Offline Waifu Life",
+  "version": "0.1.0",
+  "description": "An offline card collecting game where you make every card yourself.",
+  "private": true,
+  "main": "app/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "test:app": "node test/app.e2e.js",
+    "dist": "electron-builder --publish never"
+  },
+  "build": {
+    "appId": "local.offlinewaifulife",
+    "files": [
+      "app/**",
+      "src/**",
+      "ui/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  }
+}
