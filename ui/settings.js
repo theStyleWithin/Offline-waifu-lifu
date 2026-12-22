@@ -1,4 +1,4 @@
-/* global game, el, button, say, startScreen */
+/* global game, el, button, say, startScreen, enter */
 'use strict';
 
 // Loaded once at startup, and again whenever it is changed.
@@ -58,7 +58,17 @@ async function settingsScreen(tab = 'general') {
     unhide.ariaLabel = `Unhide ${who}`;
     const blur = button(p.blurred ? 'Show name' : 'Blur name', redo(() => game.setBlurred(p.id, !p.blurred)));
     blur.ariaLabel = `${p.blurred ? 'Show the name of' : 'Blur the name of'} ${who}`;
-    return el('div', { className: 'profile' }, name, blur, unhide);
+    // Opening leaves the user hidden.
+    const open = button('Open', async () => {
+      try {
+        say('');
+        enter(await game.openProfile(p.id));
+      } catch (error) {
+        say(error.message);
+      }
+    }, 'primary');
+    open.ariaLabel = `Open ${who}`;
+    return el('div', { className: 'profile hidden-user' }, name, open, blur, unhide);
   };
   const hiddenUsers = () => (hidden.length ? hidden.map(hiddenRow)
     : [el('small', { textContent: 'Nobody is hidden. Right-click a user on the first screen to hide one.' })]);
