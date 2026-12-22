@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.theStyleWithin.Offline_waifu_lifu</id>
+  <name>Offline Waifu Life</name>
+  <summary>An offline gacha game with no money in it</summary>
+  <developer id="io.github.thestylewithin">
+    <name>theStyleWithin</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-free=https://github.com/theStyleWithin/REE-Open-Source-License-REE-1.0-</project_license>
+  <description>
+    <p>An offline gacha game with no money in it. It starts with no cards and no art: you make each card and add your own pictures.</p>
+    <p>Keep or sell the characters you meet, feed them, give gifts, build a town, fight wild creatures and spin prize wheels for gold earned in the game. There is no account and nothing to buy.</p>
+  </description>
+  <launchable type="desktop-id">io.github.theStyleWithin.Offline_waifu_lifu.desktop</launchable>
+  <url type="homepage">https://github.com/theStyleWithin/Offline-waifu-lifu</url>
+  <url type="bugtracker">https://github.com/theStyleWithin/Offline-waifu-lifu/issues</url>
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-fantasy">mild</content_attribute>
+    <content_attribute id="money-gambling">mild</content_attribute>
+  </content_rating>
+  <releases>
+    <release version="0.1.0" date="2026-12-22"/>
+  </releases>
+</component>

@@ -153,7 +153,27 @@
 
   const rewards = (stage) => ({ gold: 30 + stage * 10, xp: 20 + stage * 8, item: isBoss(stage) ? 'level-candy' : null });
 
-  const api = { PP, STRONG, multiplier, isBoss, fighter, start, move, rewards };
+  // Rebuilds a fight from untrusted save data, or drops it.
+  function normalize(raw) {
+    if (!raw || !Array.isArray(raw.team) || !Array.isArray(raw.foes) || !Array.isArray(raw.log)) return null;
+    const whole = (n, max = 1000000) => (Number.isInteger(n) && n > 0 ? Math.min(n, max) : 0);
+    const element = (e) => (Object.hasOwn(STRONG, e) ? e : 'None');
+    const word = (v) => String(v == null ? '' : v).slice(0, 100);
+    const body = (f) => ({ name: word(f.name), element: element(f.element), maxHp: whole(f.maxHp) || 1, hp: Math.min(whole(f.hp), whole(f.maxHp) || 1), attack: whole(f.attack) });
+    const team = raw.team.slice(0, 6).filter(Boolean).map((f) => ({
+      ...body(f), id: word(f.id), art: /^[a-z0-9-]+\.(png|jpg|gif|webp)$/.test(f.art) ? f.art : '', level: whole(f.level, 100),
+      pp: whole(f.pp, PP), poisoned: !!f.poisoned, skill: whole(f.skill), dodge: whole(f.dodge, 30), crit: whole(f.crit, 40),
+    }));
+    const foes = raw.foes.slice(0, 3).filter(Boolean).map((f) => ({ ...body(f), icon: word(f.icon), ...(f.venom ? { venom: true } : {}) }));
+    const active = whole(raw.active, team.length - 1);
+    const target = whole(raw.target, foes.length - 1);
+    const stage = whole(raw.stage);
+    const over = ['won', 'lost', 'fled'].includes(raw.over) ? raw.over : null;
+    if (!stage || !team[active] || !foes[target] || (!over && (!team[active].hp || !foes[target].hp))) return null;
+    return { stage, team, foes, active, target, guard: whole(raw.guard, 40), over, log: raw.log.slice(-20).map(word) };
+  }
+
+  const api = { normalize, PP, STRONG, multiplier, isBoss, fighter, start, move, rewards };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Battle = api;
 })(this);

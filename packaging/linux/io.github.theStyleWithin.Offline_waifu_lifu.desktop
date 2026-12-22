@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Offline Waifu Life
+Comment=An offline gacha game with no money in it
+Exec=offline-waifu-life %U
+Icon=io.github.theStyleWithin.Offline_waifu_lifu
+Terminal=false
+Categories=Game;CardGame;
+StartupWMClass=offline-waifu-life

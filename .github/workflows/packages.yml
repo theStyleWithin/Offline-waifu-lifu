@@ -1,0 +1,129 @@
+# Builds every download and checks that they start. For a version tag it also
+# attaches them to that tag's release, making a draft release if there is none.
+name: Packages
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y rpm libarchive-tools xvfb
+      # Ubuntu runners block the browser sandbox for programs run from a folder.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm ci
+      - run: npm test
+      - run: xvfb-run -a npm run test:app
+      - run: npm run dist:linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/*.pacman
+            dist/*.tar.gz
+          retention-days: 14
+      - name: Start from a folder with unusual characters
+        run: |
+          cp -a dist/linux-unpacked "$RUNNER_TEMP/od~d [name] %x"
+          OWL_SMOKE=1 OWL_DATA_DIR="$RUNNER_TEMP/data" timeout 60 xvfb-run -a "$RUNNER_TEMP/od~d [name] %x/offline-waifu-life" --no-sandbox | grep 'smoke ok'
+
+  distro:
+    needs: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [debian, ubuntu, fedora, opensuse, arch, cachyos, appimage, aur]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dist
+      - run: packaging/test-distros.sh ${{ matrix.name }}
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:app
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
+          retention-days: 14
+      - name: Start the portable exe
+        shell: pwsh
+        run: |
+          $env:OWL_SMOKE = '1'
+          $exe = (Get-ChildItem dist\*portable*.exe).FullName
+          $p = Start-Process $exe -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'portable exe did not finish' }
+          if ($p.ExitCode -ne 0) { throw "portable exe exited $($p.ExitCode)" }
+      - name: Install with the setup exe and start it
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\*setup*.exe).FullName
+          Start-Process $setup -ArgumentList '/S', '/D=C:\OwlTest' -Wait
+          $env:OWL_SMOKE = '1'
+          $p = Start-Process 'C:\OwlTest\Offline Waifu Life.exe' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'installed app did not finish' }
+          if ($p.ExitCode -ne 0) { throw "installed app exited $($p.ExitCode)" }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, distro, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach the downloads to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Offline Waifu Life $GITHUB_REF_NAME" --notes-file packaging/release-notes.md
+          fi

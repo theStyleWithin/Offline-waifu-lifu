@@ -22,6 +22,8 @@
   const Battle = typeof require === 'function' && typeof module !== 'undefined' ? require('./battle') : root.Battle;
   const Quests = typeof require === 'function' && typeof module !== 'undefined' ? require('./quests') : root.Quests;
   const Wheels = typeof require === 'function' && typeof module !== 'undefined' ? require('./wheels') : root.Wheels;
+  // The screens a game can be reopened on.
+  const VIEWS = ['swiper', 'party', 'collection', 'character', 'items', 'trader', 'town', 'battle', 'quests', 'wheels', 'cards', 'backup'];
   const TALLIES = ['met', 'kept', 'sold', 'fed', 'gifted', 'wins', 'missions', 'built', 'picked'];
   // Which stat each trait leans towards.
   const TRAIT_STAT = { Strong: 0, Perceptive: 1, Enduring: 2, Charismatic: 3, Intelligent: 4, Agile: 5, Lucky: 6 };
@@ -29,7 +31,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null, battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null, battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -200,6 +202,10 @@
     else if (action === 'renameTown') Town.rename(town, args.name);
     else throw new Error('Unknown action.');
     return '';
+  }
+
+  function setPlace(state, view, viewing) {
+    state.place = { view: VIEWS.includes(view) ? view : 'swiper', viewing: state.characters.some((c) => c.id === viewing) ? viewing : '' };
   }
 
   function counted(state, name, by = 1) {
@@ -452,7 +458,8 @@
       if (owned) state.inventory[item.id] = owned;
     }
     state.town = Town.normalize(raw.town, state.characters.map((c) => c.id));
-    // A fight in progress is not restored: it costs nothing to start again.
+    state.battle = Battle.normalize(raw.battle);
+    if (raw.place) setPlace(state, raw.place.view, raw.place.viewing);
     state.stage = count(raw.stage);
     for (const name of TALLIES) if (count((raw.tally || {})[name])) state.tally[name] = raw.tally[name];
     for (const q of Quests.QUESTS) if (count((raw.claimed || {})[q.id])) state.claimed[q.id] = raw.claimed[q.id];
@@ -463,7 +470,7 @@
     return state;
   }
 
-  const api = { spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
+  const api = { setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

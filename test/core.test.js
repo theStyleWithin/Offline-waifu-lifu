@@ -372,3 +372,59 @@ test('the daily reward is once a day and a gap does not reset it', () => {
   assert.strictEqual(store.state.inventory.cake, 3);
   assert.deepStrictEqual(new Store(store.dir).state.daily, store.state.daily);
 });
+
+const { Profiles } = require('../app/profiles');
+
+test('profiles keep their own games', () => {
+  const profiles = new Profiles(tmp());
+  const a = profiles.open(profiles.create('Ann'));
+  const b = profiles.open(profiles.create('Bo'));
+  add(a, { name: 'Mira' });
+  assert.strictEqual(profiles.open(b.profile.id).state.cards.length, 0);
+  assert.strictEqual(profiles.open(a.profile.id).state.cards.length, 1);
+  assert.throws(() => profiles.create('ann'), /taken/);
+  assert.throws(() => profiles.create(' '), /name/);
+  profiles.remove(b.profile.id);
+  assert.deepStrictEqual(profiles.list().map((p) => p.name), ['Ann']);
+});
+
+test('a profile id cannot point outside the profiles folder', () => {
+  const profiles = new Profiles(tmp());
+  for (const id of ['..', '../..', '', null]) assert.throws(() => profiles.remove(id), /No such/);
+});
+
+test('a guest game is thrown away, or kept with its pictures', () => {
+  const profiles = new Profiles(tmp());
+  const guest = profiles.guest();
+  add(guest, { name: 'Mira' });
+  const kept = profiles.keep(guest, 'Cy');
+  assert.strictEqual(kept.state.cards[0].name, 'Mira');
+  assert.ok(fs.existsSync(path.join(kept.artDir, kept.state.cards[0].art)));
+  assert.ok(!fs.existsSync(guest.dir));
+  const other = profiles.guest();
+  profiles.discard(other);
+  assert.ok(!fs.existsSync(other.dir));
+  assert.throws(() => profiles.keep(kept, 'Di'), /guest/);
+});
+
+test('a game from before profiles becomes Player 1', () => {
+  const dir = tmp();
+  add(new Store(dir), { name: 'Mira' });
+  const profiles = new Profiles(dir);
+  const [only] = profiles.list();
+  assert.strictEqual(only.name, 'Player 1');
+  assert.strictEqual(profiles.open(only.id).state.cards[0].name, 'Mira');
+  assert.strictEqual(new Profiles(dir).list().length, 1);
+});
+
+test('the screen and a fight in progress are restored', () => {
+  const store = fighterStore();
+  store.act('battleStart', { stage: 1 });
+  store.act('battleMove', { move: 'guard' });
+  store.act('setPlace', { view: 'battle' });
+  const again = new Store(store.dir);
+  assert.deepStrictEqual(again.state.place, { view: 'battle', viewing: '' });
+  assert.deepStrictEqual(again.state.battle, store.state.battle);
+  store.act('setPlace', { view: 'nonsense' });
+  assert.strictEqual(store.state.place.view, 'swiper');
+});
