@@ -1,1 +1,51 @@
 # Offline Waifu Life
+
+A card collecting game that runs on your own computer. No account, no internet
+connection, no shop that takes money. It ships with no cards and no art: you
+make every card and add your own pictures. (The name is a working title.)
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 22 or newer.
+
+```bash
+npm install
+```
+
+```bash
+npm start
+```
+
+To build a standalone app for the system you are on (output in `dist/`):
+
+```bash
+npm run dist
+```
+
+## Playing
+
+1. **Card Maker**: add a picture, name, rarity and the other details.
+2. **Swiper**: keep, sell or discard whoever shows up (arrow keys or drag).
+3. **Collection**: search, filter and sort what you kept.
+4. **My Party**: pick up to six.
+5. **Backup**: save everything, pictures included, to one file.
+
+Only use pictures you have the right to use, especially if you share a backup.
+
+## Stages
+
+- [x] 1: card maker, swiper, collection, party
+- [ ] 2: items, daily trader, feeding, gifts, leveling
+- [ ] 3: quests and battles
+- [ ] 4: town, farms, missions
+- [ ] 5: prize wheels, daily rewards
+
+## Tests
+
+```bash
+npm test
+```
+
+```bash
+npm run test:app
+```

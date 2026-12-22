@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' art: blob:">
+  <title>Offline Waifu Life</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav>
+    <h1>Offline<br>Waifu Life</h1>
+    <button data-view="swiper">Swiper</button>
+    <button data-view="party">My Party</button>
+    <button data-view="collection">Collection</button>
+    <button data-view="cards">Card Maker</button>
+    <button data-view="backup">Backup</button>
+    <p id="gold"></p>
+  </nav>
+  <main>
+    <p id="message" role="status"></p>
+    <div id="view"></div>
+  </main>
+  <script src="../src/core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
