@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Offline Waifu Life
-Comment=A card collecting game where you make every card
+Comment=An offline gacha game with no money in it
 Exec=offline-waifu-life %U
 Icon=io.github.theStyleWithin.Offline_waifu_lifu
 Terminal=false

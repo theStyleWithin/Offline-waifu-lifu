@@ -2,7 +2,7 @@
 pkgname=offline-waifu-life-git
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="Offline card collecting game where you make every card"
+pkgdesc="Offline gacha game with no money in it, where you make every card"
 arch=('x86_64' 'aarch64')
 url="https://github.com/theStyleWithin/Offline-waifu-lifu"
 license=('LicenseRef-REE-2.0')

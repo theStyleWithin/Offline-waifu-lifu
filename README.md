@@ -1,5 +1,7 @@
 # Offline Waifu Life
 
+**An offline gacha game with no money in it.** Make your own characters, collect them, build a town and battle.
+
 A card collecting game that runs on your own computer. No account, no internet
 connection, no shop that takes money. It ships with no cards and no art: you
 make every card and add your own pictures. (The name is a working title.)
