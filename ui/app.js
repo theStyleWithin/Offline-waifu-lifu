@@ -1,4 +1,4 @@
-/* global Core, Items, game */
+/* global Core, Items, townView, game */
 'use strict';
 
 let state;
@@ -212,6 +212,8 @@ const views = {
     return [el('h2', { textContent: 'Collection' }), controls, total, grid];
   },
 
+  town: () => townView(),
+
   cards() {
     const card = cardById(editing) || {};
     const fields = {
@@ -283,6 +285,7 @@ async function choose(choice) {
 
 function render() {
   if (view === 'swiper' && !state.encounter && state.cards.length) { act('draw'); return; }
+  if (view === 'town' && !state.town) { act('foundTown'); return; }
   $('#view').replaceChildren(...views[view]());
   $('#gold').textContent = `${state.gold} gold`;
   for (const node of document.querySelectorAll('nav button')) node.classList.toggle('active', node.dataset.view === view);

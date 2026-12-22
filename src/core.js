@@ -18,13 +18,14 @@
   const MAX_BOND = 100;
   const MAX_ITEMS = 999;
   const Items = typeof require === 'function' && typeof module !== 'undefined' ? require('./items') : root.Items;
+  const Town = typeof require === 'function' && typeof module !== 'undefined' ? require('./town') : root.Town;
   // Which stat each trait leans towards.
   const TRAIT_STAT = { Strong: 0, Perceptive: 1, Enduring: 2, Charismatic: 3, Intelligent: 4, Agile: 5, Lucky: 6 };
   const ART_NAME = /^[a-z0-9-]+\.(png|jpg|gif|webp)$/;
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {} };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null };
   }
 
   function text(value, max) {
@@ -78,6 +79,7 @@
     state.cards = state.cards.filter((c) => c.id !== id);
     state.characters = state.characters.filter((c) => !gone.has(c.id));
     state.party = state.party.map((p) => (gone.has(p) ? null : p));
+    Town.prune(state);
     if (state.encounter && state.encounter.cardId === id) state.encounter = null;
   }
 
@@ -134,6 +136,7 @@
     state.gold += sellPrice(state, findCard(state, ch.cardId));
     state.characters = state.characters.filter((c) => c !== ch);
     state.party = state.party.map((p) => (p === id ? null : p));
+    Town.prune(state);
   }
 
   const xpNeeded = (level) => 20 + level * 10;
@@ -157,6 +160,27 @@
       levelUp(ch, card, rng);
     }
     if (ch.level >= MAX_LEVEL) ch.xp = 0;
+  }
+
+  const townXp = (state, ch, amount, rng) => gainXp(ch, findCard(state, ch.cardId), amount, rng);
+
+  // One change to the town. Returns what to tell the player.
+  function townAction(state, action, args, rng) {
+    if (action === 'foundTown') {
+      if (!state.town) state.town = Town.found(rng);
+      return '';
+    }
+    const town = state.town;
+    if (!town) throw new Error('There is no town yet.');
+    if (action === 'build') Town.build(town, args.index, args.type);
+    else if (action === 'upgrade') Town.upgrade(town, args.index);
+    else if (action === 'clearPlot') Town.clear(town, args.index);
+    else if (action === 'harvest') return Town.harvest(state, args.index, rng);
+    else if (action === 'mission') Town.sendOnMission(state, args.missionId, args.characterId, STATS);
+    else if (action === 'endDay') Town.endDay(state, rng, townXp);
+    else if (action === 'renameTown') Town.rename(town, args.name);
+    else throw new Error('Unknown action.');
+    return '';
   }
 
   // Each nature has one favourite flavor, worth double.
@@ -320,12 +344,13 @@
       const owned = Math.min(count((raw.inventory || {})[item.id]), MAX_ITEMS);
       if (owned) state.inventory[item.id] = owned;
     }
+    state.town = Town.normalize(raw.town, state.characters.map((c) => c.id));
     const met = raw.encounter;
     if (met && findCard(state, met.cardId)) state.encounter = { cardId: met.cardId, serial: count(met.serial) };
     return state;
   }
 
-  const api = { STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
+  const api = { townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

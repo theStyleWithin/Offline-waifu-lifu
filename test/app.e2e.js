@@ -52,6 +52,18 @@ async function open(errors) {
   await page.getByRole('button', { name: 'My Party' }).click();
   await page.getByLabel('Slot 1').selectOption({ label: 'Mira #1' });
   await page.getByText('Mira #1 · Lv.').waitFor();
+  await page.getByRole('button', { name: 'Town', exact: true }).click();
+  await page.getByText('Day 1', { exact: true }).waitFor();
+  // Build on the first empty plot.
+  await page.getByRole('button', { name: /^Plot .*: empty$/ }).first().click({ force: true });
+  await page.getByRole('button', { name: /House · 20 supplies/ }).click();
+  await page.getByText('House · level 1').waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'town.png') });
+  await page.getByRole('button', { name: 'Missions' }).click();
+  await page.getByRole('button', { name: 'Send on Getting Started' }).click();
+  await page.getByRole('button', { name: /End day/ }).click();
+  await page.getByText('Day 2', { exact: true }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'missions.png') });
   await app.close();
 
   ({ app, page } = await open(errors));
