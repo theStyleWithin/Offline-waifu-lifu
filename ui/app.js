@@ -1,4 +1,4 @@
-/* global Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, battleUi, wheelUi, game */
+/* global Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -110,6 +110,11 @@ function sendPanel() {
 
 const isPack = (item) => item.effect === 'pack' || item.effect === 'rarepack';
 
+function livesIn(id) {
+  const at = state.town ? Town.homeOf(state.town, id) : -1;
+  return at < 0 ? 'No home yet. Build one in Town.' : `Lives in the ${Town.TYPES[state.town.tiles[at].type].name} in ${state.town.name}.`;
+}
+
 function openCharacter(id) {
   viewing = id;
   show('character');
@@ -214,6 +219,7 @@ const views = {
       el('div', { className: 'stats' }, ...Core.STATS.map((name, i) =>
         el('div', {}, el('b', { textContent: ch.stats[i] }), el('small', { textContent: name })))),
       el('p', { textContent: `Favorite flavor: ${Core.favoriteFlavor(card.nature)}` }),
+      el('p', { textContent: livesIn(ch.id) }),
       button(`Release for ${Core.sellPrice(state, card)} gold`, () => {
         if (confirm(`Release ${card.name} #${ch.serial}? This cannot be undone.`)) act('release', { id: ch.id });
       }));
@@ -401,7 +407,7 @@ function enter(loaded) {
   tab = 'food';
   Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' });
   Object.assign(hotelFilters, { ...filters, sort: 'level' });
-  Object.assign(townUi, { tab: 'map', plot: null });
+  Object.assign(townUi, { sim: 'town', tab: 'map', plot: null, brush: null });
   battleUi.stage = null;
   wheelUi.angle = {};
   view = state.place.view;

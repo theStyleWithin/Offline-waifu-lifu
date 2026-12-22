@@ -128,6 +128,21 @@ async function open(errors) {
   await page.getByRole('button', { name: /House · 20 supplies/ }).click();
   await page.getByText('House · level 1').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'town.png') });
+  // Free Build: paint every home and move someone in.
+  await page.getByRole('tab', { name: 'Free Build' }).click();
+  const plot = (row, column) => page.getByRole('button', { name: new RegExp(`^Plot ${row},${column}:`) });
+  const homes = ['RV', 'Forest Cottage', 'American House', 'Japanese House', 'Mansion', 'Castle'];
+  for (const [i, name] of homes.entries()) {
+    await page.getByRole('button', { name: new RegExp(`${name}$`) }).click();
+    await plot(i + 3, 9 - i).click({ force: true });
+    await page.getByRole('button', { name: `Plot ${i + 3},${9 - i}: ${name} level 1` }).waitFor();
+  }
+  await page.getByRole('button', { name: /Look \/ move in/ }).click();
+  await plot(8, 4).click({ force: true });
+  await page.getByRole('button', { name: 'Move in', exact: true }).click();
+  await page.getByText('1 of 12 living here').waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'free.png') });
+  await page.getByRole('tab', { name: 'Town', exact: true }).click();
   await page.getByRole('button', { name: 'Missions' }).click();
   await page.getByRole('button', { name: 'Send on Getting Started' }).click();
   await page.getByRole('button', { name: /End day/ }).click();

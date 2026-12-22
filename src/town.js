@@ -23,6 +23,13 @@
     grove: { name: 'Grove', icon: '🌳', cost: 10, science: 0, about: 'Harvest it for berries once a day.' },
     road: { name: 'Road', icon: '', cost: 2, science: 0, about: 'For looks.' },
     rock: { name: 'Rocks', icon: '🪨', about: 'Clear them for supplies.' },
+    // Homes for collected characters. They cost gold, not supplies.
+    rv: { name: 'RV', icon: '🚐', home: true, gold: 200, room: 1, about: 'Because why not.' },
+    cottage: { name: 'Forest Cottage', icon: '🛖', home: true, gold: 600, room: 2, about: 'A Scottish cottage among the pines.' },
+    american: { name: 'American House', icon: '🏡', home: true, gold: 900, room: 4, about: 'Old-fashioned, with a porch.' },
+    japanese: { name: 'Japanese House', icon: '🏯', home: true, gold: 1200, room: 4, about: 'Traditional, with a triple roof.' },
+    mansion: { name: 'Mansion', icon: '🏛️', home: true, gold: 5000, room: 8, about: 'Room to spare.' },
+    castle: { name: 'Castle', icon: '🏰', home: true, gold: 20000, room: 12, about: 'Save up: a castle of your own.' },
   };
 
   // Three missions for each building, done in order.
@@ -54,6 +61,11 @@
     return { name: 'New Town', day: 1, food: 20, supplies: 60, science: 0, pop: 2, prestige: 0, tiles, harvested: [], missions: [], done: [], log: [] };
   }
 
+  // A town with nothing in it, for building freely.
+  function blank() {
+    return { name: 'Dream Town', tiles: Array(SIZE * SIZE).fill(null) };
+  }
+
   const built = (town, type) => town.tiles.filter((t) => t && t.type === type);
   const levels = (town, type) => built(town, type).reduce((n, t) => n + t.level, 0);
   const capacity = (town) => 4 + levels(town, 'house') * 4;
@@ -76,10 +88,17 @@
     town.supplies -= amount;
   }
 
-  function build(town, index, type) {
+  // `wallet` is the game, whose gold pays for homes.
+  function build(town, index, type, wallet) {
     const info = Object.hasOwn(TYPES, type) ? TYPES[type] : null;
-    if (!info || info.cost === undefined) throw new Error('That cannot be built.');
+    if (!info || (info.cost === undefined && !info.home)) throw new Error('That cannot be built.');
     if (tileAt(town, index)) throw new Error('That plot is taken.');
+    if (info.home) {
+      if (!wallet || wallet.gold < info.gold) throw new Error(`You need ${info.gold} gold.`);
+      wallet.gold -= info.gold;
+      town.tiles[index] = { type, level: 1, residents: [] };
+      return;
+    }
     if (town.science < info.science) throw new Error(`The ${info.name} needs ${info.science} science.`);
     pay(town, cost(type));
     town.tiles[index] = { type, level: 1 };
@@ -94,13 +113,50 @@
   }
 
   // Natural things give supplies back; buildings give half of their first price.
-  function clear(town, index) {
+  function clear(town, index, wallet) {
     const tile = tileAt(town, index);
     if (!tile || tile.type === 'hall') throw new Error('That cannot be cleared.');
-    if (tile.type === 'rock') town.supplies += 15;
+    if (TYPES[tile.type].home) wallet.gold += Math.floor(TYPES[tile.type].gold / 2);
+    else if (tile.type === 'rock') town.supplies += 15;
     else if (tile.type === 'grove') town.supplies += tile.level * 4;
     else town.supplies += Math.floor(cost(tile.type) / 2);
     town.tiles[index] = null;
+  }
+
+  const homeOf = (town, characterId) => town.tiles.findIndex((t) => t && t.residents && t.residents.includes(characterId));
+
+  function moveOut(town, characterId) {
+    for (const tile of town.tiles) {
+      if (tile && tile.residents) tile.residents = tile.residents.filter((id) => id !== characterId);
+    }
+  }
+
+  // A character has one home in a town: moving in leaves the old one.
+  function moveIn(town, index, characterId, characters) {
+    const tile = tileAt(town, index);
+    if (!tile || !TYPES[tile.type].home) throw new Error('That is not a home.');
+    if (!characters.some((c) => c.id === characterId)) throw new Error('Choose who moves in.');
+    if (tile.residents.includes(characterId)) return;
+    if (tile.residents.length >= TYPES[tile.type].room) throw new Error('That home is full.');
+    moveOut(town, characterId);
+    tile.residents.push(characterId);
+  }
+
+  // Free building: anything, anywhere, for nothing. Painting what is already
+  // there makes it a level bigger, and no type at all erases.
+  function paint(town, index, type) {
+    const tile = tileAt(town, index);
+    if (!type) {
+      town.tiles[index] = null;
+      return;
+    }
+    const info = Object.hasOwn(TYPES, type) ? TYPES[type] : null;
+    if (!info) throw new Error('That cannot be built.');
+    if (tile && tile.type === type) {
+      if (!info.home && type !== 'road' && type !== 'rock') tile.level = (tile.level % MAX_TILE_LEVEL) + 1;
+      return;
+    }
+    town.tiles[index] = info.home ? { type, level: 1, residents: [] } : { type, level: 1 };
   }
 
   function addItem(state, id) {
@@ -146,9 +202,15 @@
     town.missions.push({ id: missionId, characterId });
   }
 
-  // Forgets missions whose character has left the collection.
+  // Forgets missions and homes of characters who have left the collection.
   function prune(state) {
-    if (state.town) state.town.missions = state.town.missions.filter((m) => state.characters.some((c) => c.id === m.characterId));
+    const here = (id) => state.characters.some((c) => c.id === id);
+    if (state.town) state.town.missions = state.town.missions.filter((m) => here(m.characterId));
+    for (const town of [state.town, state.freeTown]) {
+      for (const tile of town ? town.tiles : []) {
+        if (tile && tile.residents) tile.residents = tile.residents.filter(here);
+      }
+    }
   }
 
   function endDay(state, rng, gainXp) {
@@ -200,14 +262,33 @@
     town.name = clean;
   }
 
+  function normalizeTiles(raw, characterIds) {
+    const housed = new Set();
+    return raw.map((t) => {
+      if (!t || !Object.hasOwn(TYPES, t.type)) return null;
+      const tile = { type: t.type, level: Math.min(clamp(t.level) || 1, MAX_TILE_LEVEL) };
+      const info = TYPES[t.type];
+      if (info.home) {
+        tile.level = 1;
+        tile.residents = (Array.isArray(t.residents) ? t.residents : [])
+          .filter((id) => characterIds.includes(id) && !housed.has(id) && housed.add(id)).slice(0, info.room);
+      }
+      return tile;
+    });
+  }
+
+  function normalizeFree(raw, characterIds) {
+    if (!raw || !Array.isArray(raw.tiles) || raw.tiles.length !== SIZE * SIZE) return null;
+    return { name: String(raw.name || 'Dream Town').slice(0, 40), tiles: normalizeTiles(raw.tiles, characterIds) };
+  }
+
   // Rebuilds a town from untrusted save data.
   function normalize(raw, characterIds) {
     if (!raw || !Array.isArray(raw.tiles) || raw.tiles.length !== SIZE * SIZE) return null;
     const town = found(() => 1);
     town.name = String(raw.name || 'New Town').slice(0, 40);
     for (const key of ['day', 'food', 'supplies', 'science', 'pop', 'prestige']) town[key] = clamp(raw[key]);
-    town.tiles = raw.tiles.map((t) => (t && Object.hasOwn(TYPES, t.type)
-      ? { type: t.type, level: Math.min(clamp(t.level) || 1, MAX_TILE_LEVEL) } : null));
+    town.tiles = normalizeTiles(raw.tiles, characterIds);
     town.tiles[HALL] = { type: 'hall', level: 1 };
     const list = (v) => (Array.isArray(v) ? v : []);
     town.harvested = [...new Set(list(raw.harvested).filter((i) => Number.isInteger(i) && i >= 0 && i < SIZE * SIZE))];
@@ -222,7 +303,7 @@
     return town;
   }
 
-  const api = { SIZE, HALL, TYPES, MISSIONS, MAX_TILE_LEVEL, found, build, upgrade, clear, cost, harvest, ripe, available, required, power, sendOnMission, prune, endDay, rename, normalize, capacity, defense, jobs, staffing, income };
+  const api = { blank, paint, moveIn, moveOut, homeOf, normalizeFree, SIZE, HALL, TYPES, MISSIONS, MAX_TILE_LEVEL, found, build, upgrade, clear, cost, harvest, ripe, available, required, power, sendOnMission, prune, endDay, rename, normalize, capacity, defense, jobs, staffing, income };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Town = api;
 })(this);
