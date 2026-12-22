@@ -1,6 +1,27 @@
 **An offline gacha game with no money in it.** No accounts, no tracking, nothing to buy. You start with no cards and make your own.
 
-New in this version: **Move** and **Copy** buttons in the Card Maker send a card to another profile, and a cog on the first screen opens Settings. Right-click a user to hide them, and blur hidden names in Settings. The new Hotel lists the characters you have kept. Six homes for them can be bought in Town, an eye button in the Card Maker blurs any card's art everywhere, the Swiper gains Skip and back/forward arrows, Story lets you build, name, playtest, play and share your own card RPGs with turn-based battles and auto-filled casts, a Farm grows crops you can sell for gold, and Free Build lets you design a town and farm for nothing. Homes can be decorated room by room and their residents go about their days, stories can have several maps with doors, treasure, locks and endings, and a new Visual Novel screen plays games made with Sudo Make Visual Novel.
+## What's new in 0.2.0
+
+**Build your own games**
+- **Story:** make card RPGs with several maps, doors, treasure, locked cards, turn-based battles and endings. Share them as one file; your characters stay yours.
+- **Visual Novel:** play what you make with Sudo Make Visual Novel. Each one gets its own slot and saves.
+
+**Town and farm**
+- Six homes to buy, from an RV to a castle, each decorated room by room.
+- Residents go about their days: watch them work, rest and head home.
+- A farm whose crops you can sell for gold.
+- Free Build: design a town and farm where everything is free.
+
+**Cards and profiles**
+- The Hotel lists the characters you have kept.
+- Skip and back/forward in the Swiper.
+- An eye button blurs any card's art everywhere.
+- **Move** and **Copy** send a card to another profile.
+- Hide users and blur their names; a cog on the first screen opens Settings.
+
+**Updating from 0.1.0:** your profiles, cards and town carry over. Saving a backup first is still a good idea.
+
+## Downloads
 
 | System | Download |
 | --- | --- |
