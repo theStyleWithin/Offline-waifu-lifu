@@ -1,4 +1,4 @@
-/* global state, view:writable, session, show, render, gamesUi, closeMenu, stackPlaying, stackDo, pauseStack */
+/* global state, view:writable, session, show, render, storyUi, storyNow, runOf, gamesUi, closeMenu, stackPlaying, stackDo, pauseStack */
 'use strict';
 
 // Keyboard and game controller play, shared by every screen.
@@ -7,19 +7,29 @@ const CONTROLS = 'button, input, select, textarea, summary, [tabindex="0"], [rol
 
 const usable = (root) => [...root.querySelectorAll(CONTROLS)].filter((n) => !n.disabled && n.getClientRects().length);
 
-// While a mini game is going, its screen is as far as the pad can go.
-const gameGoing = () => Boolean(session && view === 'games' && state.match && !state.match.over);
+// While something is being played, its screen is as far as the pad can go: a
+// mini game, a story, or a visual novel. Gives that screen's selector.
+function fence() {
+  if (!session) return null;
+  if (view === 'games' && state.match && !state.match.over) return '#view .mg';
+  const story = view === 'story' && storyUi.mode === 'play' ? storyNow() : null;
+  if ((story && runOf(story)) || document.querySelector('#view .vn-screen')) return '#view';
+  return null;
+}
+const gameGoing = () => Boolean(fence());
+const outside = (node) => gameGoing() && !node.closest(fence());
 
 // Puts the focus on the board itself, or failing that the first thing on screen.
 function focusStart() {
-  const table = document.querySelector('#view .mg-table');
-  ((table && usable(table)[0]) || usable(document.querySelector('#view'))[0] || usable(document.body)[0])?.focus();
+  const home = document.querySelector('#view .mg-table, #view .playing, #view .vnp');
+  const first = home && (home.matches(CONTROLS) ? home : usable(home)[0]);
+  (first || usable(document.querySelector('#view'))[0] || usable(document.body)[0])?.focus();
 }
 
 // Moves the focus to the nearest control in a direction, so that a board is
 // walked square by square.
 function steer(dx, dy, root = document.body) {
-  const all = usable((gameGoing() && document.querySelector('#view .mg')) || root);
+  const all = usable((gameGoing() && document.querySelector(fence())) || root);
   const from = document.activeElement;
   if (!all.includes(from)) {
     focusStart();
@@ -115,8 +125,10 @@ function padHeld(pad) {
 
 function padPress() {
   const node = document.activeElement;
-  if (!node || node === document.body || (gameGoing() && !node.closest('#view .mg'))) return focusStart();
-  if (node.tagName === 'SELECT') {
+  if (!node || node === document.body || outside(node)) return focusStart();
+  // A novel's page is turned the way a keyboard turns it.
+  if (node.classList.contains('vnp')) node.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+  else if (node.tagName === 'SELECT') {
     // A pad cannot open the list, so each press takes the next choice.
     node.selectedIndex = (node.selectedIndex + 1) % node.options.length;
     node.dispatchEvent(new Event('input', { bubbles: true }));

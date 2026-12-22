@@ -21,6 +21,15 @@ async function open(errors) {
 }
 
 (async () => {
+  // Push the pad every way, shoulders too: the focus must stay on the screen.
+  const stays = async () => {
+    const heading = await page.locator('nav button.active, nav button[aria-current]').allInnerTexts();
+    for (const press of ['left', 'up', 'down', 'right']) for (let i = 0; i < 8; i++) await page.evaluate((p) => padDo(p), press);
+    for (let i = 0; i < 12; i++) await page.evaluate(() => padDo('left'));
+    for (const press of ['previous', 'next']) await page.evaluate((p) => padDo(p), press);
+    assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest('#view'))), 'the pad left the screen');
+    assert.deepStrictEqual(await page.locator('nav button.active, nav button[aria-current]').allInnerTexts(), heading);
+  };
   const errors = [];
   const shots = process.env.OWL_SHOTS;
   let { app, page } = await open(errors);
@@ -277,6 +286,7 @@ async function open(errors) {
       await page.locator('.star .hole.moved').first().waitFor();
     }
     if (name === 'Chess') await page.locator('.square.moved').first().waitFor();
+    await stays();
     if (name === 'Solitaire') {
       // Draw until some card can be dragged onto a column, then drag it there.
       const find = () => page.evaluate(() => [...document.querySelectorAll('.solitaire .pc[draggable="true"]')].map((card) => {
@@ -357,6 +367,7 @@ async function open(errors) {
   await page.getByRole('button', { name: '▶ Play', exact: true }).click();
   await page.keyboard.press('ArrowRight');
   await page.getByText('A quiet field.').waitFor();
+  await stays();
   await page.getByRole('button', { name: '◀ My games' }).click();
   await page.getByRole('button', { name: '▶ Continue' }).waitFor();
   await page.getByLabel('Name of the new game').fill('Second game');
@@ -440,7 +451,9 @@ async function open(errors) {
   const box = page.locator('.vnp-box');
   await page.getByText('The lanterns are lit.').waitFor();
   await page.waitForTimeout(400);
-  await box.click();
+  // The pad turns the page, and stays with the novel.
+  await stays();
+  await page.evaluate(() => { document.querySelector('.vnp').focus(); padDo('press'); });
   await page.getByText('Will you walk with me?').waitFor();
   await page.waitForTimeout(900);
   if (shots) await page.screenshot({ path: path.join(shots, 'vn.png') });

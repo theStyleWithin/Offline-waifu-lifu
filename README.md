@@ -110,8 +110,8 @@ In the Card Maker, **Copy** puts a card in another profile and keeps it here.
   that place later. Play with the mouse (click or drag), the keyboard
   (arrows, Enter, Esc) or a game controller, which also works on every screen:
   direction pad to move, A to press, B to back out, shoulder buttons to change
-  screen. During a mini game the pad stays with the game until you exit,
-  give up or finish.
+  screen. While a mini game, story or visual novel is being played, the
+  pad stays with it until you leave.
 - **Folders and order**: drag cards in the Card Maker or the Collection to
   reorder them, or onto a folder to file them. Cards take tags and a series.
 4. **My Party**: keep several parties of up to six and choose which is active;
