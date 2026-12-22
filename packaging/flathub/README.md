@@ -1,7 +1,7 @@
 # Flathub handoff
 
 The author does not maintain a Flathub package and will not. Anyone who wants
-to publish one and look after it may try, subject to the license question below.
+to publish one and look after it may try.
 
 ## Read this first
 
@@ -16,8 +16,6 @@ Flathub's [Generative AI policy](https://docs.flathub.org/docs/for-app-authors/r
 
 ## Still missing
 
-- A license. There is none yet, so nobody may redistribute the game. Ask the author.
-- The GitHub repository must be public.
 - Tagged releases and some history. Flathub usually refuses brand new apps.
 - Screenshots in the metainfo.
 
@@ -26,6 +24,7 @@ Flathub's [Generative AI policy](https://docs.flathub.org/docs/for-app-authors/r
 | | |
 |---|---|
 | App ID | `io.github.theStyleWithin.Offline_waifu_lifu` |
+| License | REE 2.0, custom, in `LICENSE`: redistribution is allowed with the notice |
 | Source | https://github.com/theStyleWithin/Offline-waifu-lifu |
 | Stack | Electron, plain JavaScript, no runtime npm dependencies |
 | Build | `npm ci`, then `npx electron-builder --linux dir` (must run offline on Flathub) |

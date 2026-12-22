@@ -12,4 +12,6 @@ First test release. No accounts, no tracking, nothing to buy. You start with no 
 
 `x86_64`, `x64` or `amd64` is for ordinary PCs; `arm64` or `aarch64` is for ARM. Only the x86-64 Linux packages are tested by starting them.
 
+Released under the [REE Open Source License 2.0](https://github.com/theStyleWithin/REE-Open-Source-License-REE-1.0-).
+
 The Windows files are not code-signed, so Windows may warn before running them.

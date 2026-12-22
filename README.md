@@ -85,3 +85,7 @@ npm test
 ```bash
 npm run test:app
 ```
+
+## License
+
+[REE Open Source License 2.0](LICENSE). Build things.

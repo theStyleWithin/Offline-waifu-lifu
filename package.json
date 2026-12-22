@@ -19,7 +19,8 @@
       "app/**",
       "src/**",
       "ui/**",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "artifactName": "${name}-${version}-${os}-${arch}.${ext}",
     "toolsets": {
@@ -98,7 +99,13 @@
         "(alsa-lib or libasound2)",
         "(mesa-libgbm or libgbm1)"
       ]
-    }
+    },
+    "extraResources": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.REE.txt"
+      }
+    ]
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -110,5 +117,6 @@
     "name": "theStyleWithin",
     "email": "theStyleWithin@users.noreply.github.com"
   },
-  "desktopName": "offline-waifu-life.desktop"
+  "desktopName": "offline-waifu-life.desktop",
+  "license": "LicenseRef-REE-2.0"
 }

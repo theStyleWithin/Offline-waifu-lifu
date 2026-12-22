@@ -7,8 +7,7 @@
     <name>theStyleWithin</name>
   </developer>
   <metadata_license>CC0-1.0</metadata_license>
-  <!-- Change this when the project gets a license. -->
-  <project_license>LicenseRef-proprietary</project_license>
+  <project_license>LicenseRef-free=https://github.com/theStyleWithin/REE-Open-Source-License-REE-1.0-</project_license>
   <description>
     <p>An offline card collecting game. It starts with no cards and no art: you make each card and add your own pictures.</p>
     <p>Keep or sell the characters you meet, feed them, give gifts, build a town, fight wild creatures and spin prize wheels for gold earned in the game. There is no account and nothing to buy.</p>

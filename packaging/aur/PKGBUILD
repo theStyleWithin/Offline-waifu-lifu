@@ -1,12 +1,11 @@
-# Unmaintained by the author. Anyone may publish this on the AUR and look after it,
-# once the project has a license.
+# Unmaintained by the author. Anyone may publish this on the AUR and look after it.
 pkgname=offline-waifu-life-git
 pkgver=0.1.0
 pkgrel=1
 pkgdesc="Offline card collecting game where you make every card"
 arch=('x86_64' 'aarch64')
 url="https://github.com/theStyleWithin/Offline-waifu-lifu"
-license=('custom')
+license=('LicenseRef-REE-2.0')
 depends=('alsa-lib' 'gtk3' 'nss')
 makedepends=('git' 'nodejs' 'npm')
 provides=('offline-waifu-life')
@@ -34,5 +33,6 @@ package() {
   ln -s /opt/offline-waifu-life/offline-waifu-life "$pkgdir/usr/bin/offline-waifu-life"
   install -Dm644 "packaging/linux/$id.desktop" "$pkgdir/usr/share/applications/$id.desktop"
   install -Dm644 "packaging/linux/$id.metainfo.xml" "$pkgdir/usr/share/metainfo/$id.metainfo.xml"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 build/icons/512x512.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/$id.png"
 }
