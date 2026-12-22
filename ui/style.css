@@ -310,3 +310,10 @@ img.blurred { filter: blur(8px); }
 .tags button { padding: 1px 8px; font-size: 12px; border-radius: 999px; }
 .card[draggable="true"] { cursor: grab; }
 .card .body select { min-width: 0; width: 100%; }
+
+.mg-board .square, .star .hole, .solitaire .pc { user-select: none; }
+[draggable="true"].square, [draggable="true"].hole, [draggable="true"].pc { cursor: grab; }
+.mg-board .drop, .star .drop, .solitaire .drop { outline: 3px solid #fff; outline-offset: -3px; }
+.mg-board .square:focus-visible, .mg-board .square:focus { outline: 4px solid #fff; outline-offset: -4px; }
+.star .hole:focus-visible, .solitaire .pc:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+body.pad :focus { outline: 4px solid #ffd978; outline-offset: 1px; }

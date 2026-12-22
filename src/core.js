@@ -39,7 +39,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], folders: { cards: [], characters: [] }, lineup: [], battle: null, match: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], folders: { cards: [], characters: [] }, lineup: [], battle: null, match: null, saved: [], stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -442,9 +442,29 @@
     if (mood === 'won') state.gold += Games.KINDS.find((k) => k.id === match.kind).gold;
   }
 
+  // Each character keeps one game of each kind set aside.
+  const savedAs = (kind, characterId) => (m) => m.kind === kind && m.characterId === characterId;
+
   function gameAction(state, action, args, rng) {
+    if (action === 'gameSave') {
+      const { match } = state;
+      if (!match || match.over) throw new Error('There is no game to save.');
+      state.saved = [...state.saved.filter((m) => !savedAs(match.kind, match.characterId)(m)), match];
+      state.match = null;
+      return;
+    }
+    if (action === 'gameResume') {
+      const found = state.saved.find(savedAs(args.kind, args.characterId));
+      if (!found) throw new Error('That saved game is gone.');
+      if (state.match && !state.match.over) throw new Error('Save or finish the game you are in first.');
+      state.saved = state.saved.filter((m) => m !== found);
+      state.match = found;
+      return;
+    }
     if (action === 'gameStart') {
       findCharacter(state, args.characterId);
+      // A new game takes the place of the one set aside.
+      state.saved = state.saved.filter((m) => !savedAs(args.kind, args.characterId)(m));
       state.match = { ...Games.start(args.kind, rng), characterId: args.characterId, line: Games.line('start', rng) };
       return;
     }
@@ -666,6 +686,7 @@
 
   function dropMembers(state, gone) {
     if (state.match && gone.has(state.match.characterId)) state.match = null;
+    state.saved = state.saved.filter((m) => !gone.has(m.characterId));
     for (const party of state.parties) {
       keepSlots(state, party.id, partySlots(state, party.id).map((p) => (gone.has(p) ? null : p)));
     }
@@ -876,9 +897,15 @@
       state.vns.push({ id: vn.id, name: String(vn.name || 'Visual novel').slice(0, 120), saves });
     }
     state.battle = Battle.normalize(raw.battle);
-    const match = Games.normalize(raw.match);
-    if (match && state.characters.some((ch) => ch.id === raw.match.characterId)) {
-      state.match = { ...match, characterId: raw.match.characterId, line: String(raw.match.line || '').slice(0, 200) };
+    const loadMatch = (from) => {
+      const match = Games.normalize(from);
+      if (!match || !state.characters.some((ch) => ch.id === from.characterId)) return null;
+      return { ...match, characterId: from.characterId, line: String(from.line || '').slice(0, 200) };
+    };
+    state.match = loadMatch(raw.match);
+    for (const from of Array.isArray(raw.saved) ? raw.saved : []) {
+      const match = loadMatch(from);
+      if (match && !match.over && !state.saved.some(savedAs(match.kind, match.characterId))) state.saved.push(match);
     }
     if (raw.place) setPlace(state, raw.place.view, raw.place.viewing);
     state.stage = count(raw.stage);

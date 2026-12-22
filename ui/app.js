@@ -1,4 +1,4 @@
-/* global gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
+/* global keepFocus, gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -613,7 +613,7 @@ function render() {
   if (view !== 'vn') vnStop();
   if (view === 'swiper' && !state.encounter && state.cards.length) { act('draw'); return; }
   if (view === 'town' && !state.town) { act('foundTown'); return; }
-  $('#view').replaceChildren(...views[view]());
+  keepFocus(() => $('#view').replaceChildren(...views[view]()));
   $('#gold').textContent = `${state.gold} gold`;
   $('#who').textContent = session.guest ? 'Guest (not saved)' : session.name;
   for (const node of document.querySelectorAll('nav button[data-view]')) node.classList.toggle('active', node.dataset.view === view);

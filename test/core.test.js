@@ -1176,3 +1176,23 @@ test('cards and characters keep a chosen order, folders, tags and a series', () 
   store.act('folderDelete', { area: 'cards', id: folder });
   assert.strictEqual(store.state.cards[0].folder, undefined);
 });
+
+test('a mini game can be set aside and continued', () => {
+  const Games = require('../src/games');
+  const store = owned({ rng: () => 0.5 });
+  const { id } = store.state.characters[0];
+  store.act('gameStart', { kind: 'checkers', characterId: id });
+  const [first] = Games.checkersMoves(store.state.match.pos);
+  store.act('gameMove', { move: { from: first.from, path: first.path } });
+  const board = store.state.match.pos.board;
+  store.act('gameSave');
+  store.act('gameStart', { kind: 'chess', characterId: id });
+  assert.throws(() => store.act('gameResume', { kind: 'checkers', characterId: id }), /first/);
+  store.act('gameSave');
+  const again = new Store(store.dir);
+  assert.deepStrictEqual(again.state.saved.map((m) => m.kind), ['checkers', 'chess']);
+  again.act('gameResume', { kind: 'checkers', characterId: id });
+  assert.deepStrictEqual([again.state.match.pos.board, again.state.saved.length], [board, 1]);
+  again.act('release', { id });
+  assert.deepStrictEqual([again.state.match, again.state.saved], [null, []]);
+});

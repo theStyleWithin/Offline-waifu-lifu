@@ -169,6 +169,26 @@ async function open(errors) {
   // Each mini game opens and takes a move.
   await page.getByRole('button', { name: 'Games', exact: true }).click();
   await page.getByRole('button', { name: 'Pick Mira' }).click();
+  // A plugged-in controller is read: the shoulder buttons change screen.
+  await page.evaluate(() => {
+    window.pad = { mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+    navigator.getGamepads = () => [window.pad];
+    window.pad.buttons[5].pressed = true;
+    window.dispatchEvent(new Event('gamepadconnected'));
+  });
+  await page.getByRole('heading', { name: 'Battle' }).waitFor();
+  await page.evaluate(() => { window.pad.buttons[5].pressed = false; });
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { window.pad.buttons[4].pressed = true; });
+  await page.getByRole('heading', { name: 'Games' }).waitFor();
+  await page.evaluate(() => { navigator.getGamepads = () => []; });
+  // A game saved on the way out is still there to continue.
+  await page.getByRole('button', { name: 'Checkers', exact: true }).click();
+  await page.getByRole('button', { name: 'Save & exit' }).click();
+  await page.getByRole('button', { name: /^Continue Checkers with Mira/ }).click();
+  await page.getByRole('button', { name: 'Give up' }).click();
+  await page.getByRole('button', { name: 'Really give up?' }).click();
+  await page.getByRole('button', { name: 'Back to games' }).click();
   // Every game's name fits inside its button.
   assert.ok(await page.locator('.menu-games button').evaluateAll((all) => all.every((b) => b.scrollWidth <= b.clientWidth)));
   if (shots) await page.screenshot({ path: path.join(shots, 'games-menu.png') });
@@ -176,10 +196,51 @@ async function open(errors) {
     await page.getByRole('button', { name, exact: true }).click();
     await page.locator('.opponent').waitFor();
     for (const label of moves) await page.getByRole('button', { name: label, exact: true }).click();
+    if (name === 'Chess') {
+      // Drag a piece with the mouse, then move another with the keyboard alone.
+      await page.locator('.square.moved').first().waitFor();
+      await page.getByRole('button', { name: 'd2 white pawn' }).dragTo(page.getByRole('button', { name: /^d4/ }));
+      await page.getByRole('button', { name: 'd4 white pawn' }).waitFor();
+      await page.getByRole('button', { name: 'h2 white pawn' }).focus();
+      for (const key of ['Enter', 'ArrowUp', 'Enter']) await page.keyboard.press(key);
+      await page.getByRole('button', { name: 'h3 white pawn' }).waitFor();
+      // A controller's presses walk the board the same way.
+      await page.evaluate(() => { document.querySelector('[data-key="s54"]').focus(); padDo('press'); padDo('up'); padDo('up'); padDo('press'); });
+      await page.getByRole('button', { name: 'g4 white pawn' }).waitFor();
+    }
+    if (name === 'Checkers') {
+      await page.locator('[data-key="s40"]').dragTo(page.locator('[data-key="s33"]'));
+      await page.getByRole('button', { name: /^b4 your piece/ }).waitFor();
+    }
+    if (name === 'Chinese Checkers') {
+      const peg = page.locator('.star .hole[draggable="true"]').first();
+      await peg.dispatchEvent('dragstart', { dataTransfer: await page.evaluateHandle(() => new DataTransfer()) });
+      const end = await page.locator('.star .hole.can').first().getAttribute('data-key');
+      await peg.dragTo(page.locator(`[data-key="${end}"]`));
+      await page.locator('.star .hole.moved').first().waitFor();
+    }
     if (name === 'Chess') await page.locator('.square.moved').first().waitFor();
+    if (name === 'Solitaire') {
+      // Draw until some card can be dragged onto a column, then drag it there.
+      const find = () => page.evaluate(() => [...document.querySelectorAll('.solitaire .pc[draggable="true"]')].map((card) => {
+        card.dispatchEvent(new DragEvent('dragstart', { dataTransfer: new DataTransfer() }));
+        const end = dragged.ends.find((x) => x.startsWith('column'));
+        return end ? { key: card.dataset.key, column: Number(end.slice(6)) } : null;
+      }).find(Boolean) || null);
+      let move = await find();
+      for (let i = 0; i < 60 && !move; i++) {
+        await page.getByRole('button', { name: 'Draw a card' }).click();
+        move = await find();
+      }
+      if (move) {
+        const before = await page.locator('.solitaire').innerText();
+        await page.locator(`[data-key="${move.key}"]`).dragTo(page.locator('.solitaire .column').nth(move.column).locator('button').last());
+        await page.waitForFunction((was) => document.querySelector('.solitaire').innerText !== was, before);
+      }
+    }
     if (shots) await page.screenshot({ path: path.join(shots, `game-${name.split(' ')[0].toLowerCase()}.png`), fullPage: true });
-    page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: 'Give up' }).click();
+    await page.getByRole('button', { name: 'Really give up?' }).click();
     await page.getByRole('button', { name: 'Back to games' }).click();
   }
   await page.getByRole('button', { name: 'Hotel', exact: true }).click();
