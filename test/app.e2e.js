@@ -24,6 +24,18 @@ async function open(errors) {
   const errors = [];
   const shots = process.env.OWL_SHOTS;
   let { app, page } = await open(errors);
+  await page.getByRole('button', { name: 'Settings' }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'cog.png') });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByLabel('Interface size').selectOption('125');
+  await page.getByLabel('Spin the prize wheels').uncheck();
+  if (shots) await page.screenshot({ path: path.join(shots, 'settings.png') });
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  assert.strictEqual(await page.getByLabel('Interface size').inputValue(), '125');
+  assert.ok(!(await page.getByLabel('Spin the prize wheels').isChecked()));
+  await page.getByLabel('Interface size').selectOption('100');
+  await page.getByRole('button', { name: 'Back' }).click();
   // A guest game is thrown away on leaving.
   await page.getByRole('button', { name: 'Play as guest' }).click();
   await page.getByText('Guest (not saved)').waitFor();
@@ -36,7 +48,22 @@ async function open(errors) {
   await page.getByText('Tester is now a profile').waitFor();
   await page.getByRole('button', { name: 'Switch profile' }).click();
   if (shots) await page.screenshot({ path: path.join(shots, 'start.png') });
-  await page.getByRole('button', { name: 'Continue as Tester' }).click();
+  // Right-click hides a user; Settings brings them back.
+  await page.locator('.profile').filter({ hasText: 'Tester' }).click({ button: 'right' });
+  if (shots) await page.screenshot({ path: path.join(shots, 'menu.png') });
+  await page.getByRole('menuitem', { name: 'Hide' }).click();
+  await page.getByText('Tester is hidden').waitFor();
+  assert.strictEqual(await page.locator('.profile').count(), 0);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: 'Hidden users' }).click();
+  await page.getByRole('button', { name: 'Unhide Tester' }).waitFor();
+  assert.strictEqual(await page.getByLabel('Interface size').count(), 0);
+  if (shots) await page.screenshot({ path: path.join(shots, 'hidden.png') });
+  await page.getByRole('button', { name: 'Unhide Tester' }).click();
+  await page.getByText('Nobody is hidden').waitFor();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.locator('.profile').filter({ hasText: 'Tester' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open' }).click();
   await page.getByText('You have no cards yet').waitFor();
   await page.getByRole('button', { name: 'Make a card' }).click();
   await page.fill('#field-name', 'Mira');
@@ -46,6 +73,15 @@ async function open(errors) {
   await page.getByText('Saved Mira.').waitFor();
   await page.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0));
   if (shots) await page.screenshot({ path: path.join(shots, 'maker.png') });
+  // Copy the card to a new profile; it stays here too.
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await page.getByLabel('New profile name').fill('Friend');
+  if (shots) await page.screenshot({ path: path.join(shots, 'send.png') });
+  await page.getByRole('button', { name: 'Copy to new profile' }).click();
+  await page.getByText('Copied Mira to Friend.').waitFor();
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Edit' }).waitFor();
   await page.getByRole('button', { name: 'Swiper' }).click();
   await page.getByText('Mira #1').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'swiper.png') });

@@ -9,13 +9,18 @@ async function call(channel, ...args) {
 
 contextBridge.exposeInMainWorld('game', {
   profiles: () => call('profiles'),
+  settings: () => call('settings'),
+  setSettings: (settings) => call('setSettings', settings),
+  openDataFolder: () => call('openDataFolder'),
   createProfile: (name) => call('createProfile', name),
   openProfile: (id) => call('openProfile', id),
   deleteProfile: (id) => call('deleteProfile', id),
   guest: () => call('guest'),
   keepGuest: (name) => call('keepGuest', name),
   leave: () => call('leave'),
+  setHidden: (id, hidden) => call('setHidden', id, hidden),
   save: () => call('save'),
+  sendCard: (cardId, target, move) => call('sendCard', cardId, target, move),
   act: (action, args) => call('act', action, args),
   backup: () => call('backup'),
   restore: () => call('restore'),

@@ -1,8 +1,9 @@
 'use strict';
-const { app, BrowserWindow, dialog, ipcMain, net, protocol, session } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Profiles } = require('./profiles');
+const Settings = require('./settings');
 
 // The portable Windows build keeps its saves beside the .exe. Tests use a throwaway folder.
 const { OWL_DATA_DIR, PORTABLE_EXECUTABLE_DIR } = process.env;
@@ -32,7 +33,9 @@ function handle(channel, fn) {
 }
 
 function createWindow() {
+  const settings = Settings.load(app.getPath('userData'));
   window = new BrowserWindow({
+    fullscreen: settings.fullscreen,
     width: 1100,
     height: 800,
     minWidth: 700,
@@ -52,6 +55,7 @@ function createWindow() {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
+  window.webContents.on('did-finish-load', () => window.webContents.setZoomFactor(settings.size / 100));
   window.loadFile(page);
   // Package tests: confirm the game screen really draws, then quit.
   if (process.env.OWL_SMOKE) {
@@ -94,6 +98,21 @@ app.whenReady().then(() => {
   };
 
   handle('profiles', () => profiles.list());
+  handle('settings', () => ({
+    settings: Settings.load(app.getPath('userData')),
+    sizes: Settings.SIZES, version: app.getVersion(), folder: app.getPath('userData'),
+  }));
+  handle('setSettings', (raw) => {
+    const settings = Settings.save(app.getPath('userData'), raw);
+    window.setFullScreen(settings.fullscreen);
+    window.webContents.setZoomFactor(settings.size / 100);
+    return settings;
+  });
+  // Only ever the game's own folder: the screen cannot name a path.
+  handle('openDataFolder', async () => {
+    const problem = await shell.openPath(app.getPath('userData'));
+    if (problem) throw new Error(problem);
+  });
   handle('createProfile', (name) => {
     switchTo(profiles.open(profiles.create(name)));
     return snapshot();
@@ -115,7 +134,12 @@ app.whenReady().then(() => {
     if (store && store.profile.id === id) throw new Error('Leave that profile first.');
     profiles.remove(id);
   });
+  handle('setHidden', (id, hidden) => profiles.setHidden(id, !!hidden));
   handle('save', () => current().write());
+  handle('sendCard', (cardId, target, move) => {
+    const to = profiles.send(current(), cardId, { id: target.id, name: target.name }, !!move);
+    return { state: store.state, to };
+  });
   handle('act', (action, args) => {
     const state = current().act(action, args);
     return { state, result: store.result, day: store.today() };

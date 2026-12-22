@@ -428,3 +428,70 @@ test('the screen and a fight in progress are restored', () => {
   store.act('setPlace', { view: 'nonsense' });
   assert.strictEqual(store.state.place.view, 'swiper');
 });
+
+test('copying a card leaves it here; moving takes it and its characters', () => {
+  const profiles = new Profiles(tmp());
+  const a = profiles.open(profiles.create('Ann'));
+  const bo = profiles.create('Bo');
+  add(a, { name: 'Mira' });
+  const card = a.state.cards[0];
+  a.act('draw');
+  a.act('resolve', { choice: 'keep' });
+  a.act('setParty', { slot: 0, characterId: a.state.characters[0].id });
+
+  assert.strictEqual(profiles.send(a, card.id, { id: bo }, false), 'Bo');
+  assert.strictEqual(a.state.cards.length, 1);
+  let other = profiles.open(bo);
+  assert.strictEqual(other.state.cards[0].name, 'Mira');
+  assert.strictEqual(other.state.characters.length, 0);
+  assert.ok(fs.existsSync(other.artPath(card.art)));
+  assert.throws(() => profiles.send(a, card.id, { id: bo }, false), /already/);
+
+  other.act('draw');
+  other.act('resolve', { choice: 'keep' });
+  profiles.send(a, card.id, { id: bo }, true);
+  assert.strictEqual(a.state.cards.length, 0);
+  assert.strictEqual(a.state.characters.length, 0);
+  assert.ok(a.state.party.every((p) => p === null));
+  assert.ok(!fs.existsSync(a.artPath(card.art)));
+  other = profiles.open(bo);
+  assert.strictEqual(other.state.cards.length, 1);
+  assert.deepStrictEqual(other.state.characters.map((c) => c.serial).sort(), [1, 2]);
+  assert.strictEqual(other.state.cards[0].minted, 2);
+});
+
+test('sending to a new profile, or to nowhere', () => {
+  const profiles = new Profiles(tmp());
+  const a = profiles.open(profiles.create('Ann'));
+  add(a, { name: 'Mira' });
+  const { id } = a.state.cards[0];
+  assert.throws(() => profiles.send(a, id, { id: a.profile.id }, true), /different/);
+  assert.throws(() => profiles.send(a, 'gone', { name: 'Cy' }, true), /no longer/);
+  assert.deepStrictEqual(profiles.list().map((p) => p.name), ['Ann']);
+  profiles.send(a, id, { name: 'Cy' }, true);
+  assert.deepStrictEqual(profiles.list().map((p) => p.name), ['Ann', 'Cy']);
+  assert.strictEqual(a.state.cards.length, 0);
+});
+
+test('settings are remembered, and nonsense falls back', () => {
+  const Settings = require('../app/settings');
+  const dir = tmp();
+  const plain = { size: 100, fullscreen: false, animations: true };
+  assert.deepStrictEqual(Settings.load(dir), plain);
+  Settings.save(dir, { size: 125, fullscreen: true, animations: false, extra: 1 });
+  assert.deepStrictEqual(Settings.load(dir), { size: 125, fullscreen: true, animations: false });
+  assert.deepStrictEqual(Settings.save(dir, { size: 5000, fullscreen: 'yes' }), plain);
+});
+
+test('a hidden profile stays hidden, keeps its game and its name', () => {
+  const profiles = new Profiles(tmp());
+  const id = profiles.create('Ann');
+  add(profiles.open(id), { name: 'Mira' });
+  profiles.setHidden(id, true);
+  assert.strictEqual(profiles.list()[0].hidden, true);
+  assert.strictEqual(profiles.open(id).state.cards.length, 1);
+  assert.strictEqual(profiles.list()[0].hidden, true);
+  assert.throws(() => profiles.create('Ann'), /taken/);
+  profiles.setHidden(id, false);
+  assert.strictEqual(profiles.list()[0].hidden, false);
+});

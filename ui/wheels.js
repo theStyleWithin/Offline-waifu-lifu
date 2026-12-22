@@ -1,4 +1,4 @@
-/* global Wheels, Core, Items, game, state:writable, day:writable, view, act, button, el, say, render, svg */
+/* global Wheels, Core, Items, game, state:writable, day:writable, view, act, button, el, say, render, svg, settings */
 'use strict';
 
 const wheelUi = { busy: false, angle: {} };
@@ -50,7 +50,7 @@ async function spin(wheel, times) {
     const stop = turned - (turned % 360) + 1800 - (shape.start + shape.width / 2);
     wheelUi.angle[wheel.id] = stop;
     const node = document.querySelector(`#wheel-${wheel.id} .turning`);
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = !settings.animations || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (node && times === 1 && !still) {
       for (const b of document.querySelectorAll('.spin')) b.disabled = true;
       await node.animate([{ transform: `rotate(${turned}deg)` }, { transform: `rotate(${stop}deg)` }],

@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { Store } = require('./store');
+const core = require('../src/core');
 
 const ID = /^[0-9a-f-]{36}$/;
 
@@ -42,14 +43,14 @@ class Profiles {
   info(id) {
     try {
       const raw = JSON.parse(fs.readFileSync(path.join(this.dir(id), 'profile.json'), 'utf8'));
-      return { id, name: cleanName(raw.name), lastPlayed: Number(raw.lastPlayed) || 0 };
+      return { id, name: cleanName(raw.name), lastPlayed: Number(raw.lastPlayed) || 0, hidden: raw.hidden === true };
     } catch {
-      return fs.existsSync(path.join(this.dir(id), 'save.json')) ? { id, name: 'Recovered profile', lastPlayed: 0 } : null;
+      return fs.existsSync(path.join(this.dir(id), 'save.json')) ? { id, name: 'Recovered profile', lastPlayed: 0, hidden: false } : null;
     }
   }
 
   write(id, info) {
-    fs.writeFileSync(path.join(this.dir(id), 'profile.json'), JSON.stringify({ name: info.name, lastPlayed: info.lastPlayed }));
+    fs.writeFileSync(path.join(this.dir(id), 'profile.json'), JSON.stringify({ name: info.name, lastPlayed: info.lastPlayed, hidden: !!info.hidden }));
   }
 
   // Most recently played first.
@@ -62,12 +63,12 @@ class Profiles {
     if (this.list().some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new Error('That name is taken.');
   }
 
-  create(value) {
+  create(value, lastPlayed = this.now()) {
     const name = cleanName(value);
     this.checkFree(name);
     const id = crypto.randomUUID();
     fs.mkdirSync(this.dir(id), { recursive: true });
-    this.write(id, { name, lastPlayed: this.now() });
+    this.write(id, { name, lastPlayed });
     return id;
   }
 
@@ -78,6 +79,43 @@ class Profiles {
     const store = new Store(this.dir(id), this.options);
     store.profile = { id, name: info.name, guest: false };
     return store;
+  }
+
+  // Copies or moves a card from the open game into another profile. `target` is
+  // { id } for a profile there is, or { name } to make one.
+  send(source, cardId, target, move) {
+    const made = target.id ? null : this.create(target.name, 0);
+    const id = made || target.id;
+    try {
+      if (id === source.profile.id) throw new Error('Pick a different profile.');
+      if (!this.info(id)) throw new Error('No such profile.');
+      const other = new Store(this.dir(id), this.options);
+      const from = structuredClone(source.state);
+      const card = source.state.cards.find((c) => c.id === cardId);
+      const to = structuredClone(other.state);
+      core.sendCard(from, to, cardId, move);
+      const kept = to.cards.find((c) => c.id === cardId);
+      if (kept.art === card.art) fs.copyFileSync(source.artPath(card.art), other.artPath(card.art));
+      // The other profile is saved first, so a failure cannot lose the card.
+      other.state = to;
+      other.write();
+      if (move) {
+        source.state = from;
+        source.write();
+        source.removeUnusedArt();
+      }
+      return this.info(id).name;
+    } catch (error) {
+      if (made) this.remove(made);
+      throw error;
+    }
+  }
+
+  // A hidden profile keeps its game; it is only left off the list of players.
+  setHidden(id, hidden) {
+    const info = this.info(id);
+    if (!info) throw new Error('No such profile.');
+    this.write(id, { ...info, hidden: !!hidden });
   }
 
   remove(id) {

@@ -90,6 +90,26 @@
     if (state.encounter && state.encounter.cardId === id) state.encounter = null;
   }
 
+  // Sends a card from one game to another. A copy is just the card, so the other
+  // player meets it fresh. A move takes the characters collected from it too.
+  function sendCard(from, to, id, move) {
+    const card = findCard(from, id);
+    if (!card) throw new Error('That card no longer exists.');
+    let there = findCard(to, id);
+    if (there && !move) throw new Error('That profile already has this card.');
+    const offset = there ? there.minted : 0;
+    if (!there) {
+      there = { ...structuredClone(card), minted: 0 };
+      to.cards.push(there);
+    }
+    if (!move) return;
+    for (const ch of from.characters.filter((c) => c.cardId === id)) {
+      to.characters.push({ ...structuredClone(ch), serial: ch.serial + offset });
+    }
+    there.minted = offset + card.minted;
+    deleteCard(from, id);
+  }
+
   // Picks a rarity by weight among those you have cards for, then a card of that rarity.
   // Party luck raises the odds of anything above Common by up to 20%.
   function pickCard(state, rng, rareOnly = false) {
@@ -470,7 +490,7 @@
     return state;
   }
 
-  const api = { setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
+  const api = { sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);
