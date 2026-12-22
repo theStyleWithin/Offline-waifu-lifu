@@ -11,7 +11,10 @@ let viewing = null;
 let tab = 'food';
 let view = 'swiper';
 let editing = null;
-const filters = { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' };
+const filters = { search: '', rarity: '', element: '', trait: '', nature: '', series: '', sort: 'my order' };
+const cardFilters = { search: '', series: '' };
+// The folder being looked in: '' is everything, 'none' is what is in no folder.
+const openFolder = { cards: '', characters: '' };
 const hotelFilters = { ...filters, sort: 'level' };
 const $ = (selector) => document.querySelector(selector);
 
@@ -200,6 +203,8 @@ function tile(card, title, ...extra) {
       el('strong', { textContent: title }),
       el('small', { textContent: `${card.rarity} · ${card.element} · ${card.trait} · ${card.nature}` }),
       el('small', { textContent: card.artist ? `Art: ${card.artist}` : '' }),
+      card.series ? el('small', { textContent: `Series: ${card.series}` }) : null,
+      card.tags.length ? el('small', { textContent: card.tags.map((t) => `#${t}`).join(' ') }) : null,
       ...extra));
   node.style.setProperty('--rarity', Core.RARITIES.find((r) => r.name === card.rarity).color);
   return node;
@@ -232,24 +237,119 @@ function blurButton(node, card) {
 
 // The search, filter and sort controls with a count. `draw` gets the matching
 // characters now and after every change.
+const seriesList = () => [...new Set(state.cards.map((c) => c.series).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+function seriesFilter(chosen) {
+  const all = seriesList();
+  if (!all.includes(chosen.series)) chosen.series = '';
+  return all.length ? select('series', all, chosen.series, 'Any series') : null;
+}
+
+// One change to how things are arranged, redrawing only the list so that a half
+// filled form stays as it is.
+async function arrange(action, args, redraw) {
+  try {
+    say('');
+    ({ state } = await game.act(action, args));
+    redraw();
+  } catch (error) {
+    say(error.message);
+  }
+}
+
+// The row of folders above a list. Things are dragged onto a folder to file them.
+function folderBar(area, redraw) {
+  const folders = state.folders[area];
+  if (openFolder[area] && openFolder[area] !== 'none' && !folders.some((f) => f.id === openFolder[area])) openFolder[area] = '';
+  if (!folders.length) openFolder[area] = '';
+  const count = (id) => state[area].filter((thing) => Core.inFolder(thing, id)).length;
+  const chip = (id, label) => {
+    const node = button(`${label} (${count(id)})`, () => { openFolder[area] = id; redraw(); }, openFolder[area] === id ? 'primary' : '');
+    node.ariaPressed = String(openFolder[area] === id);
+    if (id) {
+      dropZone(node, (what) => what.kind === area, (what) => arrange('folderPut', { area, id: what.id, folder: id === 'none' ? null : id }, redraw));
+    }
+    return node;
+  };
+  const name = el('input', { placeholder: 'New folder name', maxLength: 40, required: true, ariaLabel: 'New folder name' });
+  const add = el('form', { className: 'new-folder' }, name, el('button', { textContent: '+ Folder' }));
+  add.onsubmit = (e) => { e.preventDefault(); arrange('folderNew', { area, name: name.value }, redraw); };
+  const bar = el('div', { className: 'folders' },
+    el('div', { className: 'filters' }, chip('', 'All'), ...folders.map((f) => chip(f.id, `📁 ${f.name}`)),
+      folders.length ? chip('none', 'No folder') : null, add));
+  const current = folders.find((f) => f.id === openFolder[area]);
+  if (current) {
+    const rename = el('input', { value: current.name, maxLength: 40, ariaLabel: 'Folder name' });
+    rename.onchange = () => arrange('folderName', { area, id: current.id, name: rename.value }, redraw);
+    bar.append(el('div', { className: 'filters' }, rename, button('Delete folder', () => {
+      if (confirm(`Delete the folder "${current.name}"? What is in it is kept.`)) arrange('folderDelete', { area, id: current.id }, redraw);
+    })));
+  }
+  return bar;
+}
+
+// Lets a card be dragged onto another to reorder, or onto a folder to file it.
+function movable(node, area, thing, redraw, label, sort) {
+  dragSource(node, { kind: area, id: thing.id });
+  dropZone(node, (what) => what.kind === area && what.id !== thing.id, (what) => {
+    if (area === 'characters') filters.sort = 'my order';
+    arrange('arrange', { area, id: what.id, target: thing.id, sort }, redraw);
+  });
+  const folders = state.folders[area];
+  if (folders.length) {
+    const picker = el('select', { ariaLabel: `Folder for ${label}` }, el('option', { value: '', textContent: 'No folder' }),
+      ...folders.map((f) => el('option', { value: f.id, textContent: f.name })));
+    picker.value = thing.folder || '';
+    picker.onchange = () => arrange('folderPut', { area, id: thing.id, folder: picker.value || null }, redraw);
+    node.querySelector('.body').append(picker);
+  }
+  // Text in a box inside something draggable cannot be selected with the mouse.
+  node.addEventListener('focusin', (e) => { if (e.target.matches('input')) node.draggable = false; });
+  node.addEventListener('focusout', () => { node.draggable = true; });
+  return node;
+}
+
 function roster(chosen, draw) {
   const total = el('p');
+  const series = seriesFilter(chosen);
   const fill = () => {
     const rows = Core.collection(state, chosen);
     total.textContent = `${rows.length} of ${state.characters.length}`;
     draw(rows);
   };
   const controls = el('div', { className: 'filters' },
-    el('input', { name: 'search', placeholder: 'Search name, artist or tag', value: chosen.search }),
+    el('input', { name: 'search', placeholder: 'Search name, artist, tag or series', value: chosen.search }),
+    series,
     select('rarity', Core.RARITIES.map((r) => r.name), chosen.rarity, 'Any rarity'),
     select('element', Core.ELEMENTS, chosen.element, 'Any element'),
     select('trait', Core.TRAITS, chosen.trait, 'Any trait'),
     select('nature', Core.NATURES, chosen.nature, 'Any nature'),
-    select('sort', ['newest', 'oldest', 'name', 'rarity', 'level', 'bond'], chosen.sort));
+    select('sort', ['my order', 'newest', 'oldest', 'name', 'rarity', 'level', 'bond'], chosen.sort));
   controls.oninput = (e) => { chosen[e.target.name] = e.target.value; fill(); };
   fill();
-  return [controls, total];
+  return Object.assign([controls, total], { fill });
 }
+
+// One of your cards on the Card Maker.
+const makerCard = (redraw) => (c) => {
+  const tag = el('input', { placeholder: 'Add a tag', maxLength: 30, ariaLabel: `Add a tag to ${c.name}` });
+  const add = el('form', { className: 'add-tag' }, tag, el('button', { textContent: 'Add' }));
+  add.onsubmit = (e) => { e.preventDefault(); if (tag.value.trim()) arrange('cardTag', { id: c.id, add: tag.value }, redraw); };
+  const chips = el('div', { className: 'tags' }, ...c.tags.map((t) => {
+    const chip = button(`${t} ✕`, () => arrange('cardTag', { id: c.id, remove: t }, redraw));
+    chip.ariaLabel = `Remove the tag ${t} from ${c.name}`;
+    return chip;
+  }));
+  const node = tile({ ...c, tags: [] }, c.name, chips, add, el('div', { className: 'row' },
+    button('Edit', () => { editing = c.id; sending = null; render(); $('main').scrollTop = 0; }),
+    button('Move', () => pickDestination(c.id, true)),
+    button('Copy', () => pickDestination(c.id, false)),
+    button('Delete', () => {
+      if (confirm(`Delete ${c.name} and every copy you own?`)) { editing = null; act('deleteCard', { id: c.id }); }
+    })));
+  node.append(blurButton(node, c));
+  return movable(node, 'cards', c, redraw, c.name);
+};
 
 const views = {
   swiper() {
@@ -368,10 +468,20 @@ const views = {
   },
 
   collection() {
-    const grid = el('div', { className: 'grid' });
-    const shown = roster(filters, (rows) => grid.replaceChildren(...rows.map((c) => tile(c.card, `${c.card.name} #${c.serial} · Lv.${c.level}`,
-      button('Open', () => openCharacter(c.id))))));
-    return [el('h2', { textContent: 'Collection' }), ...shown, grid];
+    const holder = el('div');
+    const draw = () => {
+      const grid = el('div', { className: 'grid' });
+      const bar = folderBar('characters', draw);
+      const shown = roster(Object.assign(filters, { folder: openFolder.characters }), (rows) => grid.replaceChildren(...rows.map((c) => {
+        // The filters can change the sort, so read it at the time of the drop.
+        const node = tile(c.card, `${c.card.name} #${c.serial} · Lv.${c.level}`, button('Open', () => openCharacter(c.id)));
+        return movable(node, 'characters', state.characters.find((x) => x.id === c.id), draw, `${c.card.name} #${c.serial}`, filters.sort);
+      })));
+      holder.replaceChildren(bar, ...shown, grid);
+    };
+    draw();
+    return [el('h2', { textContent: 'Collection' }),
+      el('p', { className: 'hint', textContent: 'Drag a card onto another to reorder, or onto a folder to file it.' }), holder];
   },
 
   town: () => townView(),
@@ -416,6 +526,7 @@ const views = {
       trait: select('trait', Core.TRAITS, card.trait || 'Strong'),
       nature: select('nature', Core.NATURES, card.nature || 'Bashful'),
       tags: el('input', { name: 'tags', value: (card.tags || []).join(', '), placeholder: 'comma, separated' }),
+      series: el('input', { name: 'series', value: card.series || '', maxLength: 60, placeholder: 'Which series is this from?' }),
     };
     const form = el('form');
     for (const [label, input] of Object.entries(fields)) {
@@ -441,18 +552,25 @@ const views = {
       if (saved) say(`Saved ${values.name}.`);
       else { editing = previous; submit.disabled = false; }
     };
-    const list = state.cards.map((c) => {
-      const node = tile(c, c.name, el('div', { className: 'row' },
-      button('Edit', () => { editing = c.id; sending = null; render(); $('main').scrollTop = 0; }),
-      button('Move', () => pickDestination(c.id, true)),
-      button('Copy', () => pickDestination(c.id, false)),
-      button('Delete', () => {
-        if (confirm(`Delete ${c.name} and every copy you own?`)) { editing = null; act('deleteCard', { id: c.id }); }
-      })));
-      node.append(blurButton(node, c));
-      return node;
-    });
-    return [el('h2', { textContent: card.id ? `Edit ${card.name}` : 'Card Maker' }), sendPanel(), form, el('div', { className: 'grid' }, ...list)];
+    fields.series.setAttribute('list', 'series-names');
+    form.append(el('datalist', { id: 'series-names' }, ...seriesList().map((s) => el('option', { value: s }))));
+    const holder = el('div');
+    const draw = () => {
+      const grid = el('div', { className: 'grid' });
+      const bar = folderBar('cards', draw);
+      const fill = () => {
+        const needle = cardFilters.search.trim().toLowerCase();
+        grid.replaceChildren(...state.cards.filter((c) => Core.inFolder(c, openFolder.cards)
+          && (!cardFilters.series || c.series === cardFilters.series) && (!needle || Core.matches(c, needle))).map(makerCard(draw)));
+      };
+      const search = el('input', { name: 'search', placeholder: 'Search your cards', value: cardFilters.search, ariaLabel: 'Search your cards' });
+      const controls = el('div', { className: 'filters' }, search, seriesFilter(cardFilters));
+      controls.oninput = (e) => { cardFilters[e.target.name] = e.target.value; fill(); };
+      fill();
+      holder.replaceChildren(bar, controls, grid);
+    };
+    if (state.cards.length) draw();
+    return [el('h2', { textContent: card.id ? `Edit ${card.name}` : 'Card Maker' }), sendPanel(), form, holder];
   },
 
   backup() {
@@ -514,7 +632,9 @@ function enter(loaded) {
   editing = null;
   sending = null;
   tab = 'food';
-  Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' });
+  Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', series: '', sort: 'my order' });
+  Object.assign(cardFilters, { search: '', series: '' });
+  Object.assign(openFolder, { cards: '', characters: '' });
   Object.assign(hotelFilters, { ...filters, sort: 'level' });
   vnStop();
   Object.assign(storyUi, { id: null, mode: 'edit', brush: null, at: null, holding: null, line: 0, turned: new Set() });

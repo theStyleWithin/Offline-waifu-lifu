@@ -297,3 +297,14 @@ img.blurred { filter: blur(8px); }
 .solitaire .pc.chosen { outline: 3px solid #ff5d9e; }
 .menu-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .menu-games .item { flex-direction: column; align-items: stretch; }
+
+.folders > .filters { align-items: center; margin-bottom: 10px; }
+.folders .drop, .card.drop { outline: 3px dashed #ffd978; }
+.new-folder, .add-tag { display: flex; gap: 6px; margin: 0; max-width: none; }
+.new-folder button, .add-tag button { grid-column: auto; }
+.add-tag input { min-width: 0; width: 100%; padding: 4px 8px; }
+.add-tag button { padding: 4px 8px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tags button { padding: 1px 8px; font-size: 12px; border-radius: 999px; }
+.card[draggable="true"] { cursor: grab; }
+.card .body select { min-width: 0; width: 100%; }

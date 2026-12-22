@@ -95,6 +95,15 @@ async function open(errors) {
   await page.selectOption('#field-rarity', 'Epic');
   await page.getByRole('button', { name: 'Create card' }).click();
   await page.getByText('Saved Mira.').waitFor();
+  // A tag added on the card, then a folder that the card is dragged into.
+  await page.getByLabel('Add a tag to Mira').fill('cute');
+  await page.getByLabel('Add a tag to Mira').press('Enter');
+  await page.getByRole('button', { name: 'Remove the tag cute from Mira' }).waitFor();
+  await page.getByLabel('New folder name').fill('Favourites');
+  await page.getByRole('button', { name: '+ Folder' }).click();
+  await page.locator('.card strong', { hasText: 'Mira' }).dragTo(page.getByRole('button', { name: '📁 Favourites (0)' }));
+  await page.getByRole('button', { name: '📁 Favourites (1)' }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'folders.png'), fullPage: true });
   await page.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0));
   if (shots) await page.screenshot({ path: path.join(shots, 'maker.png') });
   // Copy the card to a new profile; it stays here too.
@@ -173,10 +182,10 @@ async function open(errors) {
   await page.getByRole('button', { name: 'Hotel', exact: true }).click();
   await page.locator('.guest').getByText('Mira #1').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'hotel.png') });
-  await page.getByPlaceholder('Search name, artist or tag').fill('nobody');
+  await page.getByPlaceholder('Search name, artist, tag or series').fill('nobody');
   await page.getByText('0 of 1').waitFor();
   assert.strictEqual(await page.locator('.guest').count(), 0);
-  await page.getByPlaceholder('Search name, artist or tag').fill('mir');
+  await page.getByPlaceholder('Search name, artist, tag or series').fill('mir');
   await page.getByText('1 of 1').waitFor();
   await page.locator('.guest').click();
   await page.getByRole('heading', { name: /Mira #1 · Lv/ }).waitFor();
