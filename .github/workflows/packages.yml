@@ -1,10 +1,16 @@
-# Builds every download and checks that they start. For a version tag it also
-# attaches them to that tag's release, making a draft release if there is none.
+# Builds every download and checks that they start. For a version tag, or when
+# run by hand on main with "release" ticked, it also attaches them to that
+# version's release, making a draft release if there is none.
 name: Packages
 
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Make a draft release with the downloads
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
@@ -104,7 +110,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "installed app exited $($p.ExitCode)" }
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (inputs.release == true && github.ref == 'refs/heads/main')
     needs: [linux, distro, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -120,10 +126,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          tag="v$(node -p 'require("./package.json").version')"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test "$GITHUB_REF_NAME" = "$tag"; fi
           (cd dist && sha256sum -- * > SHA256SUMS)
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          if state=$(gh release view "$tag" --json isDraft,assets --jq '"\(.isDraft) \(.assets | length)"' 2>/dev/null); then
+            read -r draft count <<< "$state"
+            if [ "$GITHUB_REF_TYPE" != tag ] && [ "$draft" = false ]; then
+              echo "$tag is already published. Raise the version before releasing again."; exit 1
+            fi
+            # Publishing a finished draft creates the tag; its files stay as they were checked.
+            if [ "$draft" = false ] && [ "$count" -gt 0 ]; then exit 0; fi
+            gh release upload "$tag" dist/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Offline Waifu Life $GITHUB_REF_NAME" --notes-file packaging/release-notes.md
+            gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" --title "Offline Waifu Life $tag" --notes-file packaging/release-notes.md
           fi

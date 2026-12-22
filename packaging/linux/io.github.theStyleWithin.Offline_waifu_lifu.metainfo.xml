@@ -11,6 +11,7 @@
   <description>
     <p>An offline gacha game with no money in it. It starts with no cards and no art: you make each card and add your own pictures.</p>
     <p>Keep or sell the characters you meet, feed them, give gifts, build a town, fight wild creatures and spin prize wheels for gold earned in the game. There is no account and nothing to buy.</p>
+    <p>You can also build your own card RPGs, play visual novels made with Sudo Make Visual Novel, decorate homes for your characters and run a farm.</p>
   </description>
   <launchable type="desktop-id">io.github.theStyleWithin.Offline_waifu_lifu.desktop</launchable>
   <url type="homepage">https://github.com/theStyleWithin/Offline-waifu-lifu</url>
