@@ -64,7 +64,7 @@ class Store {
   }
 
   removeUnusedArt() {
-    const used = new Set(this.state.cards.map((c) => c.art));
+    const used = new Set(core.artNames(this.state));
     for (const name of fs.readdirSync(this.artDir)) {
       if (!used.has(name)) fs.rmSync(path.join(this.artDir, name), { force: true });
     }
@@ -89,7 +89,16 @@ class Store {
         if (args.bytes) fs.rmSync(path.join(this.artDir, art), { force: true });
         throw error;
       }
-    } else if (action === 'deleteCard') core.deleteCard(next, args.id);
+    } else if (action === 'storyArt') {
+      const art = this.addArt(args.bytes);
+      try {
+        core.storyAction(next, 'storyEdit', { index: args.index, changes: { art } });
+      } catch (error) {
+        fs.rmSync(path.join(this.artDir, art), { force: true });
+        throw error;
+      }
+    } else if (action.startsWith('story')) core.storyAction(next, action, args);
+    else if (action === 'deleteCard') core.deleteCard(next, args.id);
     else if (action === 'blurCard') core.blurCard(next, args.id);
     else if (action === 'draw') core.draw(next, this.rng);
     else if (action === 'skip') core.skip(next, this.rng);
@@ -110,16 +119,16 @@ class Store {
     this.state = next;
     this.result = result;
     this.write();
-    if (action === 'saveCard' || action === 'deleteCard') this.removeUnusedArt();
+    if (['saveCard', 'deleteCard', 'storyArt', 'storyEdit', 'storyPaint', 'storyReset'].includes(action)) this.removeUnusedArt();
     return this.state;
   }
 
   // One file holding the save and every picture.
   backup(target) {
     const art = {};
-    for (const card of this.state.cards) {
-      const file = path.join(this.artDir, card.art);
-      if (fs.existsSync(file)) art[card.art] = fs.readFileSync(file).toString('base64');
+    for (const name of core.artNames(this.state)) {
+      const file = path.join(this.artDir, name);
+      if (fs.existsSync(file)) art[name] = fs.readFileSync(file).toString('base64');
     }
     fs.writeFileSync(target, JSON.stringify({ state: this.state, art }));
   }
@@ -127,10 +136,11 @@ class Store {
   restore(source) {
     const data = JSON.parse(fs.readFileSync(source, 'utf8'));
     const state = core.normalize(data.state);
-    const pictures = state.cards.map((card) => {
-      const bytes = Buffer.from(String((data.art || {})[card.art] || ''), 'base64');
-      if (!imageType(bytes)) throw new Error(`The backup is missing the picture for ${card.name}.`);
-      return [card.art, bytes];
+    const pictures = core.artNames(state).map((name) => {
+      const bytes = Buffer.from(String((data.art || {})[name] || ''), 'base64');
+      const card = state.cards.find((c) => c.art === name);
+      if (!imageType(bytes)) throw new Error(`The backup is missing the picture for ${card ? card.name : 'a story card'}.`);
+      return [name, bytes];
     });
     // Keep what is about to be replaced, in case the wrong file was picked.
     this.backup(path.join(this.dir, 'before-restore.json'));

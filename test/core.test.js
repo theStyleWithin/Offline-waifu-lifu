@@ -668,3 +668,50 @@ test('skipping decides nothing and can be gone back through', () => {
   store.act('deleteCard', { id: store.state.cards[0].id });
   assert.deepStrictEqual([store.state.behind, store.state.ahead, store.state.encounter], [[], [], null]);
 });
+
+test('a story starts blank and unplayable, then can be built and walked', () => {
+  const store = new Store(tmp());
+  add(store, { name: 'Mira' });
+  const [mira] = store.state.cards;
+  assert.throws(() => store.act('storyPlay', {}), /start/);
+  store.act('storyPaint', { index: 0, kind: 'grass' });
+  store.act('storyPaint', { index: 1, kind: 'water' });
+  store.act('storyPaint', { index: 12, kind: 'forest' });
+  assert.throws(() => store.act('storyStart', { index: 1 }), /stand/);
+  assert.throws(() => store.act('storyPaint', { index: 2, kind: 'lava' }), /no such/);
+  store.act('storyStart', { index: 0 });
+  store.act('storyEdit', { index: 12, changes: { cardId: mira.id, text: 'Trees.', lines: 'Hello.\n\nWho are you?' } });
+  store.act('storyPlay', {});
+  assert.throws(() => store.act('storyStep', { index: 1 }), /cannot/);
+  assert.throws(() => store.act('storyStep', { index: 13 }), /cannot/);
+  store.act('storyStep', { index: 12 });
+  assert.deepStrictEqual(store.state.story.tiles[12].lines, ['Hello.', 'Who are you?']);
+  assert.ok(store.state.story.play.seen.includes(24));
+  assert.deepStrictEqual(new Store(store.dir).state.story, store.state.story);
+  store.act('storyMove', { from: 0, to: 5 });
+  assert.strictEqual(store.state.story.start, 5);
+  assert.strictEqual(store.state.story.play, null);
+  store.act('deleteCard', { id: mira.id });
+  assert.ok(!('cardId' in store.state.story.tiles[12]));
+  store.act('storyPaint', { index: 5, kind: '' });
+  assert.strictEqual(store.state.story.start, null);
+  store.act('storyReset');
+  assert.strictEqual(store.state.story, null);
+});
+
+test('story pictures are kept, backed up and cleared away', () => {
+  const store = new Store(tmp());
+  const png = fs.readFileSync(path.join(__dirname, 'pixel.png'));
+  store.act('storyPaint', { index: 0, kind: 'grass' });
+  store.act('storyArt', { index: 0, bytes: png });
+  const art = store.state.story.tiles[0].art;
+  add(store, { name: 'Mira' });
+  assert.ok(fs.existsSync(store.artPath(art)));
+  const file = path.join(store.dir, 'backup.json');
+  store.backup(file);
+  const other = new Store(tmp());
+  other.restore(file);
+  assert.ok(fs.existsSync(other.artPath(art)));
+  store.act('storyEdit', { index: 0, changes: { art: '' } });
+  assert.ok(!fs.existsSync(store.artPath(art)));
+});

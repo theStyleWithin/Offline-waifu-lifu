@@ -149,6 +149,37 @@ async function open(errors) {
   await page.getByRole('button', { name: /House · 20 supplies/ }).click();
   await page.getByText('House · level 1').waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'town.png') });
+  // Story: blank and unplayable, then three cards, a line of dialogue, and a walk.
+  await page.getByRole('button', { name: 'Story', exact: true }).click();
+  const play = page.getByRole('button', { name: '▶ Play' });
+  if (!await play.isDisabled()) throw new Error('an empty story should not be playable');
+  const card = (row, column) => page.getByRole('button', { name: new RegExp(`^Card ${row},${column}:`) });
+  await page.getByRole('button', { name: /Grass$/ }).click();
+  for (const column of [2, 3, 4]) {
+    await card(3, column).click();
+    await page.getByRole('button', { name: `Card 3,${column}: Grass` }).waitFor();
+  }
+  await page.getByRole('button', { name: /Start$/ }).click();
+  await card(3, 2).click();
+  await page.getByRole('button', { name: 'Card 3,2: Grass, start' }).waitFor();
+  await page.getByRole('button', { name: /Select$/ }).click();
+  await card(3, 3).click();
+  await page.getByLabel('Narrator').fill('A quiet field.');
+  await page.getByLabel('Character on this card').selectOption({ index: 1 });
+  await page.getByLabel('Dialogue').fill('You came after all.');
+  await card(3, 4).click();
+  await card(3, 3).click();
+  if (await page.getByLabel('Dialogue').inputValue() !== 'You came after all.') throw new Error('dialogue was not kept');
+  if (shots) await page.screenshot({ path: path.join(shots, 'story-edit.png') });
+  await play.click();
+  await page.getByRole('button', { name: /^Card 3,2: Grass, your piece/ }).waitFor();
+  await page.getByRole('button', { name: 'Card 3,4: face down' }).waitFor();
+  await page.keyboard.press('ArrowRight');
+  await page.getByText('A quiet field.').waitFor();
+  await page.getByRole('button', { name: 'Next ▸' }).click();
+  await page.getByText('You came after all.').waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, 'story-play.png') });
+  await page.getByRole('button', { name: 'Town', exact: true }).click();
   // Free Build: paint every home and move someone in.
   await page.getByRole('tab', { name: 'Free Build' }).click();
   const plot = (row, column) => page.getByRole('button', { name: new RegExp(`^Plot ${row},${column}:`) });

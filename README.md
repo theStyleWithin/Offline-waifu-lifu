@@ -65,6 +65,10 @@ On the **Farm**, residents work the fields; selling what they grow earns gold
 (your first RV and lemon seeds are free), or feed it to characters or the town. **Free Build** has its own town and farm where
 everything is free.
 
+**Story** is a card RPG you build yourself. It starts as a blank table: lay map
+cards, put your characters on them with dialogue you write, pick a start, then
+walk it with your piece as the cards turn over.
+
 In the Card Maker, the eye on a card blurs its art everywhere in the game.
 
 In the Swiper you can skip a card without deciding, and use the arrows to go

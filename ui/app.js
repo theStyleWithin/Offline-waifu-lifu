@@ -1,4 +1,4 @@
-/* global Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, battleUi, wheelUi, game */
+/* global storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -338,6 +338,7 @@ const views = {
     const shown = roster(hotelFilters, (rows) => list.replaceChildren(...rows.map(guest)));
     return [el('h2', { textContent: 'Hotel' }), ...shown, list];
   },
+  story: () => storyView(),
   battle: () => battleView(),
   quests: () => questView(),
   wheels: () => wheelView(),
@@ -450,6 +451,7 @@ function enter(loaded) {
   tab = 'food';
   Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' });
   Object.assign(hotelFilters, { ...filters, sort: 'level' });
+  Object.assign(storyUi, { mode: 'edit', brush: null, at: null, holding: null, line: 0, turned: new Set() });
   Object.assign(townUi, { sim: 'town', tab: 'map', plot: null, brush: null, freeMap: 'town', crop: 'lemon' });
   battleUi.stage = null;
   wheelUi.angle = {};
