@@ -33,7 +33,10 @@ npm run dist
 6. **Characters**: open one to feed it (XP and levels) or give gifts (bond).
 7. **Town**: build on the map, send characters on missions and harvest groves.
    Nothing uses real-time timers: the town moves when you press **End day**.
-8. **Backup**: save everything, pictures included, to one file.
+8. **Battle**: your party fights wild creatures, stage by stage. Elements matter,
+   and town defense cuts the damage you take.
+9. **Quests**: no timers, nothing expires.
+10. **Backup**: save everything, pictures included, to one file.
 
 Only use pictures you have the right to use, especially if you share a backup.
 
@@ -41,7 +44,7 @@ Only use pictures you have the right to use, especially if you share a backup.
 
 - [x] 1: card maker, swiper, collection, party
 - [x] 2: items, daily trader, feeding, gifts, leveling
-- [ ] 3: quests and battles
+- [x] 3: quests and battles
 - [x] 4: town, farms, missions
 - [ ] 5: prize wheels, daily rewards
 

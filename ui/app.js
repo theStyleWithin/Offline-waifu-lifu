@@ -1,4 +1,4 @@
-/* global Core, Items, townView, game */
+/* global Core, Items, townView, battleView, questView, game */
 'use strict';
 
 let state;
@@ -46,8 +46,8 @@ async function act(action, args) {
 const bar = (label, value, max) => el('div', { className: 'meter' },
   el('small', { textContent: label }), el('progress', { value, max, ariaLabel: label }));
 
-const tabs = () => el('div', { className: 'filters' },
-  ...[['food', 'Food'], ['gift', 'Gifts'], ['usable', 'Usable']].map(([kind, label]) =>
+const tabs = (kinds = [['food', 'Food'], ['gift', 'Gifts'], ['combat', 'Combat'], ['usable', 'Usable']]) => el('div', { className: 'filters' },
+  ...kinds.map(([kind, label]) =>
     button(label, () => { tab = kind; render(); }, tab === kind ? 'primary' : '')));
 
 const describe = (item) => {
@@ -148,12 +148,13 @@ const views = {
       button(`Release for ${Core.sellPrice(state, card)} gold`, () => {
         if (confirm(`Release ${card.name} #${ch.serial}? This cannot be undone.`)) act('release', { id: ch.id });
       }));
+    if (tab === 'combat') tab = 'food';
     const owned = Items.ITEMS.filter((i) => i.kind === tab && !isPack(i) && state.inventory[i.id]);
     return [
       el('h2', { textContent: `${card.name} #${ch.serial} · Lv.${ch.level}` }),
       el('div', { className: 'detail' }, tile(card, card.name), info),
       el('h3', { textContent: 'Give something' }),
-      tabs(),
+      tabs([['food', 'Food'], ['gift', 'Gifts'], ['usable', 'Usable']]),
       ...(owned.length
         ? owned.map((item) => row(item, `${describe(item)} · you have ${state.inventory[item.id]}`,
           button(`Give ${item.name}`, () => act('useItem', { itemId: item.id, characterId: ch.id }))))
@@ -164,7 +165,7 @@ const views = {
   items() {
     const owned = Items.ITEMS.filter((i) => i.kind === tab && state.inventory[i.id]);
     return [el('h2', { textContent: 'Items' }), tabs(),
-      el('p', { textContent: tab === 'usable' ? 'Packs open here. Use everything else from a character’s page.' : 'Open a character from your collection to use these.' }),
+      el('p', { textContent: { usable: 'Packs open here. Use everything else from a character’s page.', combat: 'Use these during a fight.' }[tab] || 'Open a character from your collection to use these.' }),
       ...(owned.length
         ? owned.map((item) => row(item, `${describe(item)} · you have ${state.inventory[item.id]}`,
           isPack(item) ? button(`Open ${item.name}`, () => act('useItem', { itemId: item.id }), 'primary') : null))
@@ -213,6 +214,8 @@ const views = {
   },
 
   town: () => townView(),
+  battle: () => battleView(),
+  quests: () => questView(),
 
   cards() {
     const card = cardById(editing) || {};

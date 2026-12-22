@@ -28,10 +28,19 @@
     ['🌟', 'Rare Pack', 900, 'rarepack', 3, 'Three characters, Rare or better if you have such cards.'],
   ];
 
+  // icon, name, price, effect, amount, description
+  const COMBAT = [
+    ['❤️', 'Health Potion', 80, 'heal', 50, 'Restores 50 HP in a fight.'],
+    ['💖', 'Max Potion', 220, 'heal', 100000, 'Restores all HP in a fight.'],
+    ['🔷', 'PP Restore', 120, 'pp', 0, 'Refills PP in a fight.'],
+    ['💉', 'Antidote', 60, 'antidote', 0, 'Cures poison in a fight.'],
+  ];
+
   const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const ITEMS = [
     ...FOOD.map(([icon, name, price, flavor]) => ({ id: slug(name), kind: 'food', icon, name, price, flavor, xp: price })),
     ...GIFTS.map(([icon, name, price, bond]) => ({ id: slug(name), kind: 'gift', icon, name, price, bond })),
+    ...COMBAT.map(([icon, name, price, effect, amount, about]) => ({ id: slug(name), kind: 'combat', icon, name, price, effect, amount, about })),
     ...USABLE.map(([icon, name, price, effect, amount, about]) => ({ id: slug(name), kind: 'usable', icon, name, price, effect, amount, about })),
   ];
 

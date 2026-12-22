@@ -19,13 +19,16 @@
   const MAX_ITEMS = 999;
   const Items = typeof require === 'function' && typeof module !== 'undefined' ? require('./items') : root.Items;
   const Town = typeof require === 'function' && typeof module !== 'undefined' ? require('./town') : root.Town;
+  const Battle = typeof require === 'function' && typeof module !== 'undefined' ? require('./battle') : root.Battle;
+  const Quests = typeof require === 'function' && typeof module !== 'undefined' ? require('./quests') : root.Quests;
+  const TALLIES = ['met', 'kept', 'sold', 'fed', 'gifted', 'wins', 'missions', 'built', 'picked'];
   // Which stat each trait leans towards.
   const TRAIT_STAT = { Strong: 0, Perceptive: 1, Enduring: 2, Charismatic: 3, Intelligent: 4, Agile: 5, Lucky: 6 };
   const ART_NAME = /^[a-z0-9-]+\.(png|jpg|gif|webp)$/;
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null, battle: null, stage: 0, tally: {}, claimed: {} };
   }
 
   function text(value, max) {
@@ -80,6 +83,7 @@
     state.characters = state.characters.filter((c) => !gone.has(c.id));
     state.party = state.party.map((p) => (gone.has(p) ? null : p));
     Town.prune(state);
+    state.battle = null;
     if (state.encounter && state.encounter.cardId === id) state.encounter = null;
   }
 
@@ -122,6 +126,8 @@
     if (choice === 'keep') state.characters.push(newCharacter(card, met.serial, newId(), now));
     else if (choice === 'sell') state.gold += sellPrice(state, card);
     else if (choice !== 'discard') throw new Error('Unknown choice.');
+    counted(state, 'met');
+    if (choice !== 'discard') counted(state, choice === 'keep' ? 'kept' : 'sold');
     state.encounter = null;
   }
 
@@ -137,6 +143,7 @@
     state.characters = state.characters.filter((c) => c !== ch);
     state.party = state.party.map((p) => (p === id ? null : p));
     Town.prune(state);
+    counted(state, 'sold');
   }
 
   const xpNeeded = (level) => 20 + level * 10;
@@ -172,15 +179,78 @@
     }
     const town = state.town;
     if (!town) throw new Error('There is no town yet.');
-    if (action === 'build') Town.build(town, args.index, args.type);
+    if (action === 'build') {
+      Town.build(town, args.index, args.type);
+      counted(state, 'built');
+    }
     else if (action === 'upgrade') Town.upgrade(town, args.index);
     else if (action === 'clearPlot') Town.clear(town, args.index);
-    else if (action === 'harvest') return Town.harvest(state, args.index, rng);
+    else if (action === 'harvest') {
+      const ripe = Town.ripe(town).length;
+      const said = Town.harvest(state, args.index, rng);
+      counted(state, 'picked', ripe - Town.ripe(town).length);
+      return said;
+    }
     else if (action === 'mission') Town.sendOnMission(state, args.missionId, args.characterId, STATS);
-    else if (action === 'endDay') Town.endDay(state, rng, townXp);
+    else if (action === 'endDay') {
+      counted(state, 'missions', town.missions.length);
+      Town.endDay(state, rng, townXp);
+    }
     else if (action === 'renameTown') Town.rename(town, args.name);
     else throw new Error('Unknown action.');
     return '';
+  }
+
+  function counted(state, name, by = 1) {
+    state.tally[name] = (state.tally[name] || 0) + by;
+  }
+
+  function addItem(state, id) {
+    state.inventory[id] = Math.min(MAX_ITEMS, (state.inventory[id] || 0) + 1);
+  }
+
+  function battleStart(state, stage, rng) {
+    if (state.battle) throw new Error('A fight is already going on.');
+    if (!Number.isInteger(stage) || stage < 1 || stage > state.stage + 1) throw new Error('Clear the earlier stages first.');
+    const team = state.party.map((id) => state.characters.find((c) => c.id === id)).filter(Boolean)
+      .map((c) => Battle.fighter(c, findCard(state, c.cardId)));
+    state.battle = Battle.start(team, stage, state.town ? Town.defense(state.town) : 0, rng);
+  }
+
+  // One round of the fight. Winning pays out straight away.
+  function battleMove(state, args, rng) {
+    let action = args;
+    if (args.move === 'item') {
+      const item = Items.byId(args.itemId);
+      if (!item || item.kind !== 'combat' || !state.inventory[item.id]) throw new Error('You do not have that potion.');
+      action = { move: 'item', item };
+    }
+    Battle.move(state.battle, action, rng);
+    if (action.item) {
+      state.inventory[action.item.id] -= 1;
+      if (!state.inventory[action.item.id]) delete state.inventory[action.item.id];
+    }
+    if (state.battle.over !== 'won') return;
+    const { stage, team } = state.battle;
+    const won = Battle.rewards(stage);
+    state.gold += won.gold;
+    if (won.item) addItem(state, won.item);
+    for (const member of team) {
+      const ch = state.characters.find((c) => c.id === member.id);
+      if (ch) gainXp(ch, findCard(state, ch.cardId), won.xp, rng);
+    }
+    state.stage = Math.max(state.stage, stage);
+    counted(state, 'wins');
+  }
+
+  function claim(state, questId) {
+    const quest = Quests.QUESTS.find((q) => q.id === questId);
+    const at = quest && Quests.progress(state, quest);
+    if (!at || !at.ready) throw new Error('That quest is not finished.');
+    state.gold += at.gold;
+    if (quest.item) addItem(state, quest.item);
+    state.claimed[quest.id] = (state.claimed[quest.id] || 0) + 1;
+    return `${quest.name}: ${at.gold} gold claimed.`;
   }
 
   // Each nature has one favourite flavor, worth double.
@@ -235,6 +305,7 @@
   function useItem(state, itemId, characterId, rng, newId, now) {
     const item = Items.byId(itemId);
     if (!item || !state.inventory[itemId]) throw new Error('You do not have that item.');
+    if (item.kind === 'combat') throw new Error('Use that during a fight.');
     let message;
     if (item.effect === 'pack' || item.effect === 'rarepack') {
       if (!state.cards.length) throw new Error('Make a card first.');
@@ -256,10 +327,12 @@
         // A close bond adds up to 50% more experience.
         const xp = Math.round(item.xp * (loved ? 2 : 1) * (1 + ch.bond / 200));
         gainXp(ch, card, xp, rng);
+        counted(state, 'fed');
         message = `${card.name} ${loved ? 'loved' : 'ate'} the ${item.name}: +${xp} XP.`;
       } else if (item.kind === 'gift') {
         if (ch.bond >= MAX_BOND) throw new Error(`Your bond with ${card.name} is already full.`);
         ch.bond = Math.min(MAX_BOND, ch.bond + item.bond);
+        counted(state, 'gifted');
         message = `${card.name} liked the ${item.name}. Bond ${ch.bond}/${MAX_BOND}.`;
       } else if (item.effect === 'level') {
         if (ch.level >= MAX_LEVEL) throw new Error(`${card.name} is already at the top level.`);
@@ -345,12 +418,16 @@
       if (owned) state.inventory[item.id] = owned;
     }
     state.town = Town.normalize(raw.town, state.characters.map((c) => c.id));
+    // A fight in progress is not restored: it costs nothing to start again.
+    state.stage = count(raw.stage);
+    for (const name of TALLIES) if (count((raw.tally || {})[name])) state.tally[name] = raw.tally[name];
+    for (const q of Quests.QUESTS) if (count((raw.claimed || {})[q.id])) state.claimed[q.id] = raw.claimed[q.id];
     const met = raw.encounter;
     if (met && findCard(state, met.cardId)) state.encounter = { cardId: met.cardId, serial: count(met.serial) };
     return state;
   }
 
-  const api = { townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
+  const api = { battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, deleteCard, draw, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);
