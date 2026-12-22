@@ -1,5 +1,5 @@
-# Builds every download and checks that they start. A version tag also makes a
-# draft release, which stays private until someone publishes it.
+# Builds every download and checks that they start. For a version tag it also
+# attaches them to that tag's release, making a draft release if there is none.
 name: Packages
 
 on:
@@ -116,10 +116,14 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Create the draft release
+      - name: Attach the downloads to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
           (cd dist && sha256sum -- * > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Offline Waifu Life $GITHUB_REF_NAME" --notes-file packaging/release-notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Offline Waifu Life $GITHUB_REF_NAME" --notes-file packaging/release-notes.md
+          fi
