@@ -31,7 +31,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null, battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, inventory: {}, town: null, freeTown: null, battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -200,14 +200,31 @@
       if (!state.town) state.town = Town.found(rng);
       return '';
     }
+    // Free building is a town of its own: no gold, days, quests or missions.
+    if (action.startsWith('free')) {
+      if (action === 'freeReset') {
+        state.freeTown = null;
+        return '';
+      }
+      const free = state.freeTown || Town.blank();
+      if (action === 'freePaint') Town.paint(free, args.index, args.type);
+      else if (action === 'freeRename') Town.rename(free, args.name);
+      else if (action === 'freeMoveIn') Town.moveIn(free, args.index, args.characterId, state.characters);
+      else if (action === 'freeMoveOut') Town.moveOut(free, args.characterId);
+      else throw new Error('Unknown action.');
+      state.freeTown = free;
+      return '';
+    }
     const town = state.town;
     if (!town) throw new Error('There is no town yet.');
     if (action === 'build') {
-      Town.build(town, args.index, args.type);
+      Town.build(town, args.index, args.type, state);
       counted(state, 'built');
     }
     else if (action === 'upgrade') Town.upgrade(town, args.index);
-    else if (action === 'clearPlot') Town.clear(town, args.index);
+    else if (action === 'clearPlot') Town.clear(town, args.index, state);
+    else if (action === 'moveIn') Town.moveIn(town, args.index, args.characterId, state.characters);
+    else if (action === 'moveOut') Town.moveOut(town, args.characterId);
     else if (action === 'harvest') {
       const ripe = Town.ripe(town).length;
       const said = Town.harvest(state, args.index, rng);
@@ -478,6 +495,7 @@
       if (owned) state.inventory[item.id] = owned;
     }
     state.town = Town.normalize(raw.town, state.characters.map((c) => c.id));
+    state.freeTown = Town.normalizeFree(raw.freeTown, state.characters.map((c) => c.id));
     state.battle = Battle.normalize(raw.battle);
     if (raw.place) setPlace(state, raw.place.view, raw.place.viewing);
     state.stage = count(raw.stage);

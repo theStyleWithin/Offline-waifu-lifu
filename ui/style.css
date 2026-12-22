@@ -105,3 +105,8 @@ button.guest:hover, button.guest:focus-visible { background: #25213a; }
 .guest .level { background: #2f7cf6; color: #fff; border-radius: 6px; padding: 1px 6px; font-size: 13px; }
 .guest small { color: #aaa3c2; font-size: 14px; }
 .guest small b { color: var(--rarity); }
+.resident { display: flex; align-items: center; gap: 6px; }
+.resident img { width: 30px; height: 40px; object-fit: cover; border-radius: 6px; flex: none; }
+.resident button:first-of-type { flex: 1; text-align: left; }
+.map .home { pointer-events: none; }
+.brushes button { padding: 5px 9px; font-size: 13px; }

@@ -60,6 +60,9 @@ The **Hotel** is where the characters you have kept rest, listed with their
 levels and stats. Search, filter and sort them, and click one to visit, feed,
 give gifts or release.
 
+Under **Town** you can buy homes with gold and move your characters into them.
+**Free Build** is a separate town where everything is free.
+
 In the Card Maker, **Copy** puts a card in another profile and keeps it here.
 **Move** takes the card, and the characters collected from it, to the other one.
 

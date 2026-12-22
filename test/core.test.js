@@ -508,3 +508,50 @@ test('a blurred name stays blurred through hiding, playing and a restart', () =>
   profiles.setBlurred(id, false);
   assert.strictEqual(new Profiles(dir).list()[0].blurred, false);
 });
+
+test('homes cost gold, hold a few characters and give half back', () => {
+  const store = fighterStore();
+  store.act('foundTown');
+  const empty = store.state.town.tiles.findIndex((t) => !t);
+  const other = store.state.town.tiles.findIndex((t, i) => !t && i !== empty);
+  const [first] = store.state.characters;
+  store.state.gold = 19999;
+  assert.throws(() => store.act('build', { index: empty, type: 'castle' }), /20000 gold/);
+  store.state.gold = 1000;
+  store.act('build', { index: empty, type: 'rv' });
+  assert.strictEqual(store.state.gold, 800);
+  assert.throws(() => store.act('upgrade', { index: empty }), /cannot/);
+  store.act('moveIn', { index: empty, characterId: first.id });
+  assert.throws(() => store.act('moveIn', { index: empty, characterId: 'nobody' }), /Choose/);
+  store.act('build', { index: other, type: 'cottage' });
+  store.act('moveIn', { index: other, characterId: first.id });
+  assert.deepStrictEqual(store.state.town.tiles[empty].residents, []);
+  assert.deepStrictEqual(new Store(store.dir).state.town.tiles[other].residents, [first.id]);
+  store.act('release', { id: first.id });
+  assert.deepStrictEqual(store.state.town.tiles[other].residents, []);
+  const gold = store.state.gold;
+  store.act('clearPlot', { index: other });
+  assert.strictEqual(store.state.gold, gold + 300);
+});
+
+test('free building costs nothing and stays apart from the town', () => {
+  const store = fighterStore();
+  store.act('foundTown');
+  const before = structuredClone(store.state);
+  const [first] = store.state.characters;
+  store.act('freePaint', { index: 0, type: 'castle' });
+  store.act('freeMoveIn', { index: 0, characterId: first.id });
+  store.act('freePaint', { index: 1, type: 'tower' });
+  store.act('freePaint', { index: 1, type: 'tower' });
+  store.act('freeRename', { name: 'Perfect' });
+  assert.strictEqual(store.state.gold, before.gold);
+  assert.deepStrictEqual(store.state.town, before.town);
+  assert.deepStrictEqual(store.state.tally, before.tally);
+  assert.strictEqual(store.state.freeTown.tiles[1].level, 2);
+  assert.deepStrictEqual(new Store(store.dir).state.freeTown, store.state.freeTown);
+  assert.throws(() => store.act('freePaint', { index: 2, type: 'nonsense' }), /cannot/);
+  store.act('freePaint', { index: 0, type: '' });
+  assert.strictEqual(store.state.freeTown.tiles[0], null);
+  store.act('freeReset');
+  assert.strictEqual(store.state.freeTown, null);
+});
