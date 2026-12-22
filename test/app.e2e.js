@@ -68,6 +68,12 @@ async function open(errors) {
   await page.locator('strong.blurred').waitFor();
   assert.strictEqual(await page.getByRole('button', { name: /Tester/ }).count(), 0);
   if (shots) await page.screenshot({ path: path.join(shots, 'blurred.png') });
+  // A hidden user can be opened from here, and stays hidden.
+  await page.getByRole('button', { name: 'Open hidden user 1' }).click();
+  await page.getByText('You have no cards yet').waitFor();
+  await page.getByRole('button', { name: 'Switch profile' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: 'Hidden users' }).click();
   await page.getByRole('button', { name: 'Show the name of hidden user 1' }).click();
   await page.getByRole('button', { name: 'Unhide Tester' }).click();
   await page.getByText('Nobody is hidden').waitFor();
