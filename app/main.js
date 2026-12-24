@@ -158,6 +158,30 @@ app.whenReady().then(() => {
     return pick.canceled ? null : target.restore(pick.filePaths[0]);
   });
 
+  const cardFiles = [{ name: 'Cards', extensions: ['owlcards'] }];
+  handle('exportCards', async (ids) => {
+    const source = current();
+    const pick = await dialog.showSaveDialog(window, { defaultPath: 'my-cards.owlcards', filters: cardFiles });
+    return pick.canceled ? null : source.exportCards(pick.filePath, Array.isArray(ids) ? ids : null);
+  });
+  // Several files can be picked at once. One that cannot be read does not stop the rest.
+  handle('importCards', async () => {
+    const target = current();
+    const pick = await dialog.showOpenDialog(window, { properties: ['openFile', 'multiSelections'], filters: cardFiles });
+    if (pick.canceled) return null;
+    const total = { added: 0, skipped: 0, failed: [] };
+    for (const file of pick.filePaths) {
+      try {
+        const { added, skipped } = target.importCards(file);
+        total.added += added;
+        total.skipped += skipped;
+      } catch (error) {
+        total.failed.push(`${path.basename(file)}: ${error.message}`);
+      }
+    }
+    return { ...total, state: target.state };
+  });
+
   const gameFiles = [{ name: 'Story game', extensions: ['owlstory'] }];
   handle('exportStory', async (id) => {
     const source = current();

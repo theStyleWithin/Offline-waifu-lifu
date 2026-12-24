@@ -1247,3 +1247,30 @@ test('the menu keeps the order it is dragged into', () => {
   assert.deepStrictEqual(store.state.menu, ['games', 'swiper']);
   assert.deepStrictEqual(new Store(store.dir).state.menu, ['games', 'swiper']);
 });
+
+test('cards go to another game in a file, all of them or a chosen few', () => {
+  const from = new Store(tmp());
+  from.act('folderNew', { area: 'cards', name: 'Favorites' });
+  add(from, { name: 'Mira', series: 'Moon', tags: 'blue' });
+  add(from, { name: 'Sol' });
+  const [mira, sol] = from.state.cards;
+  from.act('folderPut', { area: 'cards', id: mira.id, folder: from.state.folders.cards[0].id });
+  const dir = tmp(), all = path.join(dir, 'all.owlcards'), one = path.join(dir, 'one.owlcards');
+  assert.strictEqual(from.exportCards(all), 2);
+  assert.strictEqual(from.exportCards(one, [sol.id]), 1);
+  const to = new Store(tmp());
+  assert.deepStrictEqual(to.importCards(one), { added: 1, skipped: 0 });
+  assert.deepStrictEqual(to.importCards(all), { added: 1, skipped: 1 });
+  const got = new Store(to.dir).state;
+  const copy = got.cards.find((c) => c.id === mira.id);
+  assert.deepStrictEqual([copy.name, copy.series, copy.tags, got.folders.cards[0].name, copy.folder],
+    ['Mira', 'Moon', ['blue'], 'Favorites', got.folders.cards[0].id]);
+  assert.ok(fs.readFileSync(to.artPath(copy.art)).equals(PNG));
+  // A file that is cut short, or is something else, changes nothing.
+  const fresh = new Store(tmp());
+  fs.writeFileSync(one, `${fs.readFileSync(all, 'utf8').split('\n').slice(0, 2).join('\n')}\n`);
+  assert.throws(() => fresh.importCards(one), /cut short/);
+  fs.writeFileSync(one, 'not cards');
+  assert.throws(() => fresh.importCards(one), /damaged|not a card file/);
+  assert.deepStrictEqual([fresh.state.cards.length, fs.readdirSync(fresh.artDir).length], [0, 0]);
+});
