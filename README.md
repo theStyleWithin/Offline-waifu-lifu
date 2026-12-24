@@ -128,7 +128,9 @@ In the Card Maker, **Copy** puts a card in another profile and keeps it here.
 9. **Quests**: no timers, nothing expires.
 10. **Prize Wheels**: spend gold on spins, with the odds shown, and claim one free
     reward a day.
-11. **Backup**: save everything, pictures included, to one file.
+11. **Backup**: save everything, pictures included, to one file. Or export just
+    your cards (all of them, or the ones you tick in the Card Maker) and import
+    one or several of those files into any profile, on this computer or another.
 
 Only use pictures you have the right to use, especially if you share a backup.
 

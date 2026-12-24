@@ -123,6 +123,23 @@
     state.ahead = state.ahead.filter((met) => met.cardId !== id);
   }
 
+  // Takes in a card from a card file. One that is already here is left alone.
+  // `folder` is the name of the folder it was in, matched by name or made.
+  function importCard(state, card, folder, newId, now) {
+    const id = ID.test(card.id || '') ? card.id : newId();
+    if (findCard(state, id)) return false;
+    const fields = cardFields(card);
+    const name = text(folder, 40);
+    let held = name && state.folders.cards.find((f) => f.name === name);
+    if (name && !held && state.folders.cards.length < MAX_FOLDERS) {
+      held = { id: newId(), name };
+      state.folders.cards.push(held);
+    }
+    state.cards.push({ id, ...fields, minted: 0, createdAt: count(card.createdAt) || now,
+      ...(card.blurred === true && { blurred: true }), ...(held && { folder: held.id }) });
+    return true;
+  }
+
   // Sends a card from one game to another. A copy is just the card, so the other
   // player meets it fresh. A move takes the characters collected from it too.
   function sendCard(from, to, id, move) {
@@ -961,7 +978,7 @@
   // Every picture file the save points at.
   const artNames = (state) => [...new Set([...state.cards.map((c) => c.art), ...Story.pictures(state.stories)])];
 
-  const api = { arrangeMenu, arrangeAction, tagCard, inFolder, matches, MAX_FOLDERS, gameAction, MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
+  const api = { importCard, arrangeMenu, arrangeAction, tagCard, inFolder, matches, MAX_FOLDERS, gameAction, MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

@@ -16,6 +16,8 @@ const cardFilters = { search: '', series: '' };
 // The folder being looked in: '' is everything, 'none' is what is in no folder.
 const openFolder = { cards: '', characters: '' };
 const hotelFilters = { ...filters, sort: 'level' };
+// The cards ticked for export, or null when not choosing.
+let exporting = null;
 const $ = (selector) => document.querySelector(selector);
 
 // Builds elements with textContent only, so card text is never read as markup.
@@ -359,6 +361,34 @@ const makerCard = (redraw) => (c) => {
   return movable(node, 'cards', c, redraw, c.name);
 };
 
+// Saves the chosen cards, or all of them, to one file.
+async function exportCards(ids) {
+  try {
+    say('');
+    const sent = await game.exportCards(ids);
+    if (sent === null) return;
+    exporting = null;
+    render();
+    say(`Exported ${sent} card${sent === 1 ? '' : 's'}.`);
+  } catch (error) {
+    say(error.message);
+  }
+}
+
+async function importCards() {
+  try {
+    say('');
+    const got = await game.importCards();
+    if (!got) return;
+    ({ state } = got);
+    render();
+    say([`Imported ${got.added} card${got.added === 1 ? '' : 's'}.`,
+      got.skipped ? `${got.skipped} already here.` : '', ...got.failed].filter(Boolean).join(' '));
+  } catch (error) {
+    say(error.message);
+  }
+}
+
 const views = {
   // Settings draws itself; drawing again leaves it as it is.
   settings: () => [...$('#view').children],
@@ -565,13 +595,42 @@ const views = {
     fields.series.setAttribute('list', 'series-names');
     form.append(el('datalist', { id: 'series-names' }, ...seriesList().map((s) => el('option', { value: s }))));
     const holder = el('div');
+    // What the search, series and folder leave on screen.
+    let shown = [];
+    const tools = el('div', { className: 'filters' });
+    const drawTools = () => {
+      if (!exporting) {
+        const all = button('Export all cards', () => exportCards(null));
+        const some = button('Choose cards to export', () => { exporting = new Set(); draw(); drawTools(); });
+        all.disabled = some.disabled = !state.cards.length;
+        tools.replaceChildren(all, some, button('Import cards', importCards));
+        return;
+      }
+      const send = button(`Export ${exporting.size} chosen`, () => exportCards([...exporting]), 'primary');
+      send.disabled = !exporting.size;
+      tools.replaceChildren(send,
+        button('Choose all shown', () => { for (const c of shown) exporting.add(c.id); draw(); drawTools(); }),
+        button('Choose none', () => { exporting.clear(); draw(); drawTools(); }),
+        button('Cancel export', () => { exporting = null; draw(); drawTools(); }));
+    };
+    // While choosing, each card gets a tick box.
+    const choosable = (make) => (c) => {
+      const node = make(c);
+      if (!exporting) return node;
+      const tick = el('input', { type: 'checkbox', checked: exporting.has(c.id), ariaLabel: `Export ${c.name}` });
+      tick.dataset.key = `export-${c.id}`;
+      tick.onchange = () => { if (tick.checked) exporting.add(c.id); else exporting.delete(c.id); drawTools(); };
+      node.querySelector('.body').prepend(el('label', { className: 'tick' }, tick, 'Export this card'));
+      return node;
+    };
     const draw = () => {
       const grid = el('div', { className: 'grid' });
       const bar = folderBar('cards', draw);
       const fill = () => {
         const needle = cardFilters.search.trim().toLowerCase();
-        grid.replaceChildren(...state.cards.filter((c) => Core.inFolder(c, openFolder.cards)
-          && (!cardFilters.series || c.series === cardFilters.series) && (!needle || Core.matches(c, needle))).map(makerCard(draw)));
+        shown = state.cards.filter((c) => Core.inFolder(c, openFolder.cards)
+          && (!cardFilters.series || c.series === cardFilters.series) && (!needle || Core.matches(c, needle)));
+        grid.replaceChildren(...shown.map(choosable(makerCard(draw))));
       };
       const search = el('input', { name: 'search', placeholder: 'Search your cards', value: cardFilters.search, ariaLabel: 'Search your cards' });
       const controls = el('div', { className: 'filters' }, search, seriesFilter(cardFilters));
@@ -580,7 +639,8 @@ const views = {
       holder.replaceChildren(bar, controls, grid);
     };
     if (state.cards.length) draw();
-    return [el('h2', { textContent: card.id ? `Edit ${card.name}` : 'Card Maker' }), sendPanel(), form, holder];
+    drawTools();
+    return [el('h2', { textContent: card.id ? `Edit ${card.name}` : 'Card Maker' }), sendPanel(), form, tools, holder];
   },
 
   backup() {
@@ -598,6 +658,9 @@ const views = {
             if (restored) { state = restored; editing = null; render(); say('Backup restored.'); }
           } catch (error) { say(error.message); }
         })),
+      el('h3', { textContent: 'Cards only' }),
+      el('p', { textContent: 'One file with the cards you made and their pictures, for another profile, game or computer. Importing adds them to the cards already here. To export only some, choose them in the Card Maker.' }),
+      el('div', { className: 'filters' }, button('Export all cards', () => exportCards(null)), button('Import cards', importCards)),
     ];
   },
 };
@@ -654,6 +717,7 @@ function remember() {
 function show(name) {
   stackStop();
   view = name;
+  exporting = null;
   editing = null;
   sending = null;
   say('');
@@ -665,6 +729,7 @@ function show(name) {
 function enter(loaded) {
   ({ state, day } = loaded);
   session = loaded.profile;
+  exporting = null;
   editing = null;
   sending = null;
   tab = 'food';

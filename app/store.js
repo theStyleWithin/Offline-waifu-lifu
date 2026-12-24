@@ -9,6 +9,33 @@ const { storyText } = require('./vnimport');
 
 const MAX_ART_BYTES = 20 * 1024 * 1024;
 const MAX_GAME_BYTES = 300 * 1024 * 1024;
+// One line of a card file holds one card, so this is room for its largest picture.
+const MAX_CARD_LINE = 30 * 1024 * 1024;
+
+// The lines of a file, read a piece at a time: a big collection is more than
+// will fit in one string.
+function* lines(source) {
+  const file = fs.openSync(source, 'r');
+  try {
+    const piece = Buffer.alloc(1 << 20);
+    let held = [], size = 0;
+    for (let got = fs.readSync(file, piece); got; got = fs.readSync(file, piece)) {
+      let from = 0;
+      for (let end = piece.indexOf(10); end >= 0 && end < got; end = piece.indexOf(10, from)) {
+        yield Buffer.concat([...held, piece.subarray(from, end)]).toString('utf8');
+        held = [];
+        size = 0;
+        from = end + 1;
+      }
+      held.push(Buffer.from(piece.subarray(from, got)));
+      size += got - from;
+      if (size > MAX_CARD_LINE) throw new Error('That is not a card file from here.');
+    }
+    if (size) yield Buffer.concat(held).toString('utf8');
+  } finally {
+    fs.closeSync(file);
+  }
+}
 
 function imageType(b) {
   if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return 'png';
@@ -225,6 +252,70 @@ class Store {
       for (const name of renamed.values()) fs.rmSync(path.join(this.artDir, name), { force: true });
       throw error;
     }
+  }
+
+  // One file of cards and their pictures, without the rest of the game. `ids`
+  // picks some of them; left out, every card goes. Answers with how many went.
+  exportCards(target, ids) {
+    const wanted = ids ? new Set(ids) : null;
+    const cards = this.state.cards.filter((c) => !wanted || wanted.has(c.id));
+    if (!cards.length) throw new Error('There are no cards to export.');
+    // Written beside the target first, so a failure leaves no half a file.
+    const temp = `${target}.part`;
+    try {
+      fs.writeFileSync(temp, `${JSON.stringify({ format: 'owl-cards', version: 1, count: cards.length })}\n`);
+      for (const { minted, folder, ...card } of cards) {
+        const file = path.join(this.artDir, card.art);
+        if (!fs.existsSync(file)) throw new Error(`The picture for ${card.name} is missing.`);
+        const held = this.state.folders.cards.find((f) => f.id === folder);
+        fs.appendFileSync(temp, `${JSON.stringify({ card, folder: held ? held.name : '', art: fs.readFileSync(file).toString('base64') })}\n`);
+      }
+      fs.renameSync(temp, target);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
+    return cards.length;
+  }
+
+  // Adds the cards in a card file to this game. The file may come from anyone,
+  // and either all of it is taken in or none of it.
+  importCards(source) {
+    const refuse = () => new Error('That is not a card file from here.');
+    const parse = (line) => {
+      try {
+        return JSON.parse(line);
+      } catch {
+        throw new Error('That card file is damaged or is not from here.');
+      }
+    };
+    const next = structuredClone(this.state);
+    const written = [];
+    let header = null, seen = 0, added = 0;
+    try {
+      for (const line of lines(source)) {
+        if (!header) {
+          header = parse(line);
+          if (!header || header.format !== 'owl-cards' || header.version !== 1) throw refuse();
+          continue;
+        }
+        const item = parse(line);
+        if (!item || !item.card) throw refuse();
+        seen += 1;
+        if (next.cards.some((c) => c.id === item.card.id)) continue;
+        const art = this.addArt(Buffer.from(String(item.art || ''), 'base64'));
+        written.push(art);
+        core.importCard(next, { ...item.card, art }, item.folder, () => crypto.randomUUID(), this.now());
+        added += 1;
+      }
+      if (!header) throw refuse();
+      if (seen !== header.count) throw new Error('That card file is cut short.');
+      this.state = next;
+      this.write();
+    } catch (error) {
+      for (const name of written) fs.rmSync(path.join(this.artDir, name), { force: true });
+      throw error;
+    }
+    return { added, skipped: seen - added };
   }
 
   // One file holding the save and every picture.

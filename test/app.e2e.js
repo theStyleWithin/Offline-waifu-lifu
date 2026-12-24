@@ -578,6 +578,28 @@ async function open(errors) {
   await page.getByRole('button', { name: 'My Party' }).click();
   await page.getByRole('button', { name: 'Save game' }).click();
   await page.getByText('Game saved for Tester').waitFor();
+  // Cards go out to a file and come back into a new profile's Card Maker.
+  const cardFile = path.join(data, 'chosen.owlcards');
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file, file] });
+  }, cardFile);
+  await page.getByRole('button', { name: 'Card Maker', exact: true }).click();
+  await page.getByRole('button', { name: 'Choose cards to export' }).click();
+  await page.getByRole('button', { name: 'Choose all shown' }).click();
+  if (shots) await page.screenshot({ path: path.join(shots, 'export.png'), fullPage: true });
+  await page.getByRole('button', { name: /^Export \d+ chosen/ }).click();
+  await page.getByText(/^Exported \d+ card/).waitFor();
+  const moved = fs.readFileSync(cardFile, 'utf8').trim().split('\n').length - 1;
+  await page.evaluate(async () => { await game.leave(); enter(await game.createProfile('Fresh start')); show('cards'); });
+  await page.getByRole('button', { name: 'Import cards' }).click();
+  await page.getByText(`Imported ${moved} card${moved === 1 ? '' : 's'}. ${moved} already here.`).waitFor();
+  await page.evaluate(async () => { await game.leave(); });
+  await app.close();
+  ({ app, page } = await open(errors));
+  await page.getByRole('button', { name: /^Continue as/ }).waitFor();
+  await page.evaluate(async () => { enter(await game.openProfile((await game.profiles()).find((p) => p.name === 'Tester').id)); });
+
   // The menu is dragged into another order, and keeps it.
   const menu = () => page.locator('nav button[data-view]').evaluateAll((all) => all.map((b) => b.dataset.view));
   await page.locator('nav button[data-view="games"]').dragTo(page.locator('nav button[data-view="swiper"]'));
