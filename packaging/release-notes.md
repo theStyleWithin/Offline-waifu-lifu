@@ -12,6 +12,27 @@
 
 **Updating:** your profiles, cards and town carry over. Saving a backup first is still a good idea.
 
+## Installing on Switch
+
+Unzip to the **top level** of your SD card, not inside another folder. You should end up with exactly this:
+
+```
+SD card
+└── switch
+    └── OfflineWaifuLife
+        ├── OfflineWaifuLife.nro
+        ├── chromium-full.ext4
+        ├── programs.txt
+        ├── card-art/
+        └── Downloads/
+```
+
+Then hold **R** while starting an installed game, and open Offline Waifu Life from the Homebrew Menu.
+
+- **Google opens instead of the game:** `programs.txt` is missing from the `OfflineWaifuLife` folder.
+- **It says it cannot use `chromium-full.ext4`:** the files are in the wrong place, often one `switch` folder too deep.
+- **Updating:** replace the files and keep the folder. `profile.ext4` in it holds your saves.
+
 ## Downloads
 
 | System | Download |
