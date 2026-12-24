@@ -1,6 +1,6 @@
 # Unmaintained by the author. Anyone may publish this on the AUR and look after it.
 pkgname=offline-waifu-life-git
-pkgver=3.0.0
+pkgver=3.1.0
 pkgrel=1
 pkgdesc="Offline gacha game with no money in it, where you make every card"
 arch=('x86_64' 'aarch64')

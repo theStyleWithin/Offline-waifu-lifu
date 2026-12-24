@@ -1,26 +1,16 @@
 **An offline gacha game with no money in it.** No accounts, no tracking, nothing to buy. You start with no cards and make your own.
 
-## What's new in 3.0
+## What's new in 3.1
 
-**Games against your characters**
-- Chess, checkers, solitaire and Chinese checkers. Winning pays gold, playing raises their affection, and losing gets you called a loser.
-- **Waifu Stack-Off:** a two-minute falling-block race for the high score, with banter.
-- **Save** keeps your place and **Exit** leaves, so you can switch games and come back.
+**Take your cards with you**
+- **Export cards** saves the cards you made, with their pictures, to one `.owlcards` file. Export them all, or tick the ones you want.
+- **Import cards** adds one or several of those files to any profile, on this computer or another. Cards you already have are skipped.
+- Find both in the Card Maker and on the Backup screen.
 
-**Mouse, keyboard and controller**
-- Drag or click to move pieces, or play from the keyboard or a game controller.
-- The controller also moves around the app, and stays inside a game, story or visual novel until you leave it.
+**PS4 and Switch**
+- Both console packages now carry 3.1. The Switch version draws its own keyboard for every text box.
 
-**Make it yours**
-- Dark or light background and eight colors.
-- Drag the menu buttons into any order. **Settings** is now in the menu too.
-- Keep several parties and drag parties and characters into the order you like.
-- Drag cards to reorder them, file them in folders, and tag them by series and keyword, then search by either.
-
-**Fixes**
-- Hidden users now have an **Open** button.
-
-**Updating from 0.1.0 or 0.2.0:** your profiles, cards and town carry over. Saving a backup first is still a good idea.
+**Updating:** your profiles, cards and town carry over. Saving a backup first is still a good idea.
 
 ## Downloads
 
@@ -33,6 +23,8 @@
 | Other Linux | `.tar.gz` |
 | Windows installer | `setup.exe` |
 | Windows, no install | `portable.exe` |
+| PS4 (homebrew) | `OfflineWaifuLife-PS4-v1.02.pkg` |
+| Switch (homebrew) | `OfflineWaifuLife.zip` |
 
 `x86_64`, `x64` or `amd64` is for ordinary PCs; `arm64` or `aarch64` is for ARM. Only the x86-64 Linux packages are tested by starting them.
 

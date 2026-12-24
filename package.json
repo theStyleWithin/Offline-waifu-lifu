@@ -1,7 +1,7 @@
 {
   "name": "offline-waifu-life",
   "productName": "Offline Waifu Life",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "An offline gacha game with no money in it. Make your own characters, collect them, build a town and battle.",
   "private": true,
   "main": "app/main.js",
