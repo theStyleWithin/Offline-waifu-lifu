@@ -323,10 +323,25 @@ async function open(errors) {
   await page.getByRole('heading', { name: /Mira #1 · Lv/ }).waitFor();
   await page.getByRole('button', { name: 'Town', exact: true }).click();
   await page.getByText('Day 1', { exact: true }).waitFor();
-  // Build on the first empty plot.
-  await page.getByRole('button', { name: /^Plot .*: empty$/ }).first().click({ force: true });
-  await page.getByRole('button', { name: /House · 20 supplies/ }).click();
+  // Build on the first empty plot with a controller. A plot is a drawing rather than
+  // a button, and pressing A on one once stopped the controller being read.
+  await page.evaluate(() => {
+    window.pad.buttons.forEach((b) => { b.pressed = false; });
+    navigator.getGamepads = () => [window.pad];
+    window.dispatchEvent(new Event('gamepadconnected'));
+  });
+  const pressA = async () => {
+    await page.evaluate(() => { window.pad.buttons[0].pressed = true; });
+    await page.waitForTimeout(80);
+    await page.evaluate(() => { window.pad.buttons[0].pressed = false; });
+    await page.waitForTimeout(80);
+  };
+  await page.getByRole('button', { name: /^Plot .*: empty$/ }).first().focus();
+  await pressA();
+  await page.getByRole('button', { name: /House · 20 supplies/ }).focus();
+  await pressA();
   await page.getByText('House · level 1').waitFor();
+  await page.evaluate(() => { navigator.getGamepads = () => []; });
   if (shots) await page.screenshot({ path: path.join(shots, 'town.png') });
   // Story: blank and unplayable, then three cards, a line of dialogue, and a walk.
   await page.getByRole('button', { name: 'Story', exact: true }).click();
