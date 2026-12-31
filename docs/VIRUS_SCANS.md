@@ -8,6 +8,7 @@ Every file offered for download can be checked before you run it. These are the 
 | File | Version | Engines that flagged it | Scanned | SHA-256 |
 |---|---|---|---|---|
 | `OfflineWaifuLife-native-0.4-PS4.zip` | C++ 0.4, PS4 | 0 of 60 | 2026-12-31 | [`d789673c0fcc6e0f3b9627686236667b2d4b1142824c2d110db307c72f91c681`](https://www.virustotal.com/gui/file/d789673c0fcc6e0f3b9627686236667b2d4b1142824c2d110db307c72f91c681) |
+| `OfflineWaifuLife-native-0.4-linux-x86_64.tar.gz` | C++ 0.4, Linux | 0 of 63 | 2026-12-31 | [`edc83f5d542d2dc771d861352b1cab2611a734e9bc3df0302581824a2a08e6dc`](https://www.virustotal.com/gui/file/edc83f5d542d2dc771d861352b1cab2611a734e9bc3df0302581824a2a08e6dc) |
 
 ## C++ 0.4: waiting to be scanned
 
@@ -16,7 +17,6 @@ These 0.4 builds do not have a result of their own yet. A row moves to the resul
 | File | For | Result | SHA-256 |
 |---|---|---|---|
 | `OfflineWaifuLife-native-0.4-x86_64.AppImage` | Linux | not scanned yet | `ade317ce871aa7d9441da8a32a61899b27c45166ba23e764a017d44381164bd7` |
-| `OfflineWaifuLife-native-0.4-linux-x86_64.tar.gz` | Linux | not scanned yet | `edc83f5d542d2dc771d861352b1cab2611a734e9bc3df0302581824a2a08e6dc` |
 | `OfflineWaifuLifeNative.nro` | Switch | not scanned yet | `88c3426f9b8e15b8eb99862c9032153714ce2afe53c3c421b755eaf9754abcb7` |
 | `OfflineWaifuLife-native-0.4-PS4.pkg` | PS4, the file inside the zip | inside the scanned zip | `e45e2483078bd08b487cbdca272f10739bf5334bd6aec93d4f93fa794f72c96d` |
 
