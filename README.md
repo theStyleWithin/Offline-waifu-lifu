@@ -6,6 +6,43 @@ A card collecting game that runs on your own computer. No account, no internet
 connection, no shop that takes money. It ships with no cards and no art: you
 make every card and add your own pictures. (The name is a working title.)
 
+## Announcement: the game is moving to C++
+
+Offline Waifu Life is being rebuilt in C++ with SDL2, for **every version**: PC, Nintendo Switch
+and PS4, from one set of source files. It keeps the look of the original: the side menu, the color
+themes, the cards and the angled town.
+
+**Why.** The console versions were the desktop game running inside a web browser engine (chromium-nx
+on the Switch, a web app on the PS4), and the PC version runs on Electron, which brings a browser
+with it too. On the Switch, and also on the PS4, choosing a building in town could freeze the game,
+and the browser made it heavy to download and set up. The C++ version has no browser in it:
+
+| | Version 3.1.0 download | C++ version 0.2 |
+|---|---|---|
+| Switch | about 200 MB | about 9 MB |
+| PS4 | about 660 MB | about 12 MB |
+| Linux AppImage | | about 4 MB |
+
+**Where each version stands.**
+
+| Version | C++ version |
+|---|---|
+| Switch | Version 0.1 runs on a real console and is fast. The restyled 0.2 has not been tried on one yet. |
+| PS4 | Builds, but has not been tried on a console yet. |
+| Linux | Builds and passes a scripted run. |
+| Windows | Not built yet. Keep using 3.1.0. |
+
+**It is not finished.** Profiles, Card Maker (with card import and export), Swiper, Collection and
+Town (building and upgrading) work. My Party, Items, Trader, Farm, Free Build, homes and characters
+in town, Story, Visual Novel, Hotel, Games, Battle, Quests, Prize Wheels, Backup and most of
+Settings are still to come. Until then the full game is version 3.1.0, and the rest of this page
+describes it.
+
+**Your game.** On Linux, the C++ version copies your profiles over the first time it starts and leaves
+the originals as they were. On Switch and PS4 it starts fresh: bring your cards across with
+**Export all cards** in the old version or on your PC, then **Import cards** in the new one (cards
+only, not characters or town). How to build it is in [`native/`](native/README.md).
+
 ## Download
 
 Get the files from the

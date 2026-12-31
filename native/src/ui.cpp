@@ -1,0 +1,420 @@
+#include "ui.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <list>
+#include <map>
+
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "stb_truetype.h"
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_GIF
+#include "stb_image.h"
+
+namespace ui {
+
+static SDL_Renderer* ren;
+static std::vector<unsigned char> fontData[2];
+static stbtt_fontinfo fonts[2];
+static std::string assets;
+static std::map<std::string, SDL_Texture*> sprites;
+static bool waiting = false, moved = false;
+Theme theme;
+const std::vector<std::string> COLORS = {"purple", "pink", "red", "orange", "green", "teal", "blue", "gray"};
+
+struct Glyph { SDL_Texture* tex = nullptr; int w = 0, h = 0, x = 0, y = 0, advance = 0; };
+static std::map<std::pair<int, int>, Glyph> glyphs; // the sign of the size says bold
+
+struct Item { std::string id; SDL_Rect r; bool enabled; };
+static std::vector<Item> items, last;
+static std::string held, screenName;
+static SDL_Rect heldRect{0, 0, 0, 0};
+static Input in;
+
+struct Picture { std::string file; SDL_Texture* tex; int w, h; };
+static std::list<Picture> pictures; // newest first
+static int loads = 0;
+
+static std::string title, typed;
+static int limit = 0;
+static bool open_ = false, shift = true, opened = false;
+
+SDL_Color rgb(unsigned hex, int alpha) {
+  return {static_cast<Uint8>(hex >> 16), static_cast<Uint8>(hex >> 8), static_cast<Uint8>(hex), static_cast<Uint8>(alpha)};
+}
+
+static SDL_Color hsl(double h, double sat, double l) {
+  double c = (1 - std::abs(2 * l - 1)) * sat, x = c * (1 - std::abs(std::fmod(h / 60, 2) - 1)), m = l - c / 2;
+  double r = h < 60 ? c : h < 120 ? x : h < 240 ? 0 : h < 300 ? x : c;
+  double g = h < 60 ? x : h < 180 ? c : h < 240 ? x : 0;
+  double bl = h < 120 ? 0 : h < 180 ? x : h < 300 ? c : x;
+  auto part = [m](double v) { return static_cast<Uint8>((v + m) * 255 + 0.5); };
+  return {part(r), part(g), part(bl), 255};
+}
+
+void setTheme(const std::string& color, bool light) {
+  // Hue and strength of the background, then of the accent, as in the game's style sheet.
+  static const double sets[][5] = {{252, .24, 337, .55, .52}, {330, .30, 330, .60, .48}, {355, .28, 355, .62, .46},
+                                   {24, .32, 22, .80, .38},   {145, .22, 145, .55, .30}, {185, .26, 185, .65, .29},
+                                   {218, .30, 215, .65, .45}, {220, 0, 220, .08, .42}};
+  size_t i = 0;
+  while (i < COLORS.size() && COLORS[i] != color) i++;
+  const double* v = sets[i < COLORS.size() ? i : 0];
+  double h = v[0], s = v[1], ah = v[2], as = v[3], al = v[4];
+  theme.accent = hsl(ah, as, al);
+  if (light) {
+    theme.bg = hsl(h, s, .95), theme.panel = hsl(h, s, .90), theme.card = hsl(h, s, .99), theme.control = hsl(h, s, .99);
+    theme.line = hsl(h, s, .84), theme.border = hsl(h, s, .74), theme.muted = hsl(h, s, .36), theme.text = hsl(h, .30, .12);
+    theme.accentInk = hsl(ah, .70, .36), theme.notice = hsl(ah, .60, .88), theme.gold = rgb(0x7a5200);
+  } else {
+    theme.bg = hsl(h, s, .09), theme.panel = hsl(h, s, .13), theme.card = hsl(h, s, .18), theme.control = hsl(h, s, .20);
+    theme.line = hsl(h, s, .25), theme.border = hsl(h, s, .30), theme.muted = hsl(h, s, .70), theme.text = hsl(h, .30, .94);
+    theme.accentInk = hsl(ah, 1, .78), theme.notice = hsl(ah, .22, .20), theme.gold = rgb(0xffd36b);
+  }
+}
+
+static bool loadFont(int which, const std::string& file) {
+  FILE* f = fopen(file.c_str(), "rb");
+  if (!f) return false;
+  fseek(f, 0, SEEK_END);
+  long size = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  fontData[which].resize(size > 0 ? size : 0);
+  bool ok = size > 0 && fread(fontData[which].data(), 1, size, f) == static_cast<size_t>(size);
+  fclose(f);
+  return ok && stbtt_InitFont(&fonts[which], fontData[which].data(), 0) != 0;
+}
+
+bool init(SDL_Renderer* renderer, const std::string& folder) {
+  ren = renderer;
+  assets = folder;
+  setTheme("purple", false);
+  return loadFont(0, folder + "DejaVuSans.ttf") && loadFont(1, folder + "DejaVuSans-Bold.ttf");
+}
+
+void fill(SDL_Rect r, SDL_Color c) {
+  SDL_SetRenderDrawBlendMode(ren, c.a == 255 ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
+  SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a);
+  SDL_RenderFillRect(ren, &r);
+}
+
+void round(SDL_Rect r, SDL_Color c, int radius) {
+  radius = std::max(0, std::min({radius, r.w / 2, r.h / 2}));
+  fill({r.x, r.y + radius, r.w, r.h - 2 * radius}, c);
+  for (int i = 0; i < radius; i++) {
+    double dy = radius - i - 0.5;
+    int inset = radius - static_cast<int>(std::sqrt(radius * radius - dy * dy) + 0.5);
+    fill({r.x + inset, r.y + i, r.w - 2 * inset, 1}, c);
+    fill({r.x + inset, r.y + r.h - 1 - i, r.w - 2 * inset, 1}, c);
+  }
+}
+
+void box(SDL_Rect r, SDL_Color inside, SDL_Color border, int radius, int width) {
+  round(r, border, radius);
+  round({r.x + width, r.y + width, r.w - 2 * width, r.h - 2 * width}, inside, radius - width);
+}
+
+static int nextCode(const std::string& s, size_t& i) {
+  unsigned char c = s[i++];
+  if (c < 0x80) return c;
+  int extra = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : 1;
+  int code = c & (0x3f >> extra);
+  while (extra-- && i < s.size()) code = (code << 6) | (static_cast<unsigned char>(s[i++]) & 0x3f);
+  return code;
+}
+
+static const Glyph& glyph(int code, int size, bool bold) {
+  const stbtt_fontinfo& font = fonts[bold];
+  auto key = std::make_pair(code, bold ? -size : size);
+  auto found = glyphs.find(key);
+  if (found != glyphs.end()) return found->second;
+  Glyph g;
+  float scale = stbtt_ScaleForPixelHeight(&font, static_cast<float>(size));
+  int advance, bearing, ascent;
+  stbtt_GetCodepointHMetrics(&font, code, &advance, &bearing);
+  stbtt_GetFontVMetrics(&font, &ascent, nullptr, nullptr);
+  g.advance = static_cast<int>(advance * scale + 0.5f);
+  int w = 0, h = 0, xoff = 0, yoff = 0;
+  unsigned char* bits = stbtt_GetCodepointBitmap(&font, 0, scale, code, &w, &h, &xoff, &yoff);
+  if (bits && w && h) {
+    std::vector<Uint32> pixels(w * h);
+    for (int i = 0; i < w * h; i++) pixels[i] = (static_cast<Uint32>(bits[i]) << 24) | 0xffffff;
+    g.tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
+    SDL_UpdateTexture(g.tex, nullptr, pixels.data(), w * 4);
+    SDL_SetTextureBlendMode(g.tex, SDL_BLENDMODE_BLEND);
+    g.w = w;
+    g.h = h;
+    g.x = xoff;
+    g.y = static_cast<int>(ascent * scale + 0.5f) + yoff;
+  }
+  if (bits) stbtt_FreeBitmap(bits, nullptr);
+  return glyphs.emplace(key, g).first->second;
+}
+
+int textWidth(const std::string& s, int size, bool bold) {
+  int w = 0;
+  for (size_t i = 0; i < s.size();) w += glyph(nextCode(s, i), size, bold).advance;
+  return w;
+}
+
+void text(const std::string& s, int x, int y, int size, SDL_Color c, int maxWidth, bool bold) {
+  int at = x;
+  for (size_t i = 0; i < s.size();) {
+    const Glyph& g = glyph(nextCode(s, i), size, bold);
+    if (maxWidth && at + g.advance > x + maxWidth) break;
+    if (g.tex) {
+      SDL_SetTextureColorMod(g.tex, c.r, c.g, c.b);
+      SDL_Rect to{at + g.x, y + g.y, g.w, g.h};
+      SDL_RenderCopy(ren, g.tex, nullptr, &to);
+    }
+    at += g.advance;
+  }
+}
+
+void centered(const std::string& s, SDL_Rect r, int size, SDL_Color c, bool bold) {
+  int w = std::min(textWidth(s, size, bold), r.w - 6);
+  text(s, r.x + (r.w - w) / 2, r.y + (r.h - size) / 2, size, c, r.w - 6, bold);
+}
+
+static const Item* find(const std::vector<Item>& list, const std::string& id) {
+  for (const auto& i : list)
+    if (i.id == id) return &i;
+  return nullptr;
+}
+
+void focus(const std::string& id) { held = id; }
+std::string focused() { return held; }
+
+void begin(const Input& input, const std::string& screen) {
+  in = input;
+  items.clear();
+  loads = 0;
+  waiting = moved = false;
+  if (screen != screenName) {
+    screenName = screen;
+    held.clear();
+    last.clear();
+  }
+}
+
+bool area(const std::string& id, SDL_Rect r, bool enabled) {
+  items.push_back({id, r, enabled});
+  if (!enabled) return false;
+  if (open_ && id.compare(0, 4, "key:") != 0) return false;
+  SDL_Point p{in.x, in.y};
+  bool touched = in.tapped && SDL_PointInRect(&p, &r);
+  if (touched) held = id;
+  if (!touched && !(in.accept && held == id)) return false;
+  // One press does one thing: nothing drawn later in this frame can be set off by it.
+  in.accept = in.tapped = false;
+  return true;
+}
+
+bool loading() { return waiting; }
+void stay() { moved = true; }
+
+bool takeTap(SDL_Rect r, int& x, int& y) {
+  SDL_Point p{in.x, in.y};
+  if (!in.tapped || open_ || !SDL_PointInRect(&p, &r)) return false;
+  x = in.x;
+  y = in.y;
+  in.tapped = false;
+  return true;
+}
+
+void outline(const std::string& id, SDL_Rect r) {
+  if (held != id) return;
+  SDL_Color ring = rgb(0xffd978);
+  fill({r.x - 4, r.y - 4, r.w + 8, 4}, ring);
+  fill({r.x - 4, r.y + r.h, r.w + 8, 4}, ring);
+  fill({r.x - 4, r.y, 4, r.h}, ring);
+  fill({r.x + r.w, r.y, 4, r.h}, ring);
+}
+
+bool button(const std::string& id, SDL_Rect r, const std::string& label, Look look) {
+  bool pressed = area(id, r, look.enabled);
+  bool mine = held == id && look.enabled;
+  if (mine) round({r.x - 3, r.y - 3, r.w + 6, r.h + 6}, rgb(0xffd978), 11);
+  SDL_Color inside = look.primary ? theme.accent : theme.control, border = look.primary ? theme.accent : theme.border;
+  SDL_Color ink = look.primary ? rgb(0xffffff) : theme.text;
+  if (!look.enabled) {
+    auto dim = [](SDL_Color a, SDL_Color b) {
+      return SDL_Color{static_cast<Uint8>((a.r + b.r) / 2), static_cast<Uint8>((a.g + b.g) / 2), static_cast<Uint8>((a.b + b.b) / 2), 255};
+    };
+    inside = dim(inside, theme.bg), border = dim(border, theme.bg), ink = dim(ink, theme.bg);
+  }
+  box(r, inside, border, 8, 1);
+  int icon = look.icon.empty() ? 0 : look.size + 6;
+  int w = std::min(textWidth(label, look.size), r.w - 16 - icon);
+  int x = look.left ? r.x + 10 : r.x + (r.w - w - icon) / 2;
+  if (icon) sprite(look.icon, {x, r.y + (r.h - look.size - 4) / 2, look.size + 4, look.size + 4}, look.enabled ? 255 : 110);
+  text(label, x + icon, r.y + (r.h - look.size) / 2, look.size, ink, r.w - 14 - icon);
+  return pressed;
+}
+
+// Moves to the nearest thing in the pressed direction. It works from where the things
+// were drawn last, so there is never anything it cannot reach.
+void end() {
+  last = items;
+  const Item* from = find(last, held);
+  if (from && !from->enabled) from = nullptr;
+  if (!from) {
+    // What was chosen has gone: take the nearest thing to where it was.
+    int best = 1 << 30;
+    held.clear();
+    for (const auto& i : last) {
+      if (!i.enabled) continue;
+      int d = heldRect.w ? std::abs(i.r.x - heldRect.x) + std::abs(i.r.y - heldRect.y) : 0;
+      if (d < best) best = d, held = i.id;
+    }
+  } else if (!moved && (in.dx || in.dy)) {
+    int x = from->r.x + from->r.w / 2, y = from->r.y + from->r.h / 2, best = 1 << 30;
+    std::string to;
+    for (const auto& i : last) {
+      if (!i.enabled || i.id == held) continue;
+      int ax = i.r.x + i.r.w / 2 - x, ay = i.r.y + i.r.h / 2 - y;
+      int ahead = ax * in.dx + ay * in.dy, aside = std::abs(ax * in.dy) + std::abs(ay * in.dx);
+      if (ahead < 4) continue;
+      int score = ahead + aside * 3;
+      if (score < best) best = score, to = i.id;
+    }
+    if (!to.empty()) held = to;
+  }
+  if (const Item* now = find(last, held)) heldRect = now->r;
+}
+
+// ---- Pictures ----
+
+static SDL_Texture* load(const std::string& file, int& w, int& h) {
+  int sw, sh, n;
+  unsigned char* px = stbi_load(file.c_str(), &sw, &sh, &n, 4);
+  if (!px) return nullptr;
+  // Shrunk before it goes to the screen: a collection of photos would fill the memory.
+  int step = std::max(1, std::max(sw, sh) / 512);
+  w = std::max(1, sw / step);
+  h = std::max(1, sh / step);
+  std::vector<unsigned char> small(static_cast<size_t>(w) * h * 4);
+  for (int y = 0; y < h; y++)
+    for (int x = 0; x < w; x++) SDL_memcpy(&small[(static_cast<size_t>(y) * w + x) * 4], &px[(static_cast<size_t>(y) * step * sw + x * step) * 4], 4);
+  stbi_image_free(px);
+  SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, w, h);
+  if (!tex) return nullptr;
+  SDL_UpdateTexture(tex, nullptr, small.data(), w * 4);
+  SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+  return tex;
+}
+
+void sprite(const std::string& name, SDL_Rect r, int alpha) {
+  auto found = sprites.find(name);
+  if (found == sprites.end()) {
+    int w, h;
+    found = sprites.emplace(name, load(assets + name + ".png", w, h)).first;
+  }
+  if (!found->second) return;
+  SDL_SetTextureAlphaMod(found->second, static_cast<Uint8>(alpha));
+  SDL_RenderCopy(ren, found->second, nullptr, &r);
+}
+
+void picture(const std::string& file, SDL_Rect r, bool cover) {
+  auto it = pictures.begin();
+  while (it != pictures.end() && it->file != file) ++it;
+  if (it == pictures.end()) {
+    // One new picture a frame, so a page of them never stops the buttons working.
+    if (loads++) {
+      waiting = true;
+      centered("...", r, 24, theme.muted);
+      return;
+    }
+    Picture p{file, nullptr, 0, 0};
+    p.tex = load(file, p.w, p.h);
+    pictures.push_front(p);
+    if (pictures.size() > 40) {
+      if (pictures.back().tex) SDL_DestroyTexture(pictures.back().tex);
+      pictures.pop_back();
+    }
+    it = pictures.begin();
+  } else {
+    pictures.splice(pictures.begin(), pictures, it);
+    it = pictures.begin();
+  }
+  if (!it->tex) {
+    centered("No preview", r, 16, theme.muted);
+    return;
+  }
+  float wide = r.w / static_cast<float>(it->w), tall = r.h / static_cast<float>(it->h);
+  float scale = cover ? std::max(wide, tall) : std::min(wide, tall);
+  if (cover) {
+    int w = std::min(it->w, static_cast<int>(r.w / scale)), h = std::min(it->h, static_cast<int>(r.h / scale));
+    SDL_Rect from{(it->w - w) / 2, (it->h - h) / 2, w, h};
+    SDL_RenderCopy(ren, it->tex, &from, &r);
+    return;
+  }
+  int w = static_cast<int>(it->w * scale), h = static_cast<int>(it->h * scale);
+  SDL_Rect to{r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h};
+  SDL_RenderCopy(ren, it->tex, nullptr, &to);
+}
+
+void forgetPictures() {
+  for (auto& p : pictures)
+    if (p.tex) SDL_DestroyTexture(p.tex);
+  pictures.clear();
+}
+
+// ---- The keyboard ----
+
+void ask(const std::string& heading, const std::string& start, int max) {
+  title = heading;
+  typed = start;
+  limit = max;
+  open_ = opened = true;
+  shift = start.empty();
+  focus("key:q");
+}
+bool typing() { return open_; }
+void typeChar(const char* utf8) {
+  if (open_ && static_cast<int>(typed.size() + SDL_strlen(utf8)) <= limit) typed += utf8;
+}
+void eraseChar() {
+  if (!open_ || typed.empty()) return;
+  while (typed.size() > 1 && (static_cast<unsigned char>(typed.back()) & 0xc0) == 0x80) typed.pop_back();
+  typed.pop_back();
+}
+
+bool keyboard(const Input& input, std::string& out) {
+  if (!open_) return false;
+  // The press that opened it must not also type on it.
+  if (opened) {
+    opened = false;
+    in = Input{};
+  }
+  fill({0, 0, W, H}, rgb(0x000000, 190));
+  box({140, 90, 1000, 540}, theme.panel, theme.border, 14);
+  text(title, 170, 110, 26, theme.text, 0, true);
+  box({170, 156, 940, 52}, theme.bg, theme.border);
+  text(typed + "_", 184, 166, 28, theme.text, 912);
+  static const char* rows[] = {"1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm,.'"};
+  for (int y = 0; y < 4; y++)
+    for (int x = 0; rows[y][x]; x++) {
+      char c = rows[y][x];
+      char shown[2] = {static_cast<char>(shift ? toupper(c) : c), 0};
+      if (button(std::string("key:") + c, {170 + x * 94, 228 + y * 66, 86, 58}, shown, {true, false, false, 26, ""})) {
+        typeChar(shown);
+        if (shift) shift = false;
+      }
+    }
+  if (button("key:shift", {170, 500, 180, 60}, shift ? "SHIFT" : "shift")) shift = !shift;
+  if (button("key:space", {362, 500, 330, 60}, "space")) typeChar(" ");
+  if (button("key:del", {704, 500, 180, 60}, "delete")) eraseChar();
+  if (button("key:ok", {896, 500, 214, 60}, "OK", {true, true, false, 24, ""})) {
+    open_ = false;
+    out = typed;
+    return true;
+  }
+  if (button("key:cancel", {896, 108, 214, 40}, "Cancel") || input.back) open_ = false;
+  return false;
+}
+
+}
