@@ -30,7 +30,7 @@
     profiles.discard(store);
     store = next;
   };
-  const snapshot = () => ({ state: store.state, notice: store.notice, day: store.today(), profile: store.profile });
+  const snapshot = () => ({ state: store.state, notice: store.notice, day: store.today(), profile: store.profile, dir: store.dir });
 
   const api = {
     init(dir) {
@@ -98,6 +98,10 @@
     importStory(file) {
       const title = current().importStory(file);
       return { title, state: store.state };
+    },
+    // Takes the colours and choices from another settings file.
+    copySettings(file) {
+      Settings.save(root, JSON.parse(g.__node["node:fs"].readFileSync(file, "utf8")));
     },
     importVn(file, replace) {
       const s = current();

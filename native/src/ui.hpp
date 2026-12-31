@@ -31,6 +31,13 @@ int textWidth(const std::string& s, int size, bool bold = false);
 void text(const std::string& s, int x, int y, int size, SDL_Color c, int maxWidth = 0, bool bold = false);
 void centered(const std::string& s, SDL_Rect r, int size, SDL_Color c, bool bold = false);
 
+// Words wrapped to a width; answers with where the next line would go.
+int wrapped(const std::string& s, int x, int y, int w, int size, SDL_Color c, bool bold = false);
+void bar(SDL_Rect r, double part, SDL_Color c); // how full something is
+
+// A wheel of slices (in degrees, clockwise from the top), turned by `turn` degrees.
+void pie(const std::string& key, SDL_Rect r, const std::vector<double>& widths, const std::vector<SDL_Color>& colors, double turn);
+
 // A button, as the desktop game draws them. True on the frame it is chosen. `id` names
 // it, so the choice stays put between frames.
 struct Look { bool enabled = true, primary = false, left = false; int size = 18; std::string icon{}; };
@@ -41,7 +48,7 @@ void outline(const std::string& id, SDL_Rect r); // the ring round the chosen th
 void focus(const std::string& id);
 std::string focused();
 
-void picture(const std::string& file, SDL_Rect r, bool cover = false); // a player's picture
+void picture(const std::string& file, SDL_Rect r, bool cover = false, bool blur = false); // a player's picture
 void sprite(const std::string& name, SDL_Rect r, int alpha = 255);    // one of the game's own
 void forgetPictures();
 
