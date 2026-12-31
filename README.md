@@ -33,8 +33,8 @@ and the browser made it heavy to download and set up. The C++ version has no bro
 | Windows | Not built yet. Keep using 3.1.0. |
 
 **It is not finished.** Profiles, Card Maker (with card import and export), Swiper, Collection and
-Town (building and upgrading) work. My Party, Items, Trader, Farm, Free Build, homes and characters
-in town, Story, Visual Novel, Hotel, Games, Battle, Quests, Prize Wheels, Backup and most of
+Town (building and upgrading) work, and from 0.3 so does Free Build. My Party, Items, Trader, Farm, homes
+you buy and characters in town, Story, Visual Novel, Hotel, Games, Battle, Quests, Prize Wheels, Backup and most of
 Settings are still to come. Until then the full game is version 3.1.0, and the rest of this page
 describes it.
 

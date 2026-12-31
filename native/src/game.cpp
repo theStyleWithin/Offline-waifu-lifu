@@ -628,6 +628,62 @@ void Game::found() {
   save();
 }
 
+static const char* freeKey(bool farm) { return farm ? "freeFarm" : "freeTown"; }
+
+json Game::freeMap(bool farm) {
+  const json& kept = state[freeKey(farm)];
+  if (kept.is_object() && kept.value("tiles", json()).is_array() && kept["tiles"].size() == SIZE * SIZE) return kept;
+  json map = {{"name", farm ? "New Farm" : "Dream Town"}, {"tiles", json::array()}};
+  for (int i = 0; i < SIZE * SIZE; i++) map["tiles"].push_back(nullptr);
+  if (farm) {
+    map["workers"] = json::array();
+    map["store"] = json::object();
+  }
+  return map;
+}
+
+void Game::freePaint(bool farm, int index, const std::string& brush) {
+  if (index < 0 || index >= SIZE * SIZE) throw std::runtime_error("No such plot.");
+  json map = freeMap(farm);
+  json& tile = map["tiles"][index];
+  size_t colon = brush.find(':');
+  std::string type = brush.substr(0, colon);
+  bool home = type == "rv" || type == "cottage" || type == "american" || type == "japanese" || type == "mansion" || type == "castle";
+  if (type.empty()) {
+    tile = nullptr;
+  } else if (tile.is_object() && tile.value("type", "") == type) {
+    // Painting a building onto itself makes it a level bigger.
+    if (!home && type != "road" && type != "rock") tile["level"] = tile.value("level", 1) % MAX_LEVEL + 1;
+  } else {
+    tile = {{"type", type}, {"level", 1}};
+    if (home) tile["residents"] = json::array();
+  }
+  if (type == "field" && colon != std::string::npos) {
+    static const std::pair<const char*, int> CROPS[] = {{"lemon", 1}, {"strawberry", 2}, {"chili", 3}, {"watermelon", 4}, {"avocado", 5}};
+    for (const auto& c : CROPS)
+      if (brush.substr(colon + 1) == c.first) {
+        tile["crop"] = c.first;
+        tile["age"] = c.second; // fully grown
+      }
+  }
+  state[freeKey(farm)] = map;
+  save();
+}
+
+void Game::freeRename(bool farm, const std::string& name) {
+  size_t a = name.find_first_not_of(' '), b = name.find_last_not_of(' ');
+  if (a == std::string::npos) throw std::runtime_error("The town needs a name.");
+  json map = freeMap(farm);
+  map["name"] = name.substr(a, b - a + 1);
+  state[freeKey(farm)] = map;
+  save();
+}
+
+void Game::freeReset(bool farm) {
+  state[freeKey(farm)] = nullptr;
+  save();
+}
+
 int Game::levels(const std::string& type) {
   int n = 0;
   for (auto& t : state["town"]["tiles"])
