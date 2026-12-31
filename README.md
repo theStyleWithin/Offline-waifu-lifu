@@ -47,6 +47,7 @@ only, not characters or town), or restore a backup made on your PC.
 Get the files from the
 [latest release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/latest).
 `SHA256SUMS` there lets you check a download.
+Antivirus results for the C++ builds are in [`docs/VIRUS_SCANS.md`](docs/VIRUS_SCANS.md).
 
 | System | File |
 |---|---|
