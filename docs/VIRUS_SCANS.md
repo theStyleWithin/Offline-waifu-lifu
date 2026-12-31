@@ -11,6 +11,8 @@ Every file offered for download can be checked before you run it. These are the 
 | `OfflineWaifuLife-native-0.4-linux-x86_64.tar.gz` | C++ 0.4, Linux | 0 of 63 | 2026-12-31 | [`edc83f5d542d2dc771d861352b1cab2611a734e9bc3df0302581824a2a08e6dc`](https://www.virustotal.com/gui/file/edc83f5d542d2dc771d861352b1cab2611a734e9bc3df0302581824a2a08e6dc) |
 | `OfflineWaifuLife-native-0.4-x86_64.AppImage` | C++ 0.4, Linux | 0 of 65 | 2026-12-31 | [`ade317ce871aa7d9441da8a32a61899b27c45166ba23e764a017d44381164bd7`](https://www.virustotal.com/gui/file/ade317ce871aa7d9441da8a32a61899b27c45166ba23e764a017d44381164bd7) |
 | `OfflineWaifuLifeNative.nro` | C++ 0.4, Switch | 0 of 62 | 2026-12-31 | [`88c3426f9b8e15b8eb99862c9032153714ce2afe53c3c421b755eaf9754abcb7`](https://www.virustotal.com/gui/file/88c3426f9b8e15b8eb99862c9032153714ce2afe53c3c421b755eaf9754abcb7) |
+| `OfflineWaifuLife-native-0.4-windows-setup.zip` | C++ 0.4, Windows, installer | 0 of 67 | 2026-12-31 | [`88fdcc2e803863a19ca88f69ca0f0853b21aefecbb97c4d9d49aeb070db767bc`](https://www.virustotal.com/gui/file/88fdcc2e803863a19ca88f69ca0f0853b21aefecbb97c4d9d49aeb070db767bc) |
+| `OfflineWaifuLife-native-0.4-windows-portable.zip` | C++ 0.4, Windows, portable | 0 of 67 | 2026-12-31 | [`43ad4394218f7982292ba3fd7c252be161af02d0c5b2baf7009582af05204155`](https://www.virustotal.com/gui/file/43ad4394218f7982292ba3fd7c252be161af02d0c5b2baf7009582af05204155) |
 
 ## Scan results: C++ 0.2
 
@@ -31,10 +33,12 @@ matched the official one. A false alarm is the likely explanation, but that buil
 
 ## Not scanned on its own
 
-Each PS4 package comes inside its scanned zip.
+Each PS4 package and Windows program here comes inside its scanned zip.
 
 | File | SHA-256 |
 |---|---|
+| `OfflineWaifuLife-native-0.4-setup-x64.exe` (the file inside the 0.4 Windows setup zip) | `c5060c0620c0267cad69df5211d51fc0aa5c845f40f61e648181365cf6e9a7d5` |
+| `OfflineWaifuLife-native-0.4-portable-x64.exe` (the file inside the 0.4 Windows portable zip) | `60fb8c5bb2301e8063e8fe0b99a5d6107cb956eac6ac335de6ac3a268968ec21` |
 | `OfflineWaifuLife-native-0.4-PS4.pkg` (the file inside the 0.4 PS4 zip) | `e45e2483078bd08b487cbdca272f10739bf5334bd6aec93d4f93fa794f72c96d` |
 | `OfflineWaifuLife-native-0.2-PS4.pkg` (the file inside the 0.2 PS4 zip) | `7ea49971055b120472282de5dddeacef864556d4125575661e1a094bd5aadd48` |
 

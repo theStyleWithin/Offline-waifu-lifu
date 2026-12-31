@@ -17,31 +17,83 @@ on the Switch, a web app on the PS4), and the PC version runs on Electron, which
 with it too. On the Switch, and also on the PS4, choosing a building in town could freeze the game,
 and the browser made it heavy to download and set up. The C++ version has no browser in it:
 
-| | Version 3.1.0 download | C++ version 0.2 |
+| | Version 3.1.0 download | C++ version 0.4 |
 |---|---|---|
-| Switch | about 200 MB | about 9 MB |
-| PS4 | about 660 MB | about 12 MB |
-| Linux AppImage | | about 4 MB |
+| Switch | about 200 MB | about 12 MB |
+| PS4 | about 660 MB | about 23 MB |
+| Linux AppImage | | about 6 MB |
 
 **Where each version stands.**
 
 | Version | C++ version |
 |---|---|
-| Switch | Version 0.1 runs on a real console and is fast. The restyled 0.2 has not been tried on one yet. |
-| PS4 | Builds, but has not been tried on a console yet. |
-| Linux | Builds and passes a scripted run. |
-| Windows | Not built yet. Keep using 3.1.0. |
+| Switch | Version 0.1 runs on a real console and is fast. 0.4 builds, but has not been tried on one yet. |
+| PS4 | 0.4 builds, but has not been tried on a console yet. |
+| Linux | 0.4 builds and passes a scripted run. |
+| Windows | 0.4 setup and portable programs build and run under Wine; not yet tried on a Windows computer. |
 
-**It is not finished.** Profiles, Card Maker (with card import and export), Swiper, Collection and
-Town (building and upgrading) work. My Party, Items, Trader, Farm, Free Build, homes and characters
-in town, Story, Visual Novel, Hotel, Games, Battle, Quests, Prize Wheels, Backup and most of
-Settings are still to come. Until then the full game is version 3.1.0, and the rest of this page
-describes it.
+**What is in it.** From 0.4 every screen of the desktop game is there, running on the desktop game's own
+rules and save code, with controller support that follows each console's layout. It has not had wide
+testing yet, so version 3.1.0 remains the release to rely on. Video in visual novels does not play yet.
+**0.4 is not released yet.** Its code is in
+[pull request 36](https://github.com/theStyleWithin/Offline-waifu-lifu/pull/36), and the `native/` folder here still holds an earlier version.
 
-**Your game.** On Linux, the C++ version copies your profiles over the first time it starts and leaves
+**Your game.** On Linux and Windows, the C++ version copies your profiles over the first time it starts and leaves
 the originals as they were. On Switch and PS4 it starts fresh: bring your cards across with
 **Export all cards** in the old version or on your PC, then **Import cards** in the new one (cards
-only, not characters or town). How to build it is in [`native/`](native/README.md).
+only, not characters or town), or restore a backup made on your PC.
+
+## See it before you download it
+
+A tour of the C++ version, 0.4, which is not released yet. These are pictures the game itself drew on Linux; other systems use
+the same screens, though button names follow your controller.
+
+### Cards and collecting
+
+Sample cards with a placeholder picture; in your game the art is your own.
+
+<table>
+<tr><td width="50%"><img src="docs/screenshots/card-maker.png" alt="Card Maker"><br><sub>Card Maker</sub></td><td width="50%"><img src="docs/screenshots/swiper.png" alt="Swiper"><br><sub>Swiper</sub></td></tr>
+<tr><td width="50%"><img src="docs/screenshots/collection.png" alt="Collection"><br><sub>Collection</sub></td><td width="50%"><img src="docs/screenshots/party.png" alt="My Party"><br><sub>My Party</sub></td></tr>
+<tr><td width="50%"><img src="docs/screenshots/hotel.png" alt="Hotel"><br><sub>Hotel</sub></td></tr>
+</table>
+
+### Town and farm
+
+<table>
+<tr><td width="50%"><img src="docs/screenshots/town.png" alt="Town"><br><sub>Town</sub></td><td width="50%"><img src="docs/screenshots/home.png" alt="Who lives in a house"><br><sub>Who lives in a house</sub></td></tr>
+<tr><td width="50%"><img src="docs/screenshots/inside.png" alt="Furnishing a home"><br><sub>Furnishing a home</sub></td><td width="50%"><img src="docs/screenshots/farm.png" alt="Farm"><br><sub>Farm</sub></td></tr>
+</table>
+
+### Story: build your own card RPG
+
+<table>
+<tr><td width="50%"><img src="docs/screenshots/story-editor.png" alt="Writing a map card"><br><sub>Writing a map card</sub></td><td width="50%"><img src="docs/screenshots/story-battle.png" alt="A story battle"><br><sub>A story battle</sub></td></tr>
+</table>
+
+### Visual novels
+
+A short test novel made with Sudo Make Visual Novel and imported into the game.
+
+<table>
+<tr><td width="50%"><img src="docs/screenshots/novel-title.png" alt="Title screen"><br><sub>Title screen</sub></td><td width="50%"><img src="docs/screenshots/novel-line.png" alt="A scene"><br><sub>A scene</sub></td></tr>
+<tr><td width="50%"><img src="docs/screenshots/novel-choice.png" alt="A choice"><br><sub>A choice</sub></td></tr>
+</table>
+
+### Mini games
+
+<table>
+<tr><td width="50%"><img src="docs/screenshots/chess.png" alt="Chess"><br><sub>Chess</sub></td><td width="50%"><img src="docs/screenshots/checkers.png" alt="Checkers"><br><sub>Checkers</sub></td></tr>
+<tr><td width="50%"><img src="docs/screenshots/chinese-checkers.png" alt="Chinese checkers"><br><sub>Chinese checkers</sub></td><td width="50%"><img src="docs/screenshots/solitaire.png" alt="Solitaire"><br><sub>Solitaire</sub></td></tr>
+<tr><td width="50%"><img src="docs/screenshots/stack-off.png" alt="Waifu Stack-Off"><br><sub>Waifu Stack-Off</sub></td></tr>
+</table>
+
+### Battles, quests and shops
+
+<table>
+<tr><td width="50%"><img src="docs/screenshots/battle.png" alt="Battle"><br><sub>Battle</sub></td><td width="50%"><img src="docs/screenshots/quests.png" alt="Quests"><br><sub>Quests</sub></td></tr>
+<tr><td width="50%"><img src="docs/screenshots/prize-wheels.png" alt="Prize Wheels"><br><sub>Prize Wheels</sub></td><td width="50%"><img src="docs/screenshots/trader.png" alt="Trader"><br><sub>Trader</sub></td></tr>
+</table>
 
 ## Download
 
