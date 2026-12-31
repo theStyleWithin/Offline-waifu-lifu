@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "pad.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,6 +9,7 @@
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
+#include "webp/src/webp/decode.h"
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
@@ -352,9 +354,22 @@ void end() {
 
 // ---- Pictures ----
 
+static unsigned char* loadWebp(const std::string& file, int& w, int& h) {
+  FILE* f = fopen(file.c_str(), "rb");
+  if (!f) return nullptr;
+  std::vector<unsigned char> bytes;
+  unsigned char chunk[1 << 16];
+  size_t got;
+  while ((got = fread(chunk, 1, sizeof chunk, f)) > 0 && bytes.size() < (64u << 20)) bytes.insert(bytes.end(), chunk, chunk + got);
+  fclose(f);
+  return WebPDecodeRGBA(bytes.data(), bytes.size(), &w, &h);
+}
+
 static SDL_Texture* load(const std::string& file, int& w, int& h, int largest) {
   int sw, sh, n;
   unsigned char* px = stbi_load(file.c_str(), &sw, &sh, &n, 4);
+  bool webp = false;
+  if (!px) px = loadWebp(file, sw, sh), webp = px != nullptr;
   if (!px) return nullptr;
   // Shrunk before it goes to the screen: a collection of photos would fill the memory.
   int step = std::max(1, std::max(sw, sh) / largest);
@@ -363,7 +378,10 @@ static SDL_Texture* load(const std::string& file, int& w, int& h, int largest) {
   std::vector<unsigned char> small(static_cast<size_t>(w) * h * 4);
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++) SDL_memcpy(&small[(static_cast<size_t>(y) * w + x) * 4], &px[(static_cast<size_t>(y) * step * sw + x * step) * 4], 4);
-  stbi_image_free(px);
+  if (webp)
+    WebPFree(px);
+  else
+    stbi_image_free(px);
   SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, w, h);
   if (!tex) return nullptr;
   SDL_UpdateTexture(tex, nullptr, small.data(), w * 4);
@@ -382,7 +400,16 @@ void sprite(const std::string& name, SDL_Rect r, int alpha) {
   SDL_RenderCopy(ren, found->second, nullptr, &r);
 }
 
-void picture(const std::string& file, SDL_Rect r, bool cover, bool blur) {
+bool pictureSize(const std::string& file, int& w, int& h) {
+  for (const auto& p : pictures)
+    if (p.file == file && p.tex) {
+      w = p.w, h = p.h;
+      return true;
+    }
+  return false;
+}
+
+void picture(const std::string& file, SDL_Rect r, bool cover, bool blur, int shade) {
   auto it = pictures.begin();
   while (it != pictures.end() && it->file != file) ++it;
   if (it == pictures.end()) {
@@ -393,7 +420,7 @@ void picture(const std::string& file, SDL_Rect r, bool cover, bool blur) {
       return;
     }
     Picture p{file, nullptr, 0, 0};
-    p.tex = load(file, p.w, p.h);
+    p.tex = load(file, p.w, p.h, std::max(r.w, r.h) > 600 ? 1280 : 512);
     pictures.push_front(p);
     if (pictures.size() > 40) {
       if (pictures.back().tex) SDL_DestroyTexture(pictures.back().tex);
@@ -415,6 +442,7 @@ void picture(const std::string& file, SDL_Rect r, bool cover, bool blur) {
     if (it->soft) SDL_RenderCopy(ren, it->soft, nullptr, &r);
     return;
   }
+  SDL_SetTextureColorMod(it->tex, static_cast<Uint8>(shade), static_cast<Uint8>(shade), static_cast<Uint8>(shade));
   float wide = r.w / static_cast<float>(it->w), tall = r.h / static_cast<float>(it->h);
   float scale = cover ? std::max(wide, tall) : std::min(wide, tall);
   if (cover) {
@@ -521,6 +549,18 @@ bool keyboard(const Input& input, std::string& out) {
     return true;
   }
   if (button("key:cancel", {896, 108, 214, 40}, "Cancel") || input.back) open_ = false;
+  // Shortcuts laid out as the consoles' own keyboards have them.
+  if (input.alt) eraseChar();
+  if (input.extra) typeChar(" ");
+  if (input.pause) {
+    open_ = false;
+    out = typed;
+    return true;
+  }
+  if (pad::style() != pad::Style::Keyboard)
+    text(std::string(pad::name(pad::Button::Alt)) + " delete    " + pad::name(pad::Button::Extra) + " space    " + pad::name(pad::Button::Start) +
+             " OK    " + pad::name(pad::Button::Back) + " cancel",
+         170, 584, 17, theme.muted);
   return false;
 }
 

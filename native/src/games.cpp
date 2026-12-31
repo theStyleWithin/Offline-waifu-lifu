@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include "app.hpp"
+#include "pad.hpp"
 
 static const unsigned BLOCKS[] = {0x000000, 0xff6fa8, 0xffb84d, 0xffe45c, 0x63d98a, 0x4fc3e8, 0x8f8bff, 0xd27bff};
 
@@ -461,6 +462,9 @@ void App::games() {
     if (ui::button(std::string("do:") + presses[i][0], {780, 352 + i * 52, 170, 44}, presses[i][1], {!stackPaused, false, false, 16, ""})) {
       attempt([&] { stack = js::call("stackDo", presses[i][0]); });
     }
-  ui::wrapped("Pad: left and right move, A or up turns, X drops, B pauses. Keys: arrows, Space drops, P pauses. Rows with hearts score more.", 204, 640, 236, 12,
-              ui::theme.muted);
+  const std::string help = pad::style() == pad::Style::Keyboard
+                               ? "Arrows move, up turns, Space drops, P pauses."
+                               : "Left and right move, " + std::string(pad::name(pad::Button::Accept)) + " or up turns, " + pad::name(pad::Button::Alt) +
+                                     " drops, " + pad::name(pad::Button::Back) + " pauses.";
+  ui::wrapped(help + " Rows with hearts score more.", 204, 640, 236, 12, ui::theme.muted);
 }

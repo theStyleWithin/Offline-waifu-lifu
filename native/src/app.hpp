@@ -132,7 +132,10 @@ struct App {
   void town();
   void games();
   void story();
+  void storyReset(); // back to the list of games
   void vn();
+  void vnStop(); // closes the visual novel being played
+  bool vnPlaying() const;
 
   // Lists of the player's files, to pick one from.
   std::string fileTitle, fileFrom;
@@ -173,7 +176,7 @@ struct App {
   struct Walker { SDL_Point from, to; Uint32 since; };
   std::map<std::string, Walker> walkers;
   void resetTown();
-  bool moving_things() const { return !spinning.empty() || walking || watching || (!stackPaused && view == "games"); }
+  bool moving_things() const { return !spinning.empty() || walking || watching || (!stackPaused && view == "games") || vnPlaying(); }
 
   // Mini games
   std::string opponent;

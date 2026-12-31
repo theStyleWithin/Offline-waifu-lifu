@@ -73,6 +73,7 @@ void App::enter(const json& snapshot) {
   tab = "food";
   battleStage = 0;
   resetTown();
+  storyReset();
   opponent.clear();
   held = nullptr;
   stack = nullptr;
@@ -88,6 +89,7 @@ void App::enter(const json& snapshot) {
 
 void App::leave() {
   stackStop();
+  vnStop();
   attempt([this] { js::call("leave"); });
   playing = false;
   state = json();
@@ -99,6 +101,7 @@ void App::leave() {
 
 void App::show(const std::string& name) {
   stackStop();
+  vnStop();
   held = nullptr;
   view = name;
   page = 0;

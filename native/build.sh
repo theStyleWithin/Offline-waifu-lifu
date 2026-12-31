@@ -4,8 +4,8 @@
 set -e
 cd "$(dirname "$0")"
 VERSION=0.4
-C_SOURCES="third_party/quickjs/quickjs-amalgam.c third_party/miniz/miniz.c"
-C_DEFINES="-D_GNU_SOURCE -DMINIZ_NO_ARCHIVE_APIS"
+C_SOURCES="third_party/quickjs/quickjs-amalgam.c third_party/miniz/miniz.c $(ls third_party/webp/src/*/*.c)"
+C_DEFINES="-D_GNU_SOURCE -DMINIZ_NO_ARCHIVE_APIS -Ithird_party/webp"
 case "$1" in
 pc)
   mkdir -p out/pc/assets out/pc/obj
@@ -37,7 +37,7 @@ ps4)
     clang --target=x86_64-pc-freebsd12-elf -std=gnu11 -w $C_DEFINES -U__FreeBSD__ -D__ORBIS__ -O2 -fPIC -funwind-tables -c -isysroot $T -isystem $T/include $f -o $O/obj/$(basename $f .c).o
   done
   ld.lld -m elf_x86_64 -pie --script $T/link.x --eh-frame-hdr -L$T/lib $O/obj/*.o -o $O/obj/owl.elf \
-    -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lSceAudioOut -lScePad -lSceSysmodule -lSDL2 $T/lib/crt1.o
+    -lc -lkernel -lc++ -lSceUserService -lSceSystemService -lSceVideoOut -lSceAudioOut -lScePad -lSceSysmodule -lSDL2 $T/lib/crt1.o
   $B/create-fself -in=$O/obj/owl.elf -out=$O/obj/owl.oelf --eboot $O/eboot.bin --paid 0x3800000000000011
   cp assets/* $O/assets/
   tools/pack-rules.sh $O/assets/rules.js

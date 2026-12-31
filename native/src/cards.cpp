@@ -172,7 +172,7 @@ void App::edit() {
   else if (!str(draft, "art").empty()) ui::picture(artPath(str(draft, "art")), inside, true, soft);
   else ui::centered("No picture yet", frame, 18, ui::theme.muted);
   if (ui::button("pic", {204, 470, 300, 38}, "Choose picture"))
-    return chooseFile("Choose a picture", {".png", ".jpg", ".jpeg", ".gif"}, [this](const std::string& file) { draftPicture = file; });
+    return chooseFile("Choose a picture", {".png", ".jpg", ".jpeg", ".gif", ".webp"}, [this](const std::string& file) { draftPicture = file; });
 
   int y = 62;
   auto label = [&](const char* text) { ui::text(text, 526, y + 8, 16, ui::theme.text); };

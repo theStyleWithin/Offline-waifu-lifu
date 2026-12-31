@@ -7,6 +7,7 @@
 #include <ctime>
 
 #include "app.hpp"
+#include "pad.hpp"
 
 #ifdef __SWITCH__
 #include <switch.h>
@@ -240,6 +241,8 @@ void App::draw() {
   // While a question, a list or the keyboard is up, the screen behind it is not drawn,
   // so nothing on it can be pressed.
   ui::begin(in, view + (modal ? "?" + pickTitle + confirmText : ""));
+  // A visual novel has the whole screen to itself.
+  const bool immersed = view == "vn" && vnPlaying();
   if (modal) {
     overlay();
   } else {
@@ -264,7 +267,7 @@ void App::draw() {
     else if (now == "games") games();
     else if (now == "story") story();
     else if (now == "vn") vn();
-    if (playing && view != "start") {
+    if (playing && view != "start" && !immersed && !vnPlaying()) {
       // B on a main screen goes to the menu.
       if (in.back && back() && view == now && view == section(*this)) ui::focus("nav:" + view);
       sidebar();
@@ -315,34 +318,7 @@ std::string setPaths() {
 #endif
 }
 
-enum class Button { None, Up, Down, Left, Right, Accept, Back, Prev, Next };
-
-Button joyButton(int b) {
-#if defined(__SWITCH__)
-  switch (b) {
-    case 0: return Button::Accept;
-    case 1: return Button::Back;
-    case 6: return Button::Prev;
-    case 7: return Button::Next;
-    case 12: case 16: return Button::Left;
-    case 13: case 17: return Button::Up;
-    case 14: case 18: return Button::Right;
-    case 15: case 19: return Button::Down;
-  }
-#else
-  switch (b) {
-    case 0: return Button::Accept;
-    case 1: return Button::Back;
-    case 4: return Button::Prev;
-    case 5: return Button::Next;
-    case 13: return Button::Up;
-    case 14: return Button::Down;
-    case 15: return Button::Left;
-    case 16: return Button::Right;
-  }
-#endif
-  return Button::None;
-}
+using pad::Button;
 
 void apply(ui::Input& in, Button b) {
   if (b == Button::Up) in.dy = -1;
@@ -351,10 +327,12 @@ void apply(ui::Input& in, Button b) {
   if (b == Button::Right) in.dx = 1;
   if (b == Button::Accept) in.accept = true;
   if (b == Button::Back) in.back = true;
+  if (b == Button::Alt) in.alt = true;
+  if (b == Button::Extra) in.extra = true;
+  if (b == Button::Start) in.pause = true;
   if (b == Button::Prev) in.prev = true;
   if (b == Button::Next) in.next = true;
 }
-
 
 }  // namespace
 
@@ -370,6 +348,8 @@ int main(int, char**) {
   app.logFile = fopen((files::data + "/owl-log.txt").c_str(), "w");
   app.note("start %s", VERSION);
 
+  // A Nintendo pad on PC confirms with the button marked A, as it does on the Switch.
+  SDL_SetHint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "1");
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) != 0) {
     app.note("SDL: %s", SDL_GetError());
     return 1;
@@ -397,7 +377,7 @@ int main(int, char**) {
     app.note("no fonts in %s", assets.c_str());
     return 1;
   }
-  for (int i = 0; i < SDL_NumJoysticks(); i++) SDL_JoystickOpen(i);
+  pad::init();
 
   std::string fatal;
   try {
@@ -428,7 +408,6 @@ int main(int, char**) {
   }
   Button heldButton = Button::None;
   Uint32 repeatAt = 0;
-  int stickX = 0, stickY = 0;
   bool firstFrame = true;
   int redraw = 3;
   Uint32 drawnAt = 0;
@@ -444,36 +423,12 @@ int main(int, char**) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
       redraw = 3; // anything that happens is shown
-      Button b = Button::None;
+      Button released = Button::None;
+      Button b = pad::event(e, released);
+      if (released != Button::None) heldButton = Button::None;
       if (e.type == SDL_QUIT) app.running = false;
-      else if (e.type == SDL_JOYDEVICEADDED) SDL_JoystickOpen(e.jdevice.which);
-      else if (e.type == SDL_JOYBUTTONDOWN && e.jbutton.button == 2) in.alt = true; // X on the Switch, Square on the PS4
-#ifdef __SWITCH__
-      else if (e.type == SDL_JOYBUTTONDOWN && e.jbutton.button == 10) in.pause = true;
-#elif defined(__ORBIS__)
-      else if (e.type == SDL_JOYBUTTONDOWN && e.jbutton.button == 9) in.pause = true;
-#else
-      else if (e.type == SDL_JOYBUTTONDOWN && e.jbutton.button == 7) in.pause = true;
-#endif
-      else if (e.type == SDL_JOYBUTTONDOWN) b = joyButton(e.jbutton.button);
-      else if (e.type == SDL_JOYBUTTONUP && joyButton(e.jbutton.button) == heldButton) heldButton = Button::None;
-      else if (e.type == SDL_JOYHATMOTION) {
-        b = e.jhat.value & SDL_HAT_UP ? Button::Up : e.jhat.value & SDL_HAT_DOWN ? Button::Down
-            : e.jhat.value & SDL_HAT_LEFT ? Button::Left : e.jhat.value & SDL_HAT_RIGHT ? Button::Right : Button::None;
-        if (b == Button::None) heldButton = Button::None;
-      }
-#ifndef __SWITCH__
-      else if (e.type == SDL_JOYAXISMOTION && e.jaxis.axis < 2) {
-        int dir = e.jaxis.value > 20000 ? 1 : e.jaxis.value < -20000 ? -1 : 0;
-        int& was = e.jaxis.axis ? stickY : stickX;
-        if (dir != was) {
-          was = dir;
-          if (dir) b = e.jaxis.axis ? (dir > 0 ? Button::Down : Button::Up) : (dir > 0 ? Button::Right : Button::Left);
-          else heldButton = Button::None;
-        }
-      }
-#endif
       else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.which != SDL_TOUCH_MOUSEID) {
+        pad::usingKeyboard();
         in.tapped = true;
         in.x = e.button.x;
         in.y = e.button.y;
@@ -485,9 +440,11 @@ int main(int, char**) {
         ui::typeChar(e.text.text);
       } else if (e.type == SDL_KEYDOWN) {
         SDL_Keycode k = e.key.keysym.sym;
+        pad::usingKeyboard();
         if (ui::typing() && k == SDLK_BACKSPACE) ui::eraseChar();
         else if (!ui::typing() && k == SDLK_SPACE) in.alt = true;
         else if (!ui::typing() && k == SDLK_p) in.pause = true;
+        else if (!ui::typing() && k == SDLK_TAB) in.extra = true;
         else b = k == SDLK_UP ? Button::Up : k == SDLK_DOWN ? Button::Down : k == SDLK_LEFT ? Button::Left : k == SDLK_RIGHT ? Button::Right
                  : k == SDLK_RETURN ? Button::Accept : k == SDLK_ESCAPE ? Button::Back : k == SDLK_PAGEUP ? Button::Prev
                  : k == SDLK_PAGEDOWN ? Button::Next : Button::None;
@@ -528,12 +485,13 @@ int main(int, char**) {
         const char* names[] = {"", "up", "down", "left", "right", "a", "b", "l", "r"};
         if (s == "x") in.alt = true;
         if (s == "start") in.pause = true;
+        if (s == "y") in.extra = true;
         for (int i = 1; i < 9; i++)
           if (s == names[i]) apply(in, static_cast<Button>(i));
       }
     }
     // Nothing is drawn while nothing changes, which spares the battery and the processor.
-    if (in.dx || in.dy || in.alt || in.pause || in.accept || in.back || in.prev || in.next || in.tapped || ui::loading() || app.moving_things() || script) redraw = 3;
+    if (in.dx || in.dy || in.extra || in.alt || in.pause || in.accept || in.back || in.prev || in.next || in.tapped || ui::loading() || app.moving_things() || script) redraw = 3;
     if (redraw <= 0 && SDL_GetTicks() - drawnAt < 500) {
       SDL_Delay(10);
       continue;
@@ -552,6 +510,7 @@ int main(int, char**) {
     if (firstFrame) app.note("first picture shown"), firstFrame = false;
   }
   app.stackStop();
+  app.vnStop();
   app.note("quit");
   if (script) fclose(script);
   if (app.playing) app.leave();

@@ -13,7 +13,7 @@ OBJS := $(patsubst src/%.cpp,$(OUT)/%.o,$(wildcard src/*.cpp)) $(OUT)/quickjs-am
 
 all: $(OUT)/OfflineWaifuLifeNative.nro
 
-$(OUT)/%.o: src/%.cpp src/app.hpp src/files.hpp src/js.hpp src/ui.hpp
+$(OUT)/%.o: src/%.cpp src/app.hpp src/audio.hpp src/files.hpp src/js.hpp src/pad.hpp src/ui.hpp
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
@@ -24,6 +24,15 @@ $(OUT)/quickjs-amalgam.o: third_party/quickjs/quickjs-amalgam.c
 $(OUT)/miniz.o: third_party/miniz/miniz.c
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+WEBP := $(wildcard third_party/webp/src/*/*.c)
+WEBP_OBJS := $(patsubst %.c,$(OUT)/webp-%.o,$(notdir $(WEBP)))
+OBJS += $(WEBP_OBJS)
+vpath %.c third_party/webp/src/dec third_party/webp/src/dsp third_party/webp/src/utils
+
+$(OUT)/webp-%.o: %.c
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -w -Ithird_party/webp -c $< -o $@
 
 $(OUT)/owl.elf: $(OBJS)
 	$(CXX) $(LDFLAGS) $(OBJS) $(LIBS) -o $@

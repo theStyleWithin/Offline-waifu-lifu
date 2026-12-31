@@ -8,7 +8,7 @@
 namespace ui {
 
 constexpr int W = 1280, H = 720;
-struct Input { int dx = 0, dy = 0; bool alt = false, pause = false; bool accept = false, back = false, prev = false, next = false, tapped = false; int x = 0, y = 0; };
+struct Input { int dx = 0, dy = 0; bool alt = false, extra = false, pause = false; bool accept = false, back = false, prev = false, next = false, tapped = false; int x = 0, y = 0; };
 
 bool init(SDL_Renderer* renderer, const std::string& assets); // the folder of fonts and pictures
 void begin(const Input& input, const std::string& screen); // screen: changes when what is shown changes
@@ -49,7 +49,8 @@ void outline(const std::string& id, SDL_Rect r); // the ring round the chosen th
 void focus(const std::string& id);
 std::string focused();
 
-void picture(const std::string& file, SDL_Rect r, bool cover = false, bool blur = false); // a player's picture
+void picture(const std::string& file, SDL_Rect r, bool cover = false, bool blur = false, int shade = 255); // a player's picture
+bool pictureSize(const std::string& file, int& w, int& h); // false until it has been read
 void sprite(const std::string& name, SDL_Rect r, int alpha = 255);    // one of the game's own
 void forgetPictures();
 
