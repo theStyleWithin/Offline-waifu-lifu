@@ -9,6 +9,7 @@ Every file offered for download can be checked before you run it. These are the 
 |---|---|---|---|---|
 | `OfflineWaifuLife-native-0.2-PS4.zip` | C++ 0.2, PS4 | 0 of 65 | 2026-12-31 | [`1060bfa046aaccc2764ced2b07cbba960e5457a610d56b96872ad524a8a8ed52`](https://www.virustotal.com/gui/file/1060bfa046aaccc2764ced2b07cbba960e5457a610d56b96872ad524a8a8ed52) |
 | `OfflineWaifuLifeNative.nro` | C++ 0.2, Switch | 0 of 62 | 2026-12-31 | [`8b379ac4af6bb75efce1e5425b6749e6b092fa1b2c71ff17282f631ea0a928d5`](https://www.virustotal.com/gui/file/8b379ac4af6bb75efce1e5425b6749e6b092fa1b2c71ff17282f631ea0a928d5) |
+| `OfflineWaifuLife-native-0.2-linux-x86_64.tar.gz` | C++ 0.2, Linux | 0 of 63 | 2026-12-31 | [`51f14095d2da579f7e8434c141b8e276aeb640ed4eefcc246e4e70de15ea54da`](https://www.virustotal.com/gui/file/51f14095d2da579f7e8434c141b8e276aeb640ed4eefcc246e4e70de15ea54da) |
 
 ## Flagged builds
 
@@ -24,7 +25,6 @@ matched the official one. A false alarm is the likely explanation, but that buil
 |---|---|
 | `OfflineWaifuLife-native-0.2-PS4.pkg` (the file inside the PS4 zip) | `7ea49971055b120472282de5dddeacef864556d4125575661e1a094bd5aadd48` |
 | `OfflineWaifuLife-native-0.2-r2-x86_64.AppImage` | `e49ad3689c09eb1832ab519dad3db1bcfd16d7e6ab5be9b33872220d501ad8d7` |
-| `OfflineWaifuLife-native-0.2-linux-x86_64.tar.gz` | `51f14095d2da579f7e8434c141b8e276aeb640ed4eefcc246e4e70de15ea54da` |
 
 ## Check your own download
 
