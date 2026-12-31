@@ -1,10 +1,12 @@
 # Offline Waifu Life, native (C++)
 
 The game rebuilt in C++ with SDL2, with no browser engine. One source for PC, Switch and PS4.
+Why the game is moving here is in the [announcement](../README.md#announcement-the-game-is-moving-to-c).
+The PC build is Linux only so far.
 
 **So far:** profiles, Card Maker (with `.owlcards` import and export), Swiper, Collection, Town.
 **Not yet:** party, items, trader, farm, homes and characters in town, RPG, story, mini games, wheels, quests,
-visual novel player, settings and themes.
+visual novel player, backup, and Settings beyond the color themes and dark or light.
 
 The save has the same layout as the desktop game's `save.json`; parts this version does not use yet are kept.
 
