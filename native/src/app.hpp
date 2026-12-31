@@ -173,7 +173,18 @@ struct App {
   struct Walker { SDL_Point from, to; Uint32 since; };
   std::map<std::string, Walker> walkers;
   void resetTown();
-  bool moving_things() const { return !spinning.empty() || walking || watching; }
+  bool moving_things() const { return !spinning.empty() || walking || watching || (!stackPaused && view == "games"); }
+
+  // Mini games
+  std::string opponent;
+  json held; // what is picked up on a board
+  std::string promo = "queen";
+  json stack;  // the falling blocks as last heard of
+  bool stackPaused = true;
+  Uint32 stackAt = 0;
+  void stackSync(); // writes the boards down
+  void stackStop(); // and lets them go
+  bool inMatch() const;
 
   FILE* logFile = nullptr;
 };

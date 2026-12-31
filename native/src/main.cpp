@@ -268,7 +268,8 @@ void App::draw() {
       // B on a main screen goes to the menu.
       if (in.back && back() && view == now && view == section(*this)) ui::focus("nav:" + view);
       sidebar();
-      if (in.prev || in.next) turn(in.next ? 1 : -1);
+      // While a game is being played the pad stays with it.
+      if ((in.prev || in.next) && !(view == "games" && inMatch())) turn(in.next ? 1 : -1);
     }
   }
   if (!message.empty() && SDL_GetTicks() < messageUntil) {
@@ -446,6 +447,14 @@ int main(int, char**) {
       Button b = Button::None;
       if (e.type == SDL_QUIT) app.running = false;
       else if (e.type == SDL_JOYDEVICEADDED) SDL_JoystickOpen(e.jdevice.which);
+      else if (e.type == SDL_JOYBUTTONDOWN && e.jbutton.button == 2) in.alt = true; // X on the Switch, Square on the PS4
+#ifdef __SWITCH__
+      else if (e.type == SDL_JOYBUTTONDOWN && e.jbutton.button == 10) in.pause = true;
+#elif defined(__ORBIS__)
+      else if (e.type == SDL_JOYBUTTONDOWN && e.jbutton.button == 9) in.pause = true;
+#else
+      else if (e.type == SDL_JOYBUTTONDOWN && e.jbutton.button == 7) in.pause = true;
+#endif
       else if (e.type == SDL_JOYBUTTONDOWN) b = joyButton(e.jbutton.button);
       else if (e.type == SDL_JOYBUTTONUP && joyButton(e.jbutton.button) == heldButton) heldButton = Button::None;
       else if (e.type == SDL_JOYHATMOTION) {
@@ -477,6 +486,8 @@ int main(int, char**) {
       } else if (e.type == SDL_KEYDOWN) {
         SDL_Keycode k = e.key.keysym.sym;
         if (ui::typing() && k == SDLK_BACKSPACE) ui::eraseChar();
+        else if (!ui::typing() && k == SDLK_SPACE) in.alt = true;
+        else if (!ui::typing() && k == SDLK_p) in.pause = true;
         else b = k == SDLK_UP ? Button::Up : k == SDLK_DOWN ? Button::Down : k == SDLK_LEFT ? Button::Left : k == SDLK_RIGHT ? Button::Right
                  : k == SDLK_RETURN ? Button::Accept : k == SDLK_ESCAPE ? Button::Back : k == SDLK_PAGEUP ? Button::Prev
                  : k == SDLK_PAGEDOWN ? Button::Next : Button::None;
@@ -515,12 +526,14 @@ int main(int, char**) {
         printf("view=%s focus=%s message=%s\n", app.view.c_str(), ui::focused().c_str(), app.message.c_str());
       } else {
         const char* names[] = {"", "up", "down", "left", "right", "a", "b", "l", "r"};
+        if (s == "x") in.alt = true;
+        if (s == "start") in.pause = true;
         for (int i = 1; i < 9; i++)
           if (s == names[i]) apply(in, static_cast<Button>(i));
       }
     }
     // Nothing is drawn while nothing changes, which spares the battery and the processor.
-    if (in.dx || in.dy || in.accept || in.back || in.prev || in.next || in.tapped || ui::loading() || app.moving_things() || script) redraw = 3;
+    if (in.dx || in.dy || in.alt || in.pause || in.accept || in.back || in.prev || in.next || in.tapped || ui::loading() || app.moving_things() || script) redraw = 3;
     if (redraw <= 0 && SDL_GetTicks() - drawnAt < 500) {
       SDL_Delay(10);
       continue;
@@ -538,6 +551,7 @@ int main(int, char**) {
 #endif
     if (firstFrame) app.note("first picture shown"), firstFrame = false;
   }
+  app.stackStop();
   app.note("quit");
   if (script) fclose(script);
   if (app.playing) app.leave();

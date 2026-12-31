@@ -73,6 +73,10 @@ void App::enter(const json& snapshot) {
   tab = "food";
   battleStage = 0;
   resetTown();
+  opponent.clear();
+  held = nullptr;
+  stack = nullptr;
+  stackPaused = true;
   const json place = state.value("place", json::object());
   viewing = str(place, "viewing");
   view = str(place, "view", "swiper");
@@ -83,6 +87,7 @@ void App::enter(const json& snapshot) {
 }
 
 void App::leave() {
+  stackStop();
   attempt([this] { js::call("leave"); });
   playing = false;
   state = json();
@@ -93,6 +98,8 @@ void App::leave() {
 }
 
 void App::show(const std::string& name) {
+  stackStop();
+  held = nullptr;
   view = name;
   page = 0;
   message.clear();
@@ -136,6 +143,32 @@ void App::chooseFile(const std::string& title, std::vector<std::string> endings,
   fileDone = std::move(done);
   fileFrom = view;
   show("files");
+}
+
+void App::stackSync() {
+  if (!playing || !stack.is_object() || !inMatch()) return;
+  try {
+    json pos = js::call("stackPos");
+    if (pos.is_null()) return;
+    json reply = js::call("act", "gameSync", json{{"pos", pos}});
+    state = std::move(reply["state"]);
+    changed();
+  } catch (const std::exception& e) {
+    say(e.what());
+  }
+}
+
+void App::stackStop() {
+  if (!stack.is_object()) return;
+  stackSync();
+  attempt([] { js::call("stackForget"); });
+  stack = nullptr;
+  stackPaused = true;
+}
+
+bool App::inMatch() const {
+  auto it = state.is_object() ? state.find("match") : state.end();
+  return state.is_object() && it != state.end() && it->is_object() && str(*it, "over").empty();
 }
 
 static const json* byId(const json& list, const std::string& id) {

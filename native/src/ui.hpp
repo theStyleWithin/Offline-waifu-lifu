@@ -8,13 +8,14 @@
 namespace ui {
 
 constexpr int W = 1280, H = 720;
-struct Input { int dx = 0, dy = 0; bool accept = false, back = false, prev = false, next = false, tapped = false; int x = 0, y = 0; };
+struct Input { int dx = 0, dy = 0; bool alt = false, pause = false; bool accept = false, back = false, prev = false, next = false, tapped = false; int x = 0, y = 0; };
 
 bool init(SDL_Renderer* renderer, const std::string& assets); // the folder of fonts and pictures
 void begin(const Input& input, const std::string& screen); // screen: changes when what is shown changes
 void end();
 bool loading(); // a picture is still waiting to be read
 void stay();    // the screen has moved the choice itself this frame
+void take();    // the screen has used the pad itself: nothing else reacts to it
 bool takeTap(SDL_Rect r, int& x, int& y);
 
 // The desktop game's colour themes.

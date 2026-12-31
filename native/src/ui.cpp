@@ -275,6 +275,10 @@ bool area(const std::string& id, SDL_Rect r, bool enabled) {
 
 bool loading() { return waiting; }
 void stay() { moved = true; }
+void take() {
+  in.accept = false;
+  moved = true;
+}
 
 bool takeTap(SDL_Rect r, int& x, int& y) {
   SDL_Point p{in.x, in.y};
