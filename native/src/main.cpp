@@ -211,7 +211,6 @@ struct App {
 
   void profiles() {
     ui::text("Who is playing?", 380, 56, 28, ui::theme.text, 0, true);
-    if (ui::button("settings", {1130, 20, 130, 40}, "Settings")) settingsOpen = true;
     auto list = game::profiles();
     pager(static_cast<int>(list.size()), 5);
     int y = 112;
@@ -237,6 +236,8 @@ struct App {
 #else
     if (ui::button("quit", {380, y + 66, 140, 38}, "Quit")) running = false;
 #endif
+    // Drawn last, so the cursor starts on a profile.
+    if (ui::button("settings", {1130, 20, 130, 40}, "Settings")) settingsOpen = true;
   }
 
   void cards() {
