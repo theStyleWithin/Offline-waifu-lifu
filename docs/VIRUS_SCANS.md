@@ -7,15 +7,14 @@ Every file offered for download can be checked before you run it. These are the 
 
 | File | Version | Engines that flagged it | Scanned | SHA-256 |
 |---|---|---|---|---|
-| _No 0.2 scans recorded yet_ | | | | |
+| `OfflineWaifuLife-native-0.2-PS4.zip` | C++ 0.2, PS4 | 0 of 65 | 2026-12-31 | [`1060bfa046aaccc2764ced2b07cbba960e5457a610d56b96872ad524a8a8ed52`](https://www.virustotal.com/gui/file/1060bfa046aaccc2764ced2b07cbba960e5457a610d56b96872ad524a8a8ed52) |
 
 ## Current C++ files, not scanned yet
 
 | File | SHA-256 |
 |---|---|
 | `OfflineWaifuLifeNative.nro` | `8b379ac4af6bb75efce1e5425b6749e6b092fa1b2c71ff17282f631ea0a928d5` |
-| `OfflineWaifuLife-native-0.2-PS4.zip` | `1060bfa046aaccc2764ced2b07cbba960e5457a610d56b96872ad524a8a8ed52` |
-| `OfflineWaifuLife-native-0.2-PS4.pkg` | `7ea49971055b120472282de5dddeacef864556d4125575661e1a094bd5aadd48` |
+| `OfflineWaifuLife-native-0.2-PS4.pkg` (the file inside the PS4 zip) | `7ea49971055b120472282de5dddeacef864556d4125575661e1a094bd5aadd48` |
 | `OfflineWaifuLife-native-0.2-x86_64.AppImage` | `b768e58d3821d49a7020682749567ff60c58a78555b5a19ce8b3a9d0fe21189c` |
 
 ## Check your own download
