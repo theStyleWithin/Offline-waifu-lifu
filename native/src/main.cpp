@@ -520,7 +520,7 @@ int main(int, char**) {
       }
     }
     // Nothing is drawn while nothing changes, which spares the battery and the processor.
-    if (in.dx || in.dy || in.accept || in.back || in.prev || in.next || in.tapped || ui::loading() || !app.spinning.empty() || script) redraw = 3;
+    if (in.dx || in.dy || in.accept || in.back || in.prev || in.next || in.tapped || ui::loading() || app.moving_things() || script) redraw = 3;
     if (redraw <= 0 && SDL_GetTicks() - drawnAt < 500) {
       SDL_Delay(10);
       continue;

@@ -165,5 +165,15 @@ struct App {
   std::string spinning, spinMessage;
   double spinFrom = 0;
   Uint32 spinStart = 0;
+  // Town, farm, Free Build and the insides of homes.
+  std::string sim = "town", townTab = "map", freeMap = "town", brush = "look", crop = "lemon", piece = "bed";
+  int plot = -1, inside = -1, room = 0, phase = 1, freeDay = 1, panelPage = 0;
+  bool watching = false, walking = false, wantPanel = false;
+  Uint32 watchedAt = 0;
+  struct Walker { SDL_Point from, to; Uint32 since; };
+  std::map<std::string, Walker> walkers;
+  void resetTown();
+  bool moving_things() const { return !spinning.empty() || walking || watching; }
+
   FILE* logFile = nullptr;
 };

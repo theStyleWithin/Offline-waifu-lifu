@@ -9,6 +9,7 @@ const Farm = require('../../src/farm');
 
 const source = fs.readFileSync(path.join(__dirname, '../../ui/town.js'), 'utf8');
 const shapes = source.slice(source.indexOf("const SVG ="), source.indexOf('function drawTile'));
+const furniture = source.slice(source.indexOf('const PIECE_ART'), source.indexOf('// A character shown small'));
 const out = path.join(__dirname, '../assets');
 
 (async () => {
@@ -17,6 +18,15 @@ const out = path.join(__dirname, '../assets');
   await page.setContent('<style>body{margin:0;background:transparent;font-family:system-ui,"Noto Color Emoji",sans-serif}svg text{text-anchor:middle;font-size:18px}' +
     '.shade{filter:brightness(.75)}.lit{filter:brightness(1.3)}.size-1{font-size:17px}.size-2{font-size:22px}.size-3{font-size:27px}</style><div id="box"></div>');
   await page.addScriptTag({ content: shapes });
+  await page.addScriptTag({ content: `${furniture}\nwindow.PIECES = PIECE_ART;` });
+  const pieces = await page.evaluate(() => Object.keys(PIECES));
+  for (const id of pieces) {
+    await page.evaluate((id) => {
+      const root = svg('svg', { width: 64, height: 64, viewBox: '0 0 64 64', style: 'display:block' }, ...pieceShapes(id));
+      document.querySelector('#box').replaceChildren(root);
+    }, id);
+    await page.locator('#box svg').screenshot({ path: path.join(out, `piece-${id}.png`), omitBackground: true });
+  }
   const shot = async (name, width, height, draw, args) => {
     await page.evaluate(([width, height, draw, args]) => {
       const root = svg('svg', { width, height, viewBox: `0 0 ${width} ${height}`, style: 'display:block' });

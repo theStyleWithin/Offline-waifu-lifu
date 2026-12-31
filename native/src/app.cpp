@@ -72,6 +72,7 @@ void App::enter(const json& snapshot) {
   hotelFilters["sort"] = "level";
   tab = "food";
   battleStage = 0;
+  resetTown();
   const json place = state.value("place", json::object());
   viewing = str(place, "viewing");
   view = str(place, "view", "swiper");
@@ -98,6 +99,7 @@ void App::show(const std::string& name) {
   choosing = arranging = false;
   ticked.clear();
   moving.clear();
+  watching = walking = false;
   note("view %s", name.c_str());
   // Remembered so that the game reopens on the same screen.
   if (playing && name != "settings" && name != "files") {
