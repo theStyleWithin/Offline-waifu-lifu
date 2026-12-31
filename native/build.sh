@@ -3,7 +3,7 @@
 # switch needs Docker. ps4 needs OO_PS4_TOOLCHAIN (OpenOrbis 0.5.4), clang and ld.lld.
 set -e
 cd "$(dirname "$0")"
-VERSION=0.1
+VERSION=0.2
 case "$1" in
 pc)
   mkdir -p out/pc/assets

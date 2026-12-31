@@ -76,7 +76,8 @@ class Game {
   void endDay();
   int capacity();
   int defense();
-  std::string income();
+  struct Gains { int food, supplies, science, gold, staffed; };
+  Gains gains();
 
  private:
   int levels(const std::string& type);

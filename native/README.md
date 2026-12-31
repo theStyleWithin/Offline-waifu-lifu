@@ -19,3 +19,10 @@ The save has the same layout as the desktop game's `save.json`; parts this versi
 | PS4 | `/data/OfflineWaifuLife/card-art` | `/data/OfflineWaifuLife/native-save` |
 
 Third-party: nlohmann/json (MIT), stb_truetype and stb_image (public domain), DejaVu Sans (see `assets/DejaVu-LICENSE.txt`).
+
+## Looks
+
+The screens follow the desktop game: the side menu, its colour themes (dark and light) and the
+angled town. The town pictures in `assets/town-*.png` are drawn from the desktop game's own shapes
+by `node tools/make-sprites.js`; their emoji come from Noto Color Emoji (see
+`assets/NotoColorEmoji-LICENSE.txt`).

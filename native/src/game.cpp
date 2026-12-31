@@ -644,10 +644,12 @@ int Game::make(const std::string& type, int each) {
 
 int Game::capacity() { return 4 + levels("house") * 4; }
 int Game::defense() { return 5 + levels("tower") * 5; }
-std::string Game::income() {
-  int food = make("farm", 6) - stock(state["town"], "pop");
-  return "Each day: " + std::string(food >= 0 ? "+" : "") + std::to_string(food) + " food, +" + std::to_string(make("workshop", 5)) +
-         " supplies, +" + std::to_string(make("school", 3)) + " science, +" + std::to_string(make("cafe", 40)) + " gold";
+Game::Gains Game::gains() {
+  int jobs = 0;
+  for (const char* id : {"farm", "workshop", "school", "cafe", "bakery", "gym"}) jobs += levels(id);
+  int pop = stock(state["town"], "pop");
+  return {make("farm", 6) - pop, make("workshop", 5), make("school", 3), make("cafe", 40),
+          jobs ? static_cast<int>(100 * std::min(1.0, pop / static_cast<double>(jobs)) + 0.5) : 100};
 }
 
 static void pay(json& town, int amount) {
