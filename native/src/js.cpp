@@ -1,5 +1,5 @@
 #include "js.hpp"
-#include <sys/stat.h>
+#include "compat.hpp"
 #include <dirent.h>
 #include <unistd.h>
 #include <cerrno>

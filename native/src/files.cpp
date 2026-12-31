@@ -1,7 +1,8 @@
 #include "files.hpp"
 
 #include <dirent.h>
-#include <sys/stat.h>
+
+#include "compat.hpp"
 
 #include <algorithm>
 #include <cctype>

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds the native game. usage: ./build.sh pc | switch | ps4
+# Builds the native game. usage: ./build.sh pc | switch | ps4 | windows
+# windows needs mingw-w64, makensis and SDL2_MINGW (the x86_64-w64-mingw32 folder of SDL2's mingw package).
 # switch needs Docker. ps4 needs OO_PS4_TOOLCHAIN (OpenOrbis 0.5.4), clang and ld.lld.
 set -e
 cd "$(dirname "$0")"
@@ -62,8 +63,65 @@ ps4)
     --files "eboot.bin sce_sys/about/right.sprx sce_sys/param.sfo sce_sys/icon0.png $(ls sce_module/*.prx assets/* | tr '\n' ' ')"
   $B/PkgTool.Core pkg_build pkg.gp4 .
   ;;
+windows)
+  S=${SDL2_MINGW:?set SDL2_MINGW}
+  P=x86_64-w64-mingw32
+  O=out/windows
+  rm -rf $O
+  mkdir -p $O/obj $O/setup/assets
+  cp assets/* $O/setup/assets/
+  tools/pack-rules.sh $O/setup/assets/rules.js
+  for f in $C_SOURCES; do $P-gcc -std=gnu11 -O2 -w $C_DEFINES -c $f -o $O/obj/$(basename $f .c).o; done
+  # The portable .exe holds every asset; the list of them is made here.
+  n=100
+  echo 'static const struct { int number; const char* name; } ASSETS[] = {' > $O/assets_list.h
+  : > $O/assets.rc
+  : > $O/remove.nsh
+  for f in $O/setup/assets/*; do
+    n=$((n + 1))
+    name=$(basename "$f")
+    echo "  {$n, \"$name\"}," >> $O/assets_list.h
+    echo "$n RCDATA \"$f\"" >> $O/assets.rc
+    printf 'Delete "$INSTDIR\\assets\\%s"\n' "$name" >> $O/remove.nsh
+  done
+  echo '};' >> $O/assets_list.h
+  V=$(echo $VERSION.0.0 | tr . ,)
+  cat > $O/app.rc <<RC
+1 ICON "win/owl.ico"
+1 24 "win/app.manifest"
+1 VERSIONINFO
+FILEVERSION $V
+PRODUCTVERSION $V
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "ProductName", "Offline Waifu Life Native"
+      VALUE "FileDescription", "Offline Waifu Life Native"
+      VALUE "ProductVersion", "$VERSION"
+      VALUE "FileVersion", "$VERSION"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+RC
+  $P-windres $O/app.rc $O/obj/app.res.o
+  $P-windres $O/assets.rc $O/assets.res.o
+  link () { # output, then any extra flags and objects
+    out=$1; shift
+    $P-g++ -std=c++17 -O2 -s -static -mwindows -Ithird_party -I$S/include/SDL2 -I$O src/*.cpp $O/obj/*.o "$@" -o $out \
+      -L$S/lib -lmingw32 -lSDL2main -lSDL2 -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lsetupapi -lversion -luuid
+  }
+  link $O/setup/offline-waifu-life.exe
+  link $O/OfflineWaifuLife-native-$VERSION-portable-x64.exe -DOWL_PORTABLE $O/assets.res.o
+  makensis -V2 -DVERSION=$VERSION -DGAME="$PWD/$O/setup" -DREMOVE="$PWD/$O/remove.nsh" -DOUT="$PWD/$O/OfflineWaifuLife-native-$VERSION-setup-x64.exe" win/installer.nsi
+  ;;
 *)
-  echo "usage: $0 pc|switch|ps4" >&2
+  echo "usage: $0 pc|switch|ps4|windows" >&2
   exit 1
   ;;
 esac

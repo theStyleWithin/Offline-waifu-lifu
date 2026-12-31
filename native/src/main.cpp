@@ -1,4 +1,4 @@
-// Offline Waifu Life, native. One program for PC, Switch and PS4.
+// Offline Waifu Life, native. One program for Linux, Windows, Switch and PS4.
 #include <SDL.h>
 
 #include <algorithm>
@@ -8,6 +8,7 @@
 
 #include "app.hpp"
 #include "pad.hpp"
+#include "portable.hpp"
 
 #ifdef __SWITCH__
 #include <switch.h>
@@ -306,6 +307,30 @@ std::string setPaths() {
   setFolders(base + "/native-save", base);
   return "/app0/assets/";
 #else
+#ifdef _WIN32
+  const char* env = std::getenv("OWL_DATA");
+  char* here = SDL_GetBasePath();
+  std::string beside = here ? here : "./";
+  SDL_free(here);
+  std::replace(beside.begin(), beside.end(), '\\', '/');
+#ifdef OWL_PORTABLE
+  // The portable build keeps its saves beside the .exe.
+  std::string base = env ? env : beside + "OfflineWaifuLife-native-data";
+#else
+  std::string appdata = std::getenv("APPDATA") ? std::getenv("APPDATA") : ".";
+  std::string base = env ? env : appdata + "/offline-waifu-life-native";
+#endif
+  std::replace(base.begin(), base.end(), '\\', '/');
+  setFolders(base, base);
+  if (const char* assets = std::getenv("OWL_ASSETS")) return std::string(assets) + "/";
+#ifdef OWL_PORTABLE
+  files::makeDirs(base);
+  unpackAssets(base + "/assets/"); // if this fails, the missing fonts are reported below
+  return base + "/assets/";
+#else
+  return beside + "assets/";
+#endif
+#else
   const char* env = std::getenv("OWL_DATA");
   std::string home = std::getenv("HOME") ? std::getenv("HOME") : ".";
   std::string base = env ? env : home + "/.local/share/offline-waifu-life-native";
@@ -315,6 +340,7 @@ std::string setPaths() {
   std::string assets = std::string(here ? here : "./") + "assets/";
   SDL_free(here);
   return assets;
+#endif
 #endif
 }
 
@@ -385,14 +411,26 @@ int main(int, char**) {
     js::call("init", files::data);
     app.defs = js::call("defs");
 #if !defined(__SWITCH__) && !defined(__ORBIS__)
-    if (!std::getenv("OWL_DATA") && std::getenv("HOME")) {
-      const char* config = std::getenv("XDG_CONFIG_HOME");
-      std::string root = config ? std::string(config) : std::string(std::getenv("HOME")) + "/.config";
+    if (!std::getenv("OWL_DATA")) {
+      std::vector<std::string> old; // where the desktop game kept its saves
+#ifdef _WIN32
+#ifdef OWL_PORTABLE
+      old.push_back(files::data.substr(0, files::data.rfind('/')) + "/OfflineWaifuLife-data");
+#endif
+      if (const char* appdata = std::getenv("APPDATA"))
+        for (const char* folder : {"/Offline Waifu Life", "/offline-waifu-life"}) old.push_back(appdata + std::string(folder));
+#else
+      if (const char* home = std::getenv("HOME")) {
+        const char* config = std::getenv("XDG_CONFIG_HOME");
+        std::string root = config ? std::string(config) : std::string(home) + "/.config";
+        for (const char* folder : {"/Offline Waifu Life", "/offline-waifu-life"}) old.push_back(root + folder);
+      }
+#endif
       int brought = 0;
-      for (const char* folder : {"/Offline Waifu Life", "/offline-waifu-life"}) {
-        brought += files::adopt(root + folder);
-        if (!files::exists(files::data + "/settings.json") && files::exists(root + folder + "/settings.json"))
-          js::call("copySettings", root + folder + "/settings.json");
+      for (const auto& folder : old) {
+        brought += files::adopt(folder);
+        if (!files::exists(files::data + "/settings.json") && files::exists(folder + "/settings.json"))
+          js::call("copySettings", folder + "/settings.json");
       }
       if (brought) app.say("Brought over " + std::to_string(brought) + " profiles. The originals are unchanged.");
     }
