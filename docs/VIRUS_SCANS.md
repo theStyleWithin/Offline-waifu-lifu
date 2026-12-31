@@ -7,7 +7,7 @@ Every file offered for download can be checked before you run it. These are the 
 
 | File | Version | Engines that flagged it | Scanned | SHA-256 |
 |---|---|---|---|---|
-| `OfflineWaifuLife-native-0.1-PS4.zip` | C++ 0.1, PS4 | 0 of 63 | 2026-12-31 | [`d277fa9be2961f542a9c94b0125f416328dfb1c4fd15bc8a2194dbd11bc3206a`](https://www.virustotal.com/gui/file/d277fa9be2961f542a9c94b0125f416328dfb1c4fd15bc8a2194dbd11bc3206a) |
+| _No 0.2 scans recorded yet_ | | | | |
 
 ## Current C++ files, not scanned yet
 
