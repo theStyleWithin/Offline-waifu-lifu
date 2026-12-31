@@ -13,6 +13,10 @@
   const TRAITS = ['Strong', 'Perceptive', 'Enduring', 'Charismatic', 'Intelligent', 'Agile', 'Lucky'];
   const NATURES = ['Bashful', 'Calm', 'Cheerful', 'Docile', 'Impish', 'Jolly', 'Modest', 'Quiet', 'Relaxed', 'Serious', 'Timid'];
   const PARTY_SIZE = 6;
+  const MAX_PARTIES = 20;
+  const MAX_FOLDERS = 50;
+  // Cards and the characters collected from them are each arranged on their own.
+  const AREAS = ['cards', 'characters'];
   const STATS = ['Strength', 'Perception', 'Endurance', 'Charisma', 'Intelligence', 'Agility', 'Luck'];
   const MAX_LEVEL = 100;
   const MAX_BOND = 100;
@@ -25,8 +29,9 @@
   const Battle = typeof require === 'function' && typeof module !== 'undefined' ? require('./battle') : root.Battle;
   const Quests = typeof require === 'function' && typeof module !== 'undefined' ? require('./quests') : root.Quests;
   const Wheels = typeof require === 'function' && typeof module !== 'undefined' ? require('./wheels') : root.Wheels;
+  const Games = typeof require === 'function' && typeof module !== 'undefined' ? require('./games') : root.Games;
   // The screens a game can be reopened on.
-  const VIEWS = ['swiper', 'party', 'collection', 'character', 'items', 'trader', 'town', 'story', 'vn', 'hotel', 'battle', 'quests', 'wheels', 'cards', 'backup'];
+  const VIEWS = ['swiper', 'party', 'collection', 'character', 'items', 'trader', 'town', 'story', 'vn', 'hotel', 'games', 'battle', 'quests', 'wheels', 'cards', 'backup'];
   const TALLIES = ['met', 'kept', 'sold', 'fed', 'gifted', 'wins', 'missions', 'built', 'picked'];
   // Which stat each trait leans towards.
   const TRAIT_STAT = { Strong: 0, Perceptive: 1, Enduring: 2, Charismatic: 3, Intelligent: 4, Agile: 5, Lucky: 6 };
@@ -34,7 +39,7 @@
   const ID = /^[a-z0-9-]+$/;
 
   function emptyState() {
-    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], battle: null, stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
+    return { version: 1, gold: 0, cards: [], characters: [], party: Array(PARTY_SIZE).fill(null), parties: [{ id: 'party-1', name: 'Party 1', slots: null }], activeParty: 'party-1', encounter: null, behind: [], ahead: [], inventory: {}, town: null, freeTown: null, farm: null, freeFarm: null, stories: [], vns: [], folders: { cards: [], characters: [] }, lineup: [], menu: [], battle: null, match: null, saved: [], stage: 0, tally: {}, claimed: {}, daily: { last: '', count: 0 }, place: { view: 'swiper', viewing: '' } };
   }
 
   function text(value, max) {
@@ -66,6 +71,7 @@
       trait: oneOf(input.trait, TRAITS),
       nature: oneOf(input.nature, NATURES),
       tags: tagList(input.tags),
+      ...(text(input.series, 60) && { series: text(input.series, 60) }),
       art: input.art,
       ...Story.traits(input),
     };
@@ -84,6 +90,7 @@
     // Left out means cleared.
     delete card.age;
     delete card.gender;
+    delete card.series;
     Object.assign(card, fields);
   }
 
@@ -107,13 +114,30 @@
     const gone = new Set(state.characters.filter((c) => c.cardId === id).map((c) => c.id));
     state.cards = state.cards.filter((c) => c.id !== id);
     state.characters = state.characters.filter((c) => !gone.has(c.id));
-    state.party = state.party.map((p) => (gone.has(p) ? null : p));
+    dropMembers(state, gone);
     Town.prune(state);
     state.battle = null;
     if (state.encounter && state.encounter.cardId === id) state.encounter = null;
     Story.prune(state.stories, state.cards);
     state.behind = state.behind.filter((met) => met.cardId !== id);
     state.ahead = state.ahead.filter((met) => met.cardId !== id);
+  }
+
+  // Takes in a card from a card file. One that is already here is left alone.
+  // `folder` is the name of the folder it was in, matched by name or made.
+  function importCard(state, card, folder, newId, now) {
+    const id = ID.test(card.id || '') ? card.id : newId();
+    if (findCard(state, id)) return false;
+    const fields = cardFields(card);
+    const name = text(folder, 40);
+    let held = name && state.folders.cards.find((f) => f.name === name);
+    if (name && !held && state.folders.cards.length < MAX_FOLDERS) {
+      held = { id: newId(), name };
+      state.folders.cards.push(held);
+    }
+    state.cards.push({ id, ...fields, minted: 0, createdAt: count(card.createdAt) || now,
+      ...(card.blurred === true && { blurred: true }), ...(held && { folder: held.id }) });
+    return true;
   }
 
   // Sends a card from one game to another. A copy is just the card, so the other
@@ -126,11 +150,15 @@
     const offset = there ? there.minted : 0;
     if (!there) {
       there = { ...structuredClone(card), minted: 0 };
+      // Folders belong to one profile.
+      delete there.folder;
       to.cards.push(there);
     }
     if (!move) return;
     for (const ch of from.characters.filter((c) => c.cardId === id)) {
-      to.characters.push({ ...structuredClone(ch), serial: ch.serial + offset });
+      const moved = { ...structuredClone(ch), serial: ch.serial + offset };
+      delete moved.folder;
+      to.characters.push(moved);
     }
     there.minted = offset + card.minted;
     deleteCard(from, id);
@@ -208,7 +236,7 @@
     const ch = findCharacter(state, id);
     state.gold += sellPrice(state, findCard(state, ch.cardId));
     state.characters = state.characters.filter((c) => c !== ch);
-    state.party = state.party.map((p) => (p === id ? null : p));
+    dropMembers(state, new Set([id]));
     Town.prune(state);
     counted(state, 'sold');
   }
@@ -422,6 +450,69 @@
     state.place = { view: VIEWS.includes(view) ? view : 'swiper', viewing: state.characters.some((c) => c.id === viewing) ? viewing : '' };
   }
 
+  // A finished mini game pays out once: gold for a win, affection for playing.
+  function settle(state, match, mood, rng) {
+    const ch = findCharacter(state, match.characterId);
+    match.line = Games.line(mood, rng);
+    // A finished game cannot be gone back to and won over again.
+    state.saved = state.saved.filter((m) => !savedAs(match.kind, match.characterId)(m));
+    if (mood === 'quit') return;
+    ch.bond = Math.min(MAX_BOND, ch.bond + { won: 3, draw: 2, lost: 1 }[mood]);
+    if (mood === 'won') state.gold += Games.KINDS.find((k) => k.id === match.kind).gold;
+  }
+
+  // Each character keeps one game of each kind set aside.
+  const savedAs = (kind, characterId) => (m) => m.kind === kind && m.characterId === characterId;
+
+  function gameAction(state, action, args, rng) {
+    if (action === 'gameSave') {
+      const { match } = state;
+      if (!match || match.over) throw new Error('There is no game to save.');
+      state.saved = [...state.saved.filter((m) => !savedAs(match.kind, match.characterId)(m)), structuredClone(match)];
+      return 'Game saved.';
+    }
+    // Leaving keeps what was last saved, and nothing since.
+    if (action === 'gameExit') {
+      state.match = null;
+      return;
+    }
+    if (action === 'gameResume') {
+      const found = state.saved.find(savedAs(args.kind, args.characterId));
+      if (!found) throw new Error('That saved game is gone.');
+      if (state.match && !state.match.over) throw new Error('Save or finish the game you are in first.');
+      state.match = structuredClone(found);
+      return;
+    }
+    if (action === 'gameStart') {
+      findCharacter(state, args.characterId);
+      // A new game takes the place of the one set aside.
+      state.saved = state.saved.filter((m) => !savedAs(args.kind, args.characterId)(m));
+      state.match = { ...Games.start(args.kind, rng), characterId: args.characterId, line: Games.line('start', rng) };
+      return;
+    }
+    if (action === 'gameLeave') {
+      if (state.match && !state.match.over) throw new Error('Finish the game, or give up, first.');
+      state.match = null;
+      return;
+    }
+    if (action === 'gameSync') {
+      // The falling blocks run on screen, which hands the boards back to keep.
+      const { match } = state;
+      const kept = match && match.kind === 'stack' && !match.over && Games.normalize({ kind: 'stack', pos: args.pos });
+      if (kept && kept.pos.stamp === match.pos.stamp) match.pos = kept.pos;
+      return;
+    }
+    if (!state.match) throw new Error('There is no game going.');
+    if (action === 'gameResign') {
+      if (state.match.over) return;
+      state.match.over = 'lost';
+      settle(state, state.match, 'quit', rng);
+    } else if (action === 'gameMove') {
+      state.match = Games.play(state.match, args.move || {}, rng);
+      if (state.match.over) settle(state, state.match, state.match.over, rng);
+    } else throw new Error('Unknown action.');
+  }
+
   function counted(state, name, by = 1) {
     state.tally[name] = (state.tally[name] || 0) + by;
   }
@@ -607,28 +698,152 @@
     return message;
   }
 
-  function setParty(state, slot, characterId) {
+  // state.party holds the slots of the active party, which is what the game
+  // plays with. Every other party keeps its own in the list.
+  function findParty(state, id) {
+    const found = state.parties.find((p) => p.id === id);
+    if (!found) throw new Error('That party is gone.');
+    return found;
+  }
+
+  const partySlots = (state, id) => (id === state.activeParty ? state.party : findParty(state, id).slots);
+
+  function keepSlots(state, id, slots) {
+    if (id === state.activeParty) state.party = slots;
+    else findParty(state, id).slots = slots;
+  }
+
+  function dropMembers(state, gone) {
+    if (state.match && gone.has(state.match.characterId)) state.match = null;
+    state.saved = state.saved.filter((m) => !gone.has(m.characterId));
+    for (const party of state.parties) {
+      keepSlots(state, party.id, partySlots(state, party.id).map((p) => (gone.has(p) ? null : p)));
+    }
+  }
+
+  function checkSlot(slot) {
     if (!Number.isInteger(slot) || slot < 0 || slot >= PARTY_SIZE) throw new Error('No such party slot.');
+  }
+
+  // A character stands once in a party, and may be in several parties.
+  function setParty(state, slot, characterId, partyId = state.activeParty) {
+    checkSlot(slot);
     if (characterId !== null && !state.characters.some((c) => c.id === characterId)) {
       throw new Error('That character is not in your collection.');
     }
-    state.party = state.party.map((p) => (p === characterId ? null : p));
-    state.party[slot] = characterId;
+    const slots = partySlots(state, partyId).map((p) => (p === characterId ? null : p));
+    slots[slot] = characterId;
+    keepSlots(state, partyId, slots);
   }
 
+  const partyName = (value, fallback) => String(value || '').trim().slice(0, 40) || fallback;
+
+  function partyAction(state, action, args, newId) {
+    if (action === 'partyNew') {
+      if (state.parties.length >= MAX_PARTIES) throw new Error(`There is room for ${MAX_PARTIES} parties. Delete one first.`);
+      let n = state.parties.length + 1;
+      while (state.parties.some((p) => p.name === `Party ${n}`)) n += 1;
+      state.parties.push({ id: newId(), name: partyName(args.name, `Party ${n}`), slots: Array(PARTY_SIZE).fill(null) });
+    } else if (action === 'partyName') {
+      const party = findParty(state, args.id);
+      party.name = partyName(args.name, party.name);
+    } else if (action === 'partyActivate') {
+      const next = findParty(state, args.id);
+      if (next.id === state.activeParty) return;
+      findParty(state, state.activeParty).slots = state.party;
+      state.party = next.slots;
+      next.slots = null;
+      state.activeParty = next.id;
+    } else if (action === 'partyDelete') {
+      const party = findParty(state, args.id);
+      if (party.id === state.activeParty) throw new Error('Make another party active before deleting this one.');
+      state.parties = state.parties.filter((p) => p !== party);
+    } else if (action === 'partyMove') {
+      const from = state.parties.indexOf(findParty(state, args.id));
+      if (!Number.isInteger(args.to) || args.to < 0 || args.to >= state.parties.length) throw new Error('No such place in the list.');
+      state.parties.splice(args.to, 0, ...state.parties.splice(from, 1));
+    } else if (action === 'partySwap') {
+      checkSlot(args.from);
+      checkSlot(args.to);
+      const slots = [...partySlots(state, args.id)];
+      [slots[args.from], slots[args.to]] = [slots[args.to], slots[args.from]];
+      keepSlots(state, args.id, slots);
+    } else throw new Error('Unknown action.');
+  }
+
+  function tagCard(state, id, add, remove) {
+    const card = findCard(state, id);
+    if (!card) throw new Error('That card no longer exists.');
+    card.tags = tagList([...card.tags, ...tagList(add)]).filter((t) => t !== remove);
+  }
+
+  // Folders, and the order things are dragged into.
+  // The main menu's buttons in the order the player likes them; screens left
+  // out keep their usual place after these.
+  function arrangeMenu(state, order) {
+    state.menu = [...new Set(Array.isArray(order) ? order : [])].filter((name) => VIEWS.includes(name));
+  }
+
+  function arrangeAction(state, action, args, newId) {
+    const { area } = args;
+    if (!AREAS.includes(area)) throw new Error('Unknown action.');
+    const folders = state.folders[area];
+    const things = state[area];
+    const find = (list, id, what) => {
+      const found = list.find((x) => x.id === id);
+      if (!found) throw new Error(`That ${what} is gone.`);
+      return found;
+    };
+    const what = area === 'cards' ? 'card' : 'character';
+    if (action === 'folderNew') {
+      const name = text(args.name, 40);
+      if (!name) throw new Error('Give the folder a name.');
+      if (folders.length >= MAX_FOLDERS) throw new Error(`There is room for ${MAX_FOLDERS} folders.`);
+      folders.push({ id: newId(), name });
+    } else if (action === 'folderName') {
+      const folder = find(folders, args.id, 'folder');
+      folder.name = text(args.name, 40) || folder.name;
+    } else if (action === 'folderDelete') {
+      find(folders, args.id, 'folder');
+      state.folders[area] = folders.filter((f) => f.id !== args.id);
+      for (const thing of things) if (thing.folder === args.id) delete thing.folder;
+    } else if (action === 'folderPut') {
+      const thing = find(things, args.id, what);
+      if (args.folder) thing.folder = find(folders, args.folder, 'folder').id;
+      else delete thing.folder;
+    } else if (action === 'arrange') {
+      // The one dragged takes the place of the one it is dropped on.
+      const order = area === 'cards' ? things.map((x) => x.id) : collection(state, { sort: args.sort || 'my order' }).map((x) => x.id);
+      const from = order.indexOf(args.id);
+      const to = order.indexOf(args.target);
+      if (from < 0 || to < 0) throw new Error(`That ${what} is gone.`);
+      order.splice(to, 0, ...order.splice(from, 1));
+      if (area === 'cards') state.cards = order.map((id) => find(things, id, what));
+      else state.lineup = order;
+    } else throw new Error('Unknown action.');
+  }
+
+  const inFolder = (thing, folder) => !folder || (folder === 'none' ? !thing.folder : thing.folder === folder);
+  const matches = (card, needle) => [card.name, card.artist, card.series || '', ...card.tags].some((v) => v.toLowerCase().includes(needle));
+
   // Characters joined with their cards, filtered and sorted for the collection screen.
-  function collection(state, { search = '', rarity = '', element = '', trait = '', nature = '', sort = 'newest' } = {}) {
+  function collection(state, { search = '', rarity = '', element = '', trait = '', nature = '', series = '', tag = '', folder = '', sort = 'newest' } = {}) {
     const needle = search.trim().toLowerCase();
     const rank = (r) => RARITIES.findIndex((x) => x.name === r);
     const rows = state.characters
       .map((ch, order) => ({ ...ch, order, card: findCard(state, ch.cardId) }))
-      .filter(({ card }) =>
-        (!needle || [card.name, card.artist, ...card.tags].some((v) => v.toLowerCase().includes(needle))) &&
+      .filter(({ card, ...ch }) =>
+        inFolder(ch, folder) && (!series || card.series === series) && (!tag || card.tags.includes(tag)) &&
+        (!needle || matches(card, needle)) &&
         (!rarity || card.rarity === rarity) &&
         (!element || card.element === element) &&
         (!trait || card.trait === trait) &&
         (!nature || card.nature === nature));
+    const place = new Map(state.lineup.map((id, i) => [id, i]));
+    const at = (c) => (place.has(c.id) ? place.get(c.id) : -1);
     const by = {
+      // Anyone not yet dragged anywhere comes first, newest first.
+      'my order': (a, b) => at(a) - at(b) || b.order - a.order,
       newest: (a, b) => b.order - a.order,
       oldest: (a, b) => a.order - b.order,
       level: (a, b) => b.level - a.level || b.order - a.order,
@@ -646,9 +861,18 @@
     }
     const state = emptyState();
     state.gold = count(raw.gold);
+    for (const area of AREAS) {
+      const list = (raw.folders || {})[area];
+      for (const f of Array.isArray(list) ? list.slice(0, MAX_FOLDERS) : []) {
+        if (f && ID.test(f.id || '') && text(f.name, 40) && !state.folders[area].some((g) => g.id === f.id)) {
+          state.folders[area].push({ id: f.id, name: text(f.name, 40) });
+        }
+      }
+    }
+    const filed = (area, thing) => state.folders[area].some((f) => f.id === thing.folder) && { folder: thing.folder };
     for (const c of raw.cards) {
       if (!ID.test(c.id || '') || findCard(state, c.id)) throw new Error('The save has a damaged card.');
-      state.cards.push({ id: c.id, ...cardFields(c), minted: count(c.minted), createdAt: count(c.createdAt), ...(c.blurred === true && { blurred: true }) });
+      state.cards.push({ id: c.id, ...cardFields(c), minted: count(c.minted), createdAt: count(c.createdAt), ...(c.blurred === true && { blurred: true }), ...filed('cards', c) });
     }
     for (const c of raw.characters) {
       if (!ID.test(c.id || '') || !findCard(state, c.cardId)) continue;
@@ -662,11 +886,31 @@
         bond: Math.min(count(c.bond), MAX_BOND),
         stats: STATS.map((_, i) => count((c.stats || [])[i])),
         obtainedAt: count(c.obtainedAt),
+        ...filed('characters', c),
       });
     }
-    (Array.isArray(raw.party) ? raw.party : []).slice(0, PARTY_SIZE).forEach((id, slot) => {
-      if (state.characters.some((c) => c.id === id)) setParty(state, slot, id);
-    });
+    const slotsFrom = (list) => {
+      const slots = Array(PARTY_SIZE).fill(null);
+      (Array.isArray(list) ? list : []).slice(0, PARTY_SIZE).forEach((id, slot) => {
+        if (state.characters.some((c) => c.id === id) && !slots.includes(id)) slots[slot] = id;
+      });
+      return slots;
+    };
+    state.party = slotsFrom(raw.party);
+    // Saves made before there were several parties hold just the one.
+    const saved = [];
+    for (const p of Array.isArray(raw.parties) ? raw.parties.slice(0, MAX_PARTIES) : []) {
+      if (!p || !ID.test(p.id || '') || saved.some((q) => q.id === p.id)) continue;
+      saved.push({ id: p.id, name: partyName(p.name, `Party ${saved.length + 1}`), slots: slotsFrom(p.slots) });
+    }
+    if (saved.length) {
+      const active = saved.find((p) => p.id === raw.activeParty) || saved[0];
+      active.slots = null;
+      state.parties = saved;
+      state.activeParty = active.id;
+    }
+    arrangeMenu(state, raw.menu);
+    state.lineup = [...new Set(Array.isArray(raw.lineup) ? raw.lineup : [])].filter((id) => state.characters.some((ch) => ch.id === id));
     for (const item of Items.ITEMS) {
       const owned = Math.min(count((raw.inventory || {})[item.id]), MAX_ITEMS);
       if (owned) state.inventory[item.id] = owned;
@@ -689,6 +933,16 @@
       state.vns.push({ id: vn.id, name: String(vn.name || 'Visual novel').slice(0, 120), saves });
     }
     state.battle = Battle.normalize(raw.battle);
+    const loadMatch = (from) => {
+      const match = Games.normalize(from);
+      if (!match || !state.characters.some((ch) => ch.id === from.characterId)) return null;
+      return { ...match, characterId: from.characterId, line: String(from.line || '').slice(0, 200) };
+    };
+    state.match = loadMatch(raw.match);
+    for (const from of Array.isArray(raw.saved) ? raw.saved : []) {
+      const match = loadMatch(from);
+      if (match && !match.over && !state.saved.some(savedAs(match.kind, match.characterId))) state.saved.push(match);
+    }
     if (raw.place) setPlace(state, raw.place.view, raw.place.viewing);
     state.stage = count(raw.stage);
     for (const name of TALLIES) if (count((raw.tally || {})[name])) state.tally[name] = raw.tally[name];
@@ -724,7 +978,7 @@
   // Every picture file the save points at.
   const artNames = (state) => [...new Set([...state.cards.map((c) => c.art), ...Story.pictures(state.stories)])];
 
-  const api = { vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
+  const api = { importCard, arrangeMenu, arrangeAction, tagCard, inFolder, matches, MAX_FOLDERS, gameAction, MAX_PARTIES, partyAction, partySlots, vnAction, addVn, setTraits, exportStory, importStory, storyAction, artNames, sendCard, setPlace, spin, claimDaily, battleStart, battleMove, claim, townAction, STATS, MAX_LEVEL, MAX_BOND, xpNeeded, sellPrice, favoriteFlavor, partyStats, dailyDeals, buyPrice, buy, useItem, release, RARITIES, ELEMENTS, TRAITS, NATURES, PARTY_SIZE, ART_NAME, emptyState, saveCard, blurCard, deleteCard, draw, skip, back, resolve, setParty, collection, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(this);

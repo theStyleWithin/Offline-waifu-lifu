@@ -476,10 +476,10 @@ test('sending to a new profile, or to nowhere', () => {
 test('settings are remembered, and nonsense falls back', () => {
   const Settings = require('../app/settings');
   const dir = tmp();
-  const plain = { size: 100, fullscreen: false, animations: true };
+  const plain = { size: 100, fullscreen: false, animations: true, mode: 'dark', color: 'purple' };
   assert.deepStrictEqual(Settings.load(dir), plain);
-  Settings.save(dir, { size: 125, fullscreen: true, animations: false, extra: 1 });
-  assert.deepStrictEqual(Settings.load(dir), { size: 125, fullscreen: true, animations: false });
+  Settings.save(dir, { size: 125, fullscreen: true, animations: false, mode: 'light', color: 'blue', extra: 1 });
+  assert.deepStrictEqual(Settings.load(dir), { size: 125, fullscreen: true, animations: false, mode: 'light', color: 'blue' });
   assert.deepStrictEqual(Settings.save(dir, { size: 5000, fullscreen: 'yes' }), plain);
 });
 
@@ -1061,4 +1061,216 @@ test('a story joins maps with doors, hides items, locks cards and ends', () => {
   store.act('storyMapDelete', { id, map: 1 });
   assert.deepStrictEqual([story().tiles.length, story().tiles[13].door, story().test], [Story.SIZE, undefined, null]);
   assert.throws(() => store.act('storyMapDelete', { id, map: 0 }), /one map/);
+});
+
+test('several parties: one active, kept in order, and old saves become one', () => {
+  const core = require('../src/core');
+  const store = owned();
+  const { id } = store.state.characters[0];
+  const first = store.state.activeParty;
+  store.act('setParty', { slot: 0, characterId: id });
+  store.act('partyNew');
+  const second = store.state.parties[1].id;
+  assert.strictEqual(store.state.parties[1].name, 'Party 2');
+  store.act('setParty', { party: second, slot: 2, characterId: id });
+  assert.deepStrictEqual(store.state.party[0], id);
+  store.act('partyActivate', { id: second });
+  assert.deepStrictEqual([store.state.party.indexOf(id), core.partySlots(store.state, first).indexOf(id)], [2, 0]);
+  store.act('partySwap', { id: second, from: 2, to: 5 });
+  store.act('partyMove', { id: second, to: 0 });
+  store.act('partyName', { id: first, name: 'Reserves' });
+  assert.throws(() => store.act('partyDelete', { id: second }), /another party active/);
+  const again = new Store(store.dir);
+  assert.deepStrictEqual(again.state.parties.map((p) => p.name), ['Party 2', 'Reserves']);
+  assert.deepStrictEqual([again.state.activeParty, again.state.party.indexOf(id)], [second, 5]);
+  again.act('release', { id });
+  assert.ok([...again.state.party, ...core.partySlots(again.state, first)].every((p) => p === null));
+  again.act('partyDelete', { id: first });
+  assert.strictEqual(again.state.parties.length, 1);
+  const old = core.normalize({ version: 1, cards: [], characters: [], party: [] });
+  assert.deepStrictEqual([old.parties.length, old.activeParty], [1, 'party-1']);
+});
+
+test('mini games: rules, payouts and a finished race', () => {
+  const Games = require('../src/games');
+  const rng = () => 0.5;
+  // Twenty opening moves for each side in chess and seven in checkers.
+  assert.strictEqual(Games.chessMoves(Games.chessStart()).length, 20);
+  assert.strictEqual(Games.checkersMoves(Games.checkersStart()).length, 7);
+  assert.strictEqual(Games.HOLES.length, 121);
+  // Fool's mate the other way round: the player mates.
+  const mate = Games.start('chess', rng);
+  mate.pos.board = Array(64).fill('');
+  Object.assign(mate.pos.board, { 7: 'k', 14: 'p', 15: 'p', 56: 'R', 60: 'K' });
+  mate.pos.castle = '';
+  assert.strictEqual(Games.play(mate, { from: 56, to: 0 }, rng).over, 'won');
+  assert.throws(() => Games.play(mate, { from: 56, to: 1 }, rng), /not allowed/);
+  // A jump has to be taken.
+  const jump = Games.start('checkers', rng);
+  jump.pos.board = Array(64).fill('');
+  Object.assign(jump.pos.board, { 42: 'r', 33: 'b', 46: 'r' });
+  assert.deepStrictEqual(Games.checkersMoves(jump.pos).map((m) => [m.from, ...m.path]), [[42, 24]]);
+  // The character can carry a race of Chinese checkers to the end.
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let pos = Games.chineseStart();
+  while (!Games.filled(pos.board, 'r') && !Games.filled(pos.board, 'b') && pos.turns < 600) {
+    pos = Games.chineseApply(pos, Games.chineseReply(pos, random));
+  }
+  assert.ok(pos.turns < 600, 'the race never ended');
+  // Solitaire refuses a bad move and always keeps 52 cards.
+  const table = Games.start('solitaire', random).pos;
+  const drawn = Games.solitaireMove(table, { draw: true });
+  assert.strictEqual(drawn.waste.length, 1);
+  assert.strictEqual(Games.solitaireMove(table, { from: { pile: 'waste' }, to: { pile: 'home' } }), null);
+  assert.strictEqual([drawn.stock, drawn.waste, ...drawn.columns.flatMap((c) => [c.down, c.up])].flat().length, 52);
+
+  const store = owned();
+  const { id, bond } = store.state.characters[0];
+  const gold = store.state.gold;
+  store.act('gameStart', { kind: 'checkers', characterId: id });
+  assert.throws(() => store.act('gameLeave'), /give up/);
+  const [first] = Games.checkersMoves(store.state.match.pos);
+  store.act('gameMove', { move: { from: first.from, path: first.path } });
+  assert.strictEqual(new Store(store.dir).state.match.kind, 'checkers');
+  store.act('gameResign');
+  assert.deepStrictEqual([store.state.gold, store.state.characters[0].bond], [gold, bond]);
+  assert.match(store.state.match.line, /oser/);
+  // Winning pays gold and affection.
+  store.act('gameStart', { kind: 'chess', characterId: id });
+  store.state.match.pos = mate.pos;
+  store.act('gameMove', { move: { from: 56, to: 0 } });
+  assert.deepStrictEqual([store.state.gold, store.state.characters[0].bond], [gold + 150, bond + 3]);
+  store.act('release', { id });
+  assert.strictEqual(store.state.match, null);
+});
+
+test('cards and characters keep a chosen order, folders, tags and a series', () => {
+  const core = require('../src/core');
+  const store = owned();
+  add(store, { name: 'Zed', series: 'Sky Saga' });
+  const names = () => store.state.cards.map((c) => c.name);
+  const [first, second] = store.state.cards;
+  store.act('arrange', { area: 'cards', id: second.id, target: first.id });
+  assert.deepStrictEqual(names(), [second.name, first.name]);
+  store.act('folderNew', { area: 'cards', name: 'Favourites' });
+  const folder = store.state.folders.cards[0].id;
+  store.act('folderPut', { area: 'cards', id: second.id, folder });
+  store.act('cardTag', { id: first.id, add: 'Cute, hat' });
+  store.act('cardTag', { id: first.id, remove: 'hat' });
+  store.act('saveCard', { card: { ...store.state.cards[1], series: 'Old Tales' } });
+  store.act('draw');
+  store.act('resolve', { choice: 'keep' });
+  const rows = () => core.collection(store.state, { sort: 'my order' }).map((c) => c.id);
+  const [newest, oldest] = rows();
+  store.act('arrange', { area: 'characters', id: oldest, target: newest });
+  const again = new Store(store.dir).state;
+  assert.deepStrictEqual(again.cards.map((c) => c.name), [second.name, first.name]);
+  assert.deepStrictEqual(again.folders.cards, [{ id: folder, name: 'Favourites' }]);
+  assert.deepStrictEqual([again.cards[0].folder, again.cards[0].series, again.cards[1].series], [folder, 'Sky Saga', 'Old Tales']);
+  assert.ok(again.cards[1].tags.includes('cute') && !again.cards[1].tags.includes('hat'));
+  const found = (filter) => core.collection(again, filter).length;
+  const kept = again.cards.find((c) => c.id === again.characters[0].cardId);
+  assert.deepStrictEqual([found({ series: kept.series }) > 0, found({ tag: 'no-such-tag' }), found({ search: kept.series.slice(0, 5) }) > 0], [true, 0, true]);
+  assert.deepStrictEqual(again.lineup, [oldest, newest]);
+  store.act('folderDelete', { area: 'cards', id: folder });
+  assert.strictEqual(store.state.cards[0].folder, undefined);
+});
+
+test('a mini game can be saved, left and continued', () => {
+  const Games = require('../src/games');
+  const store = owned({ rng: () => 0.5 });
+  const { id } = store.state.characters[0];
+  const move = () => {
+    const [first] = Games.checkersMoves(store.state.match.pos);
+    store.act('gameMove', { move: { from: first.from, path: first.path } });
+  };
+  store.act('gameStart', { kind: 'checkers', characterId: id });
+  move();
+  const board = store.state.match.pos.board;
+  store.act('gameSave');
+  assert.ok(store.state.match, 'saving keeps you in the game');
+  move();
+  // Leaving keeps the saved place, not what was played since.
+  store.act('gameExit');
+  const again = new Store(store.dir);
+  again.act('gameResume', { kind: 'checkers', characterId: id });
+  assert.deepStrictEqual([again.state.match.pos.board, again.state.saved.length], [board, 1]);
+  // A finished game leaves nothing to go back to.
+  again.act('gameResign');
+  assert.deepStrictEqual(again.state.saved, []);
+  again.act('gameStart', { kind: 'chess', characterId: id });
+  again.act('gameSave');
+  again.act('release', { id });
+  assert.deepStrictEqual([again.state.match, again.state.saved], [null, []]);
+});
+
+test('Waifu Stack-Off: rows score, the character plays, and only a finished board pays', () => {
+  const Stack = require('../src/stack');
+  let seed = 5;
+  const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pos = Stack.start(rng);
+  // A bar completing the bottom row, with a heart already in it.
+  pos.you.board.fill(1, 16 * 9, 16 * 9 + 6);
+  pos.you.board[16 * 9] = 11;
+  pos.you.piece = { kind: 1, heart: -1, rot: 0, x: 6, y: 0 };
+  const done = Stack.drop(pos.you, rng);
+  assert.deepStrictEqual([done.rows, done.hearts, pos.you.lines], [1, 1, 1]);
+  assert.ok(pos.you.score >= 260 && pos.you.board.every((c) => c === 0));
+  // Left to themselves they clear rows and last the whole clock out.
+  while (!Stack.result(pos)) Stack.tick(pos, 99.7, rng);
+  assert.ok(pos.them.lines > 0 && pos.them.score > 0);
+  assert.ok(Stack.normalize(pos));
+  assert.strictEqual(Stack.normalize({ ...pos, ms: -1 }), null);
+
+  const store = owned({ rng: () => 0.5 });
+  const { id } = store.state.characters[0];
+  const gold = store.state.gold;
+  store.act('gameStart', { kind: 'stack', characterId: id });
+  const boards = structuredClone(store.state.match.pos);
+  assert.throws(() => store.act('gameMove', { move: { pos: boards } }), /not allowed/);
+  boards.you.score = 500;
+  boards.ms = 1000;
+  store.act('gameSync', { pos: boards });
+  store.act('gameSave');
+  store.act('gameExit');
+  store.act('gameResume', { kind: 'stack', characterId: id });
+  assert.deepStrictEqual([store.state.match.pos.you.score, store.state.match.pos.ms], [500, 1000]);
+  boards.ms = Stack.LENGTH;
+  store.act('gameMove', { move: { pos: boards } });
+  assert.deepStrictEqual([store.state.match.over, store.state.gold], ['won', gold + 120]);
+});
+
+test('the menu keeps the order it is dragged into', () => {
+  const store = owned({ rng: () => 0.5 });
+  store.act('menuArrange', { order: ['games', 'swiper', 'games', 'nonsense'] });
+  assert.deepStrictEqual(store.state.menu, ['games', 'swiper']);
+  assert.deepStrictEqual(new Store(store.dir).state.menu, ['games', 'swiper']);
+});
+
+test('cards go to another game in a file, all of them or a chosen few', () => {
+  const from = new Store(tmp());
+  from.act('folderNew', { area: 'cards', name: 'Favorites' });
+  add(from, { name: 'Mira', series: 'Moon', tags: 'blue' });
+  add(from, { name: 'Sol' });
+  const [mira, sol] = from.state.cards;
+  from.act('folderPut', { area: 'cards', id: mira.id, folder: from.state.folders.cards[0].id });
+  const dir = tmp(), all = path.join(dir, 'all.owlcards'), one = path.join(dir, 'one.owlcards');
+  assert.strictEqual(from.exportCards(all), 2);
+  assert.strictEqual(from.exportCards(one, [sol.id]), 1);
+  const to = new Store(tmp());
+  assert.deepStrictEqual(to.importCards(one), { added: 1, skipped: 0 });
+  assert.deepStrictEqual(to.importCards(all), { added: 1, skipped: 1 });
+  const got = new Store(to.dir).state;
+  const copy = got.cards.find((c) => c.id === mira.id);
+  assert.deepStrictEqual([copy.name, copy.series, copy.tags, got.folders.cards[0].name, copy.folder],
+    ['Mira', 'Moon', ['blue'], 'Favorites', got.folders.cards[0].id]);
+  assert.ok(fs.readFileSync(to.artPath(copy.art)).equals(PNG));
+  // A file that is cut short, or is something else, changes nothing.
+  const fresh = new Store(tmp());
+  fs.writeFileSync(one, `${fs.readFileSync(all, 'utf8').split('\n').slice(0, 2).join('\n')}\n`);
+  assert.throws(() => fresh.importCards(one), /cut short/);
+  fs.writeFileSync(one, 'not cards');
+  assert.throws(() => fresh.importCards(one), /damaged|not a card file/);
+  assert.deepStrictEqual([fresh.state.cards.length, fs.readdirSync(fresh.artDir).length], [0, 0]);
 });

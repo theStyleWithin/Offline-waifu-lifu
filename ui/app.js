@@ -1,4 +1,4 @@
-/* global vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
+/* global settingsScreen, stackStop, keepFocus, gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -11,8 +11,13 @@ let viewing = null;
 let tab = 'food';
 let view = 'swiper';
 let editing = null;
-const filters = { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' };
+const filters = { search: '', rarity: '', element: '', trait: '', nature: '', series: '', tag: '', sort: 'my order' };
+const cardFilters = { search: '', series: '' };
+// The folder being looked in: '' is everything, 'none' is what is in no folder.
+const openFolder = { cards: '', characters: '' };
 const hotelFilters = { ...filters, sort: 'level' };
+// The cards ticked for export, or null when not choosing.
+let exporting = null;
 const $ = (selector) => document.querySelector(selector);
 
 // Builds elements with textContent only, so card text is never read as markup.
@@ -127,6 +132,72 @@ function openCharacter(id) {
 // A blurred card stays blurred wherever its picture shows.
 const artClass = (art) => (state.cards.some((c) => c.blurred && c.art === art) ? 'blurred' : '');
 
+// What is being dragged on the My Party screen.
+let dragged = null;
+
+// Lets `node` take a drop of one kind of thing.
+function dropZone(node, accepts, dropped) {
+  node.addEventListener('dragover', (e) => {
+    if (!dragged || !accepts(dragged)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    node.classList.add('drop');
+  });
+  node.addEventListener('dragleave', () => node.classList.remove('drop'));
+  node.addEventListener('drop', (e) => {
+    node.classList.remove('drop');
+    if (!dragged || !accepts(dragged)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const what = dragged;
+    dragged = null;
+    dropped(what);
+  });
+}
+
+function dragSource(node, what, picture = node) {
+  node.draggable = true;
+  node.addEventListener('dragstart', (e) => {
+    e.stopPropagation();
+    dragged = what;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', what.kind);
+    e.dataTransfer.setDragImage(picture, 20, 20);
+  });
+  node.addEventListener('dragend', () => { dragged = null; });
+}
+
+// One party: its name and buttons, then its six slots.
+function partyBlock(party, index, owned) {
+  const active = party.id === state.activeParty;
+  const slots = Core.partySlots(state, party.id).map((id, slot) => {
+    const picker = el('select', { ariaLabel: `${party.name} slot ${slot + 1}` }, el('option', { value: '', textContent: 'Empty' }),
+      ...owned.map((c) => el('option', { value: c.id, textContent: `${c.card.name} #${c.serial}` })));
+    picker.value = id || '';
+    picker.onchange = () => act('setParty', { party: party.id, slot, characterId: picker.value || null });
+    const member = owned.find((c) => c.id === id);
+    const node = member
+      ? tile(member.card, `${member.card.name} #${member.serial} · Lv.${member.level}`, picker, button('Open', () => openCharacter(id)))
+      : el('article', { className: 'card empty' }, el('div', { className: 'body' }, el('strong', { textContent: `Slot ${slot + 1}` }), picker));
+    if (member) dragSource(node, { kind: 'slot', party: party.id, slot });
+    dropZone(node, (what) => what.kind === 'slot' && what.party === party.id && what.slot !== slot,
+      (what) => act('partySwap', { id: party.id, from: what.slot, to: slot }));
+    return node;
+  });
+  const name = el('input', { value: party.name, maxLength: 40, ariaLabel: `Name of ${party.name}` });
+  name.onchange = () => act('partyName', { id: party.id, name: name.value });
+  const handle = el('span', { className: 'handle', textContent: '⠿', title: 'Drag to reorder' });
+  const block = el('section', { className: `party ${active ? 'active' : 'inactive'}`, ariaLabel: party.name });
+  dragSource(handle, { kind: 'party', id: party.id }, block);
+  block.append(el('div', { className: 'filters' }, handle, name,
+    ...(active ? [el('strong', { className: 'badge', textContent: 'Active' })]
+      : [el('small', { textContent: 'Inactive' }), button('Make active', () => act('partyActivate', { id: party.id }), 'primary'),
+        button('Delete', () => { if (confirm(`Delete ${party.name}? Your characters stay in your collection.`)) act('partyDelete', { id: party.id }); })])),
+  el('div', { className: 'grid' }, ...slots));
+  dropZone(block, (what) => what.kind === 'party' && what.id !== party.id, (what) => act('partyMove', { id: what.id, to: index }));
+  return block;
+}
+
 function tile(card, title, ...extra) {
   const node = el('article', { className: `card ${artClass(card.art)}`.trim() },
     el('img', { src: `art://card/${card.art}`, alt: card.name }),
@@ -134,6 +205,8 @@ function tile(card, title, ...extra) {
       el('strong', { textContent: title }),
       el('small', { textContent: `${card.rarity} · ${card.element} · ${card.trait} · ${card.nature}` }),
       el('small', { textContent: card.artist ? `Art: ${card.artist}` : '' }),
+      card.series ? el('small', { textContent: `Series: ${card.series}` }) : null,
+      card.tags.length ? el('small', { textContent: card.tags.map((t) => `#${t}`).join(' ') }) : null,
       ...extra));
   node.style.setProperty('--rarity', Core.RARITIES.find((r) => r.name === card.rarity).color);
   return node;
@@ -166,26 +239,159 @@ function blurButton(node, card) {
 
 // The search, filter and sort controls with a count. `draw` gets the matching
 // characters now and after every change.
+const seriesList = () => [...new Set(state.cards.map((c) => c.series).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+function seriesFilter(chosen) {
+  const all = seriesList();
+  if (!all.includes(chosen.series)) chosen.series = '';
+  return all.length ? select('series', all, chosen.series, 'Any series') : null;
+}
+
+// One change to how things are arranged, redrawing only the list so that a half
+// filled form stays as it is.
+async function arrange(action, args, redraw) {
+  try {
+    say('');
+    ({ state } = await game.act(action, args));
+    redraw();
+  } catch (error) {
+    say(error.message);
+  }
+}
+
+// The row of folders above a list. Things are dragged onto a folder to file them.
+function folderBar(area, redraw) {
+  const folders = state.folders[area];
+  if (openFolder[area] && openFolder[area] !== 'none' && !folders.some((f) => f.id === openFolder[area])) openFolder[area] = '';
+  if (!folders.length) openFolder[area] = '';
+  const count = (id) => state[area].filter((thing) => Core.inFolder(thing, id)).length;
+  const chip = (id, label) => {
+    const node = button(`${label} (${count(id)})`, () => { openFolder[area] = id; redraw(); }, openFolder[area] === id ? 'primary' : '');
+    node.ariaPressed = String(openFolder[area] === id);
+    if (id) {
+      dropZone(node, (what) => what.kind === area, (what) => arrange('folderPut', { area, id: what.id, folder: id === 'none' ? null : id }, redraw));
+    }
+    return node;
+  };
+  const name = el('input', { placeholder: 'New folder name', maxLength: 40, required: true, ariaLabel: 'New folder name' });
+  const add = el('form', { className: 'new-folder' }, name, el('button', { textContent: '+ Folder' }));
+  add.onsubmit = (e) => { e.preventDefault(); arrange('folderNew', { area, name: name.value }, redraw); };
+  const bar = el('div', { className: 'folders' },
+    el('div', { className: 'filters' }, chip('', 'All'), ...folders.map((f) => chip(f.id, `📁 ${f.name}`)),
+      folders.length ? chip('none', 'No folder') : null, add));
+  const current = folders.find((f) => f.id === openFolder[area]);
+  if (current) {
+    const rename = el('input', { value: current.name, maxLength: 40, ariaLabel: 'Folder name' });
+    rename.onchange = () => arrange('folderName', { area, id: current.id, name: rename.value }, redraw);
+    bar.append(el('div', { className: 'filters' }, rename, button('Delete folder', () => {
+      if (confirm(`Delete the folder "${current.name}"? What is in it is kept.`)) arrange('folderDelete', { area, id: current.id }, redraw);
+    })));
+  }
+  return bar;
+}
+
+// Lets a card be dragged onto another to reorder, or onto a folder to file it.
+function movable(node, area, thing, redraw, label, sort) {
+  dragSource(node, { kind: area, id: thing.id });
+  dropZone(node, (what) => what.kind === area && what.id !== thing.id, (what) => {
+    if (area === 'characters') filters.sort = 'my order';
+    arrange('arrange', { area, id: what.id, target: thing.id, sort }, redraw);
+  });
+  const folders = state.folders[area];
+  if (folders.length) {
+    const picker = el('select', { ariaLabel: `Folder for ${label}` }, el('option', { value: '', textContent: 'No folder' }),
+      ...folders.map((f) => el('option', { value: f.id, textContent: f.name })));
+    picker.value = thing.folder || '';
+    picker.onchange = () => arrange('folderPut', { area, id: thing.id, folder: picker.value || null }, redraw);
+    node.querySelector('.body').append(picker);
+  }
+  // Text in a box inside something draggable cannot be selected with the mouse.
+  node.addEventListener('focusin', (e) => { if (e.target.matches('input')) node.draggable = false; });
+  node.addEventListener('focusout', () => { node.draggable = true; });
+  return node;
+}
+
+function tagFilter(chosen) {
+  const all = [...new Set(state.cards.flatMap((c) => c.tags))].sort((a, b) => a.localeCompare(b));
+  if (!all.includes(chosen.tag)) chosen.tag = '';
+  return all.length ? select('tag', all, chosen.tag, 'Any tag') : null;
+}
+
 function roster(chosen, draw) {
   const total = el('p');
+  const series = seriesFilter(chosen);
+  const tag = tagFilter(chosen);
   const fill = () => {
     const rows = Core.collection(state, chosen);
     total.textContent = `${rows.length} of ${state.characters.length}`;
     draw(rows);
   };
   const controls = el('div', { className: 'filters' },
-    el('input', { name: 'search', placeholder: 'Search name, artist or tag', value: chosen.search }),
+    el('input', { name: 'search', placeholder: 'Search name, artist, tag or series', value: chosen.search }),
+    series,
+    tag,
     select('rarity', Core.RARITIES.map((r) => r.name), chosen.rarity, 'Any rarity'),
     select('element', Core.ELEMENTS, chosen.element, 'Any element'),
     select('trait', Core.TRAITS, chosen.trait, 'Any trait'),
     select('nature', Core.NATURES, chosen.nature, 'Any nature'),
-    select('sort', ['newest', 'oldest', 'name', 'rarity', 'level', 'bond'], chosen.sort));
+    select('sort', ['my order', 'newest', 'oldest', 'name', 'rarity', 'level', 'bond'], chosen.sort));
   controls.oninput = (e) => { chosen[e.target.name] = e.target.value; fill(); };
   fill();
-  return [controls, total];
+  return Object.assign([controls, total], { fill });
+}
+
+// One of your cards on the Card Maker.
+const makerCard = (redraw) => (c) => {
+  const tag = el('input', { placeholder: 'Add a tag', maxLength: 30, ariaLabel: `Add a tag to ${c.name}` });
+  const add = el('form', { className: 'add-tag' }, tag, el('button', { textContent: 'Add' }));
+  add.onsubmit = (e) => { e.preventDefault(); if (tag.value.trim()) arrange('cardTag', { id: c.id, add: tag.value }, redraw); };
+  const chips = el('div', { className: 'tags' }, ...c.tags.map((t) => {
+    const chip = button(`${t} ✕`, () => arrange('cardTag', { id: c.id, remove: t }, redraw));
+    chip.ariaLabel = `Remove the tag ${t} from ${c.name}`;
+    return chip;
+  }));
+  const node = tile({ ...c, tags: [] }, c.name, chips, add, el('div', { className: 'row' },
+    button('Edit', () => { editing = c.id; sending = null; render(); $('main').scrollTop = 0; }),
+    button('Move', () => pickDestination(c.id, true)),
+    button('Copy', () => pickDestination(c.id, false)),
+    button('Delete', () => {
+      if (confirm(`Delete ${c.name} and every copy you own?`)) { editing = null; act('deleteCard', { id: c.id }); }
+    })));
+  node.append(blurButton(node, c));
+  return movable(node, 'cards', c, redraw, c.name);
+};
+
+// Saves the chosen cards, or all of them, to one file.
+async function exportCards(ids) {
+  try {
+    say('');
+    const sent = await game.exportCards(ids);
+    if (sent === null) return;
+    exporting = null;
+    render();
+    say(`Exported ${sent} card${sent === 1 ? '' : 's'}.`);
+  } catch (error) {
+    say(error.message);
+  }
+}
+
+async function importCards() {
+  try {
+    say('');
+    const got = await game.importCards();
+    if (!got) return;
+    ({ state } = got);
+    render();
+    say([`Imported ${got.added} card${got.added === 1 ? '' : 's'}.`,
+      got.skipped ? `${got.skipped} already here.` : '', ...got.failed].filter(Boolean).join(' '));
+  } catch (error) {
+    say(error.message);
+  }
 }
 
 const views = {
+  // Settings draws itself; drawing again leaves it as it is.
+  settings: () => [...$('#view').children],
   swiper() {
     const out = [el('h2', { textContent: 'Swiper' })];
     if (!state.cards.length) {
@@ -228,23 +434,18 @@ const views = {
 
   party() {
     const owned = Core.collection(state, { sort: 'name' });
-    const slots = state.party.map((id, slot) => {
-      const picker = el('select', { ariaLabel: `Slot ${slot + 1}` }, el('option', { value: '', textContent: 'Empty' }),
-        ...owned.map((c) => el('option', { value: c.id, textContent: `${c.card.name} #${c.serial}` })));
-      picker.value = id || '';
-      picker.onchange = () => act('setParty', { slot, characterId: picker.value || null });
-      const member = owned.find((c) => c.id === id);
-      return member
-        ? tile(member.card, `${member.card.name} #${member.serial} · Lv.${member.level}`, picker, button('Open', () => openCharacter(id)))
-        : el('article', { className: 'card empty' }, el('div', { className: 'body' }, el('strong', { textContent: `Slot ${slot + 1}` }), picker));
-    });
-    const stats = Core.partyStats(state);
-    const boxes = el('div', { className: 'stats' }, ...Object.entries(stats).map(([name, value]) =>
+    const boxes = el('div', { className: 'stats' }, ...Object.entries(Core.partyStats(state)).map(([name, value]) =>
       el('div', {}, el('b', { textContent: value }), el('small', { textContent: name }))));
+    const add = button('+ New party', () => act('partyNew'));
+    add.disabled = state.parties.length >= Core.MAX_PARTIES;
     return [el('h2', { textContent: 'My Party' }), boxes,
-      el('p', { textContent: 'Luck finds rarer characters, Perception raises sale prices and Charisma lowers shop prices.' }),
-      el('div', { className: 'grid' }, ...slots)];
+      el('p', { textContent: 'The active party is the one you play with. Luck finds rarer characters, Perception raises sale prices and Charisma lowers shop prices.' }),
+      el('p', { className: 'hint', textContent: 'Drag ⠿ to reorder your parties, and drag a character onto another slot to swap them.' }),
+      ...state.parties.map((party, index) => partyBlock(party, index, owned)),
+      el('div', { className: 'filters' }, add)];
   },
+
+  games: () => gamesView(),
 
   character() {
     const ch = state.characters.find((c) => c.id === viewing);
@@ -307,10 +508,20 @@ const views = {
   },
 
   collection() {
-    const grid = el('div', { className: 'grid' });
-    const shown = roster(filters, (rows) => grid.replaceChildren(...rows.map((c) => tile(c.card, `${c.card.name} #${c.serial} · Lv.${c.level}`,
-      button('Open', () => openCharacter(c.id))))));
-    return [el('h2', { textContent: 'Collection' }), ...shown, grid];
+    const holder = el('div');
+    const draw = () => {
+      const grid = el('div', { className: 'grid' });
+      const bar = folderBar('characters', draw);
+      const shown = roster(Object.assign(filters, { folder: openFolder.characters }), (rows) => grid.replaceChildren(...rows.map((c) => {
+        // The filters can change the sort, so read it at the time of the drop.
+        const node = tile(c.card, `${c.card.name} #${c.serial} · Lv.${c.level}`, button('Open', () => openCharacter(c.id)));
+        return movable(node, 'characters', state.characters.find((x) => x.id === c.id), draw, `${c.card.name} #${c.serial}`, filters.sort);
+      })));
+      holder.replaceChildren(bar, ...shown, grid);
+    };
+    draw();
+    return [el('h2', { textContent: 'Collection' }),
+      el('p', { className: 'hint', textContent: 'Drag a card onto another to reorder, or onto a folder to file it.' }), holder];
   },
 
   town: () => townView(),
@@ -355,6 +566,7 @@ const views = {
       trait: select('trait', Core.TRAITS, card.trait || 'Strong'),
       nature: select('nature', Core.NATURES, card.nature || 'Bashful'),
       tags: el('input', { name: 'tags', value: (card.tags || []).join(', '), placeholder: 'comma, separated' }),
+      series: el('input', { name: 'series', value: card.series || '', maxLength: 60, placeholder: 'Which series is this from?' }),
     };
     const form = el('form');
     for (const [label, input] of Object.entries(fields)) {
@@ -380,18 +592,55 @@ const views = {
       if (saved) say(`Saved ${values.name}.`);
       else { editing = previous; submit.disabled = false; }
     };
-    const list = state.cards.map((c) => {
-      const node = tile(c, c.name, el('div', { className: 'row' },
-      button('Edit', () => { editing = c.id; sending = null; render(); $('main').scrollTop = 0; }),
-      button('Move', () => pickDestination(c.id, true)),
-      button('Copy', () => pickDestination(c.id, false)),
-      button('Delete', () => {
-        if (confirm(`Delete ${c.name} and every copy you own?`)) { editing = null; act('deleteCard', { id: c.id }); }
-      })));
-      node.append(blurButton(node, c));
+    fields.series.setAttribute('list', 'series-names');
+    form.append(el('datalist', { id: 'series-names' }, ...seriesList().map((s) => el('option', { value: s }))));
+    const holder = el('div');
+    // What the search, series and folder leave on screen.
+    let shown = [];
+    const tools = el('div', { className: 'filters' });
+    const drawTools = () => {
+      if (!exporting) {
+        const all = button('Export all cards', () => exportCards(null));
+        const some = button('Choose cards to export', () => { exporting = new Set(); draw(); drawTools(); });
+        all.disabled = some.disabled = !state.cards.length;
+        tools.replaceChildren(all, some, button('Import cards', importCards));
+        return;
+      }
+      const send = button(`Export ${exporting.size} chosen`, () => exportCards([...exporting]), 'primary');
+      send.disabled = !exporting.size;
+      tools.replaceChildren(send,
+        button('Choose all shown', () => { for (const c of shown) exporting.add(c.id); draw(); drawTools(); }),
+        button('Choose none', () => { exporting.clear(); draw(); drawTools(); }),
+        button('Cancel export', () => { exporting = null; draw(); drawTools(); }));
+    };
+    // While choosing, each card gets a tick box.
+    const choosable = (make) => (c) => {
+      const node = make(c);
+      if (!exporting) return node;
+      const tick = el('input', { type: 'checkbox', checked: exporting.has(c.id), ariaLabel: `Export ${c.name}` });
+      tick.dataset.key = `export-${c.id}`;
+      tick.onchange = () => { if (tick.checked) exporting.add(c.id); else exporting.delete(c.id); drawTools(); };
+      node.querySelector('.body').prepend(el('label', { className: 'tick' }, tick, 'Export this card'));
       return node;
-    });
-    return [el('h2', { textContent: card.id ? `Edit ${card.name}` : 'Card Maker' }), sendPanel(), form, el('div', { className: 'grid' }, ...list)];
+    };
+    const draw = () => {
+      const grid = el('div', { className: 'grid' });
+      const bar = folderBar('cards', draw);
+      const fill = () => {
+        const needle = cardFilters.search.trim().toLowerCase();
+        shown = state.cards.filter((c) => Core.inFolder(c, openFolder.cards)
+          && (!cardFilters.series || c.series === cardFilters.series) && (!needle || Core.matches(c, needle)));
+        grid.replaceChildren(...shown.map(choosable(makerCard(draw))));
+      };
+      const search = el('input', { name: 'search', placeholder: 'Search your cards', value: cardFilters.search, ariaLabel: 'Search your cards' });
+      const controls = el('div', { className: 'filters' }, search, seriesFilter(cardFilters));
+      controls.oninput = (e) => { cardFilters[e.target.name] = e.target.value; fill(); };
+      fill();
+      holder.replaceChildren(bar, controls, grid);
+    };
+    if (state.cards.length) draw();
+    drawTools();
+    return [el('h2', { textContent: card.id ? `Edit ${card.name}` : 'Card Maker' }), sendPanel(), form, tools, holder];
   },
 
   backup() {
@@ -409,6 +658,9 @@ const views = {
             if (restored) { state = restored; editing = null; render(); say('Backup restored.'); }
           } catch (error) { say(error.message); }
         })),
+      el('h3', { textContent: 'Cards only' }),
+      el('p', { textContent: 'One file with the cards you made and their pictures, for another profile, game or computer. Importing adds them to the cards already here. To export only some, choose them in the Card Maker.' }),
+      el('div', { className: 'filters' }, button('Export all cards', () => exportCards(null)), button('Import cards', importCards)),
     ];
   },
 };
@@ -421,12 +673,37 @@ async function choose(choice) {
   choosing = false;
 }
 
+const menuButtons = () => [...document.querySelectorAll('nav button[data-view]')];
+const usualMenu = menuButtons().map((n) => n.dataset.view);
+
+// Puts the menu in this player's order.
+function orderMenu() {
+  const nodes = new Map(menuButtons().map((n) => [n.dataset.view, n]));
+  const order = [...new Set([...state.menu, ...usualMenu])];
+  // Only moved when it differs, so that a button keeps the focus.
+  if (menuButtons().some((n, i) => n.dataset.view !== order[i])) for (const name of order) if (nodes.has(name)) $('#who').before(nodes.get(name));
+}
+
+// Any menu button can be dragged onto another to take its place.
+for (const node of menuButtons()) {
+  const name = node.dataset.view;
+  node.title = 'Drag to reorder';
+  dragSource(node, { kind: 'menu', id: name });
+  dropZone(node, (what) => what.kind === 'menu' && what.id !== name, (what) => {
+    const order = menuButtons().map((n) => n.dataset.view);
+    order.splice(order.indexOf(name), 0, ...order.splice(order.indexOf(what.id), 1));
+    act('menuArrange', { order });
+  });
+}
+
 function render() {
   if (!session) { vnStop(); return; }
+  orderMenu();
+  $('#settings').classList.toggle('active', view === 'settings');
   if (view !== 'vn') vnStop();
   if (view === 'swiper' && !state.encounter && state.cards.length) { act('draw'); return; }
   if (view === 'town' && !state.town) { act('foundTown'); return; }
-  $('#view').replaceChildren(...views[view]());
+  keepFocus(() => $('#view').replaceChildren(...views[view]()));
   $('#gold').textContent = `${state.gold} gold`;
   $('#who').textContent = session.guest ? 'Guest (not saved)' : session.name;
   for (const node of document.querySelectorAll('nav button[data-view]')) node.classList.toggle('active', node.dataset.view === view);
@@ -438,7 +715,9 @@ function remember() {
 }
 
 function show(name) {
+  stackStop();
   view = name;
+  exporting = null;
   editing = null;
   sending = null;
   say('');
@@ -450,10 +729,13 @@ function show(name) {
 function enter(loaded) {
   ({ state, day } = loaded);
   session = loaded.profile;
+  exporting = null;
   editing = null;
   sending = null;
   tab = 'food';
-  Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', sort: 'newest' });
+  Object.assign(filters, { search: '', rarity: '', element: '', trait: '', nature: '', series: '', tag: '', sort: 'my order' });
+  Object.assign(cardFilters, { search: '', series: '' });
+  Object.assign(openFolder, { cards: '', characters: '' });
   Object.assign(hotelFilters, { ...filters, sort: 'level' });
   vnStop();
   Object.assign(storyUi, { id: null, mode: 'edit', brush: null, at: null, holding: null, line: 0, turned: new Set() });
@@ -469,9 +751,11 @@ function enter(loaded) {
 }
 
 $('#save').onclick = () => saveGame();
+$('#settings').onclick = () => settingsScreen();
 $('#switch').onclick = async () => {
   if (session && session.guest && state.cards.length && !confirm('Leave the guest game? It will be thrown away.')) return;
   try {
+    await stackStop();
     await game.leave();
     say('');
     startScreen();

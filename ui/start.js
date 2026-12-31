@@ -1,4 +1,4 @@
-/* global settings:writable, settingsScreen, game, session:writable, el, button, say, render, enter */
+/* global applyTheme, settings:writable, settingsScreen, game, session:writable, el, button, say, render, enter */
 'use strict';
 
 function cogIcon() {
@@ -59,6 +59,7 @@ async function startScreen() {
   let profiles = [];
   try {
     ({ settings } = await game.settings());
+    applyTheme();
     profiles = await game.profiles();
   } catch (error) {
     say(error.message);

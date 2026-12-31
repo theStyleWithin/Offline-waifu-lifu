@@ -6,6 +6,43 @@ A card collecting game that runs on your own computer. No account, no internet
 connection, no shop that takes money. It ships with no cards and no art: you
 make every card and add your own pictures. (The name is a working title.)
 
+## Announcement: the game is moving to C++
+
+Offline Waifu Life is being rebuilt in C++ with SDL2, for **every version**: PC, Nintendo Switch
+and PS4, from one set of source files. It keeps the look of the original: the side menu, the color
+themes, the cards and the angled town.
+
+**Why.** The console versions were the desktop game running inside a web browser engine (chromium-nx
+on the Switch, a web app on the PS4), and the PC version runs on Electron, which brings a browser
+with it too. On the Switch, and also on the PS4, choosing a building in town could freeze the game,
+and the browser made it heavy to download and set up. The C++ version has no browser in it:
+
+| | Version 3.1.0 download | C++ version 0.2 |
+|---|---|---|
+| Switch | about 200 MB | about 9 MB |
+| PS4 | about 660 MB | about 12 MB |
+| Linux AppImage | | about 4 MB |
+
+**Where each version stands.**
+
+| Version | C++ version |
+|---|---|
+| Switch | Version 0.1 runs on a real console and is fast. The restyled 0.2 has not been tried on one yet. |
+| PS4 | Builds, but has not been tried on a console yet. |
+| Linux | Builds and passes a scripted run. |
+| Windows | Not built yet. Keep using 3.1.0. |
+
+**It is not finished.** Profiles, Card Maker (with card import and export), Swiper, Collection and
+Town (building and upgrading) work. My Party, Items, Trader, Farm, Free Build, homes and characters
+in town, Story, Visual Novel, Hotel, Games, Battle, Quests, Prize Wheels, Backup and most of
+Settings are still to come. Until then the full game is version 3.1.0, and the rest of this page
+describes it.
+
+**Your game.** On Linux, the C++ version copies your profiles over the first time it starts and leaves
+the originals as they were. On Switch and PS4 it starts fresh: bring your cards across with
+**Export all cards** in the old version or on your PC, then **Import cards** in the new one (cards
+only, not characters or town). How to build it is in [`native/`](native/README.md).
+
 ## Download
 
 Get the files from the
@@ -53,7 +90,8 @@ npm run dist:win
 
 Pick a profile on the first screen, make one, or play as a guest. The cog there
 opens Settings. Right-click a user to open or hide them; hidden users have
-their own tab in Settings, where you can blur their names. Every change
+their own tab in Settings, where you can open them or blur their names. Settings also has
+dark and light backgrounds and a choice of colors. Every change
 is saved as you go and the game reopens where you left it. A guest game is
 thrown away unless you press **Save game** and name it.
 
@@ -103,7 +141,21 @@ In the Card Maker, **Copy** puts a card in another profile and keeps it here.
 2. **Swiper**: keep (↑), sell (↓), discard (Del) or skip (S) whoever shows up,
    or drag the card. ← and → go back through skipped cards.
 3. **Collection**: search, filter and sort what you kept.
-4. **My Party**: pick up to six. Their combined Luck, Perception and Charisma
+- **Games**: pick a character and play chess, checkers, solitaire or Chinese
+  checkers, or **Waifu Stack-Off**, a falling-block race for the high score.
+  Playing raises their affection, winning pays gold, and losing gets
+  you called a loser. **Save** keeps your place in a game and **Exit** leaves it, to be continued from
+  that place later. Play with the mouse (click or drag), the keyboard
+  (arrows, Enter, Esc) or a game controller, which also works on every screen:
+  direction pad to move, A to press, B to back out, shoulder buttons to change
+  screen. While a mini game, story or visual novel is being played, the
+  pad stays with it until you leave.
+- **Menu**: drag the buttons down the side into any order you like. **Settings** sits
+  at the bottom, and behind the cog wheel on the first screen.
+- **Folders and order**: drag cards in the Card Maker or the Collection to
+  reorder them, or onto a folder to file them. Cards take tags and a series.
+4. **My Party**: keep several parties of up to six and choose which is active;
+   drag parties to reorder them and characters to swap slots. Their combined Luck, Perception and Charisma
    improve your odds, sale prices and shop prices.
 5. **Trader**: spend gold earned by playing. Five items are on sale each day.
 6. **Characters**: open one to feed it (XP and levels) or give gifts (bond).
@@ -114,7 +166,9 @@ In the Card Maker, **Copy** puts a card in another profile and keeps it here.
 9. **Quests**: no timers, nothing expires.
 10. **Prize Wheels**: spend gold on spins, with the odds shown, and claim one free
     reward a day.
-11. **Backup**: save everything, pictures included, to one file.
+11. **Backup**: save everything, pictures included, to one file. Or export just
+    your cards (all of them, or the ones you tick in the Card Maker) and import
+    one or several of those files into any profile, on this computer or another.
 
 Only use pictures you have the right to use, especially if you share a backup.
 

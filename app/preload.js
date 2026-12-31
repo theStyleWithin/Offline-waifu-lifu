@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('game', {
   act: (action, args) => call('act', action, args),
   backup: () => call('backup'),
   restore: () => call('restore'),
+  exportCards: (ids) => call('exportCards', ids),
+  importCards: () => call('importCards'),
   exportStory: (id) => call('exportStory', id),
   importStory: () => call('importStory'),
   vnImport: (replace) => call('vnImport', replace),

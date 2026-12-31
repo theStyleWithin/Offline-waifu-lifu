@@ -1,25 +1,37 @@
 **An offline gacha game with no money in it.** No accounts, no tracking, nothing to buy. You start with no cards and make your own.
 
-## What's new in 0.2.0
+## What's new in 3.1
 
-**Build your own games**
-- **Story:** make card RPGs with several maps, doors, treasure, locked cards, turn-based battles and endings. Share them as one file; your characters stay yours.
-- **Visual Novel:** play what you make with Sudo Make Visual Novel. Each one gets its own slot and saves.
+**Take your cards with you**
+- **Export cards** saves the cards you made, with their pictures, to one `.owlcards` file. Export them all, or tick the ones you want.
+- **Import cards** adds one or several of those files to any profile, on this computer or another. Cards you already have are skipped.
+- Find both in the Card Maker and on the Backup screen.
 
-**Town and farm**
-- Six homes to buy, from an RV to a castle, each decorated room by room.
-- Residents go about their days: watch them work, rest and head home.
-- A farm whose crops you can sell for gold.
-- Free Build: design a town and farm where everything is free.
+**PS4 and Switch**
+- Both console packages now carry 3.1. The Switch version draws its own keyboard for every text box.
 
-**Cards and profiles**
-- The Hotel lists the characters you have kept.
-- Skip and back/forward in the Swiper.
-- An eye button blurs any card's art everywhere.
-- **Move** and **Copy** send a card to another profile.
-- Hide users and blur their names; a cog on the first screen opens Settings.
+**Updating:** your profiles, cards and town carry over. Saving a backup first is still a good idea.
 
-**Updating from 0.1.0:** your profiles, cards and town carry over. Saving a backup first is still a good idea.
+## Installing on Switch
+
+Unzip to the **top level** of your SD card, not inside another folder. You should end up with exactly this:
+
+```
+SD card
+└── switch
+    └── OfflineWaifuLife
+        ├── OfflineWaifuLife.nro
+        ├── chromium-full.ext4
+        ├── programs.txt
+        ├── card-art/
+        └── Downloads/
+```
+
+Then hold **R** while starting an installed game, and open Offline Waifu Life from the Homebrew Menu.
+
+- **Google opens instead of the game:** `programs.txt` is missing from the `OfflineWaifuLife` folder.
+- **It says it cannot use `chromium-full.ext4`:** the files are in the wrong place, often one `switch` folder too deep.
+- **Updating:** replace the files and keep the folder. `profile.ext4` in it holds your saves.
 
 ## Downloads
 
@@ -32,6 +44,8 @@
 | Other Linux | `.tar.gz` |
 | Windows installer | `setup.exe` |
 | Windows, no install | `portable.exe` |
+| PS4 (homebrew) | `OfflineWaifuLife-PS4-v1.02.pkg` |
+| Switch (homebrew) | `OfflineWaifuLife.zip` |
 
 `x86_64`, `x64` or `amd64` is for ordinary PCs; `arm64` or `aarch64` is for ARM. Only the x86-64 Linux packages are tested by starting them.
 

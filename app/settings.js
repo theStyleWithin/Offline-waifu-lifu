@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const SIZES = [80, 90, 100, 110, 125, 150];
+const MODES = ['dark', 'light'];
+const COLORS = ['purple', 'pink', 'red', 'orange', 'green', 'teal', 'blue', 'gray'];
 
 function clean(raw) {
   const value = raw && typeof raw === 'object' ? raw : {};
@@ -11,6 +13,8 @@ function clean(raw) {
     size: SIZES.includes(value.size) ? value.size : 100,
     fullscreen: value.fullscreen === true,
     animations: value.animations !== false,
+    mode: MODES.includes(value.mode) ? value.mode : 'dark',
+    color: COLORS.includes(value.color) ? value.color : 'purple',
   };
 }
 
@@ -28,4 +32,4 @@ function save(dir, raw) {
   return settings;
 }
 
-module.exports = { SIZES, load, save };
+module.exports = { SIZES, MODES, COLORS, load, save };

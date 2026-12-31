@@ -1,11 +1,31 @@
-/* global game, el, button, say, startScreen */
+/* global game, el, button, say, startScreen, enter, session, show, view:writable, vnStop, stackStop, state */
 'use strict';
 
 // Loaded once at startup, and again whenever it is changed.
-let settings = { size: 100, fullscreen: false, animations: true };
+let settings = { size: 100, fullscreen: false, animations: true, mode: 'dark', color: 'purple' };
+
+// The dot shown beside each colour's name.
+const SWATCHES = { purple: '#7b68b8', pink: '#d6498f', red: '#c73a46', orange: '#d9701f', green: '#2f8f57', teal: '#1f8a93', blue: '#2f74c9', gray: '#888c94' };
+
+function applyTheme() {
+  document.documentElement.dataset.mode = settings.mode;
+  document.documentElement.dataset.color = settings.color;
+}
+
+// The screen that was open when Settings was picked from the menu.
+let settingsFrom = 'swiper';
 
 async function settingsScreen(tab = 'general') {
   say('');
+  // With a game open the same screen is shown beside the menu.
+  if (session && view !== 'settings') {
+    settingsFrom = view;
+    await stackStop();
+    vnStop();
+    view = 'settings';
+    document.querySelector('#settings').classList.add('active');
+    for (const node of document.querySelectorAll('nav button[data-view]')) node.classList.remove('active');
+  }
   let about;
   let hidden;
   try {
@@ -19,6 +39,7 @@ async function settingsScreen(tab = 'general') {
     try {
       say('');
       settings = await game.setSettings({ ...settings, ...part });
+      applyTheme();
     } catch (error) {
       say(error.message);
     }
@@ -32,7 +53,26 @@ async function settingsScreen(tab = 'general') {
     return el('label', { className: 'tick' }, box, label);
   };
 
+  const mode = el('select', { id: 'set-mode' },
+    el('option', { value: 'dark', textContent: 'Dark' }), el('option', { value: 'light', textContent: 'Light' }));
+  mode.value = settings.mode;
+  mode.onchange = () => change({ mode: mode.value });
+  const swatches = Object.entries(SWATCHES).map(([name, dot]) => {
+    const node = button('', async () => {
+      await change({ color: name });
+      for (const other of node.parentNode.children) other.ariaPressed = String(other.dataset.color === settings.color);
+    });
+    const mark = el('i');
+    mark.style.background = dot;
+    node.append(mark, name[0].toUpperCase() + name.slice(1));
+    node.dataset.color = name;
+    node.ariaPressed = String(settings.color === name);
+    return node;
+  });
+
   const general = () => [
+    el('label', { htmlFor: 'set-mode', textContent: 'Background' }), mode,
+    el('div', { className: 'swatches', role: 'group', ariaLabel: 'Color' }, ...swatches),
     el('label', { htmlFor: 'set-size', textContent: 'Interface size' }), size,
     tick('fullscreen', 'Full screen'),
     tick('animations', 'Spin the prize wheels'),
@@ -58,7 +98,21 @@ async function settingsScreen(tab = 'general') {
     unhide.ariaLabel = `Unhide ${who}`;
     const blur = button(p.blurred ? 'Show name' : 'Blur name', redo(() => game.setBlurred(p.id, !p.blurred)));
     blur.ariaLabel = `${p.blurred ? 'Show the name of' : 'Blur the name of'} ${who}`;
-    return el('div', { className: 'profile' }, name, blur, unhide);
+    // Opening leaves the user hidden.
+    const open = button('Open', async () => {
+      try {
+        say('');
+        if (session) {
+          if (session.guest && state.cards.length && !confirm('Leave the guest game? It will be thrown away.')) return;
+          await game.leave();
+        }
+        enter(await game.openProfile(p.id));
+      } catch (error) {
+        say(error.message);
+      }
+    }, 'primary');
+    open.ariaLabel = `Open ${who}`;
+    return el('div', { className: 'profile hidden-user' }, name, open, blur, unhide);
   };
   const hiddenUsers = () => (hidden.length ? hidden.map(hiddenRow)
     : [el('small', { textContent: 'Nobody is hidden. Right-click a user on the first screen to hide one.' })]);
@@ -69,9 +123,11 @@ async function settingsScreen(tab = 'general') {
     return node;
   }));
 
+  // Another screen may have been picked while this one was being read.
+  if (session && view !== 'settings') return;
   document.querySelector('#view').replaceChildren(el('div', { className: 'start' },
     el('h2', { textContent: 'Settings' }),
     tabs,
     ...(tab === 'hidden' ? hiddenUsers() : general()),
-    button('Back', () => startScreen(), 'primary')));
+    button('Back', () => (session ? show(settingsFrom) : startScreen()), 'primary')));
 }
