@@ -12,6 +12,13 @@ Every file offered for download can be checked before you run it. These are the 
 | `OfflineWaifuLife-native-0.4-x86_64.AppImage` | C++ 0.4, Linux | 0 of 65 | 2026-12-31 | [`ade317ce871aa7d9441da8a32a61899b27c45166ba23e764a017d44381164bd7`](https://www.virustotal.com/gui/file/ade317ce871aa7d9441da8a32a61899b27c45166ba23e764a017d44381164bd7) |
 | `OfflineWaifuLifeNative.nro` | C++ 0.4, Switch | 0 of 62 | 2026-12-31 | [`88c3426f9b8e15b8eb99862c9032153714ce2afe53c3c421b755eaf9754abcb7`](https://www.virustotal.com/gui/file/88c3426f9b8e15b8eb99862c9032153714ce2afe53c3c421b755eaf9754abcb7) |
 
+## C++ 0.4 for Windows: waiting to be scanned
+
+| File | For | Result | SHA-256 |
+|---|---|---|---|
+| `OfflineWaifuLife-native-0.4-setup-x64.exe` | Windows, installer | not scanned yet | `c5060c0620c0267cad69df5211d51fc0aa5c845f40f61e648181365cf6e9a7d5` |
+| `OfflineWaifuLife-native-0.4-portable-x64.exe` | Windows, portable | not scanned yet | `60fb8c5bb2301e8063e8fe0b99a5d6107cb956eac6ac335de6ac3a268968ec21` |
+
 ## Scan results: C++ 0.2
 
 | File | Version | Engines that flagged it | Scanned | SHA-256 |
