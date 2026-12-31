@@ -4,7 +4,7 @@ The game rebuilt in C++ with SDL2, with no browser engine. One source for PC, Sw
 Why the game is moving here is in the [announcement](../README.md#announcement-the-game-is-moving-to-c).
 The PC build is Linux only so far.
 
-**So far:** profiles, Card Maker (with `.owlcards` import and export), Swiper, Collection, Town.
+**So far:** profiles, Card Maker (with `.owlcards` import and export), Swiper, Collection, Town, Free Build.
 **Not yet:** party, items, trader, farm, homes and characters in town, RPG, story, mini games, wheels, quests,
 visual novel player, backup, and Settings beyond the color themes and dark or light.
 

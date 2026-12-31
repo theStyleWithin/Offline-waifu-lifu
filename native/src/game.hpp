@@ -76,6 +76,11 @@ class Game {
   void endDay();
   int capacity();
   int defense();
+  // Free Build: a second town and farm where everything costs nothing.
+  json freeMap(bool farm);                                        // what is there, or an empty one
+  void freePaint(bool farm, int index, const std::string& brush); // a type, "field:crop", or "" to erase
+  void freeRename(bool farm, const std::string& name);
+  void freeReset(bool farm);
   struct Gains { int food, supplies, science, gold, staffed; };
   Gains gains();
 

@@ -1,6 +1,6 @@
 # Run from the native folder, inside devkitPro's image (see build.sh).
 include $(DEVKITPRO)/libnx/switch_rules
-VERSION ?= 0.2
+VERSION ?= 0.3
 OUT := out/switch
 PORTLIBS := $(DEVKITPRO)/portlibs/switch
 ARCH := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE

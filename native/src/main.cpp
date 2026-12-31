@@ -21,7 +21,7 @@
 
 namespace {
 
-const char* VERSION = "0.2";
+const char* VERSION = "0.3";
 
 // What was done, written as it happens, so that a problem can be traced afterwards.
 FILE* logFile = nullptr;
@@ -36,7 +36,7 @@ void note(const char* format, ...) {
   va_end(args);
 }
 
-enum class Screen { Profiles, Cards, Edit, Pictures, CardFiles, Swiper, Collection, Character, Town };
+enum class Screen { Profiles, Cards, Edit, Pictures, CardFiles, Swiper, Collection, Character, Town, FreeBuild };
 
 // The desktop game's side menu. What is not built here yet is shown, greyed.
 struct Entry { const char* label; bool here; Screen screen; };
@@ -46,8 +46,22 @@ const Entry MENU[] = {{"Swiper", true, Screen::Swiper}, {"My Party", false, Scre
                       {"Games", false, Screen::Swiper}, {"Battle", false, Screen::Swiper}, {"Quests", false, Screen::Swiper},
                       {"Prize Wheels", false, Screen::Swiper}, {"Card Maker", true, Screen::Cards}, {"Backup", false, Screen::Swiper}};
 
+// What can be painted in Free Build, with the farm's own things first.
+struct Brush { const char* id; const char* name; const char* icon; };
+const Brush TOWN_BRUSHES[] = {{"", "Look", "look"}, {"-", "Eraser", "eraser"}, {"hall", "Town Hall", "hall"}, {"house", "House", "house"},
+    {"farm", "Farm", "farm"}, {"workshop", "Workshop", "workshop"}, {"school", "School", "school"}, {"tower", "Watchtower", "tower"},
+    {"cafe", "Cafe", "cafe"}, {"park", "Park", "park"}, {"bakery", "Bakery", "bakery"}, {"gym", "Gym", "gym"}, {"grove", "Grove", "grove"},
+    {"road", "Road", ""}, {"rock", "Rocks", "rock"}, {"rv", "RV", "rv"}, {"cottage", "Forest Cottage", "cottage"},
+    {"american", "American House", "american"}, {"japanese", "Japanese House", "japanese"}, {"mansion", "Mansion", "mansion"},
+    {"castle", "Castle", "castle"}};
+const Brush FARM_BRUSHES[] = {{"", "Look", "look"}, {"-", "Eraser", "eraser"}, {"field", "Empty field", "field"},
+    {"field:lemon", "Lemons", "lemon"}, {"field:strawberry", "Strawberries", "strawberry"}, {"field:chili", "Chilies", "chili"},
+    {"field:watermelon", "Watermelons", "watermelon"}, {"field:avocado", "Avocados", "avocado"}, {"barn", "Barn", "barn"},
+    {"road", "Road", ""}, {"rv", "RV", "rv"}, {"cottage", "Forest Cottage", "cottage"}, {"american", "American House", "american"},
+    {"japanese", "Japanese House", "japanese"}, {"mansion", "Mansion", "mansion"}, {"castle", "Castle", "castle"}};
+
 Screen section(Screen s) {
-  return s == Screen::Edit || s == Screen::Pictures || s == Screen::CardFiles ? Screen::Cards : s == Screen::Character ? Screen::Collection : s;
+  return s == Screen::FreeBuild ? Screen::Town : s == Screen::Edit || s == Screen::Pictures || s == Screen::CardFiles ? Screen::Cards : s == Screen::Character ? Screen::Collection : s;
 }
 
 unsigned rarityColor(const json& card) {
@@ -441,6 +455,65 @@ struct App {
     ui::sprite("town-" + name, {at.x - side / 2, at.y - static_cast<int>(56 * SCALE), side, side}, alpha);
   }
 
+  // Free Build: which map is shown, and what choosing a plot paints ("" just looks, "-" erases).
+  bool freeFarm = false;
+  std::string brush;
+
+  void freeBuild() {
+    if (ui::button("tab:town", {208, 14, 84, 36}, "Town", {true, false, false, 17, ""})) return open(Screen::Town);
+    ui::button("tab:farm", {300, 14, 84, 36}, "Farm", {false, false, false, 18, ""});
+    ui::button("tab:free", {392, 14, 112, 36}, "Free Build", {true, true, false, 17, ""});
+    for (int i = 0; i < 2; i++)
+      if (ui::button(i ? "free:farm" : "free:town", {208 + i * 124, 60, 116, 36}, i ? "Free farm" : "Free town", {true, freeFarm == (i == 1), false, 16, ""})) {
+        freeFarm = i == 1;
+        brush.clear();
+        plot = -1;
+        return;
+      }
+    json shown = g.freeMap(freeFarm);
+    std::string name = shown.value("name", "");
+    bool farm = freeFarm;
+    if (ui::button("free:name", {464, 60, 260, 36}, name, {true, false, true, 17, ""}))
+      type("Name this place", name, 40, [this, farm](const std::string& v) { g.freeRename(farm, v); });
+    if (ui::button("free:reset", {736, 60, 170, 36}, "Clear everything", {true, false, false, 16, ""}))
+      sure(std::string("Erase the whole Free Build ") + (farm ? "farm?" : "town?"), [this, farm] {
+        g.freeReset(farm);
+        plot = -1;
+      });
+    const Brush* list = freeFarm ? FARM_BRUSHES : TOWN_BRUSHES;
+    int count = freeFarm ? static_cast<int>(std::size(FARM_BRUSHES)) : static_cast<int>(std::size(TOWN_BRUSHES));
+    for (int i = 0; i < count; i++) {
+      const Brush& b = list[i];
+      std::string icon = *b.icon ? std::string("town-icon-") + b.icon : "";
+      if (ui::button(std::string("brush:") + b.id, {208 + (i % 8) * 133, 106 + (i / 8) * 37, 130, 32}, b.name, {true, brush == b.id, true, 12, icon}))
+        brush = b.id;
+    }
+    if (backPressed()) ui::focus("nav:Town");
+    map(shown);
+    freePanel(shown);
+  }
+
+  void freePanel(const json& shown) {
+    const int x = 1004, w = 266;
+    ui::round({x, MAP_Y, w, MAP_H}, ui::theme.panel, 14);
+    int y = MAP_Y + 12;
+    y = paragraph("Everything is free here, and apart from your main town and farm.", x + 12, y, w - 24) + 8;
+    y = paragraph(brush.empty() ? "Choose a brush above, then plots on the map." : brush == "-" ? "Choose a plot to erase it."
+                  : "Choose a plot to build. Choose it again to make it bigger.", x + 12, y, w - 24) + 16;
+    if (plot < 0 || !shown["tiles"][plot].is_object()) return;
+    const json& t = shown["tiles"][plot];
+    std::string type = t.value("type", "");
+    const game::Building* b = game::building(type);
+    std::string what = b ? b->name : "";
+    for (const auto& br : FARM_BRUSHES)
+      if (what.empty() && type == br.id) what = br.name;
+    for (const auto& br : TOWN_BRUSHES)
+      if (what.empty() && type == br.id) what = br.name;
+    ui::text(what + " · level " + std::to_string(t.value("level", 1)), x + 12, y, 18, ui::theme.text, w - 24, true);
+    if (t.contains("residents"))
+      paragraph(std::to_string(t["residents"].size()) + " living here. Moving people in arrives in a later version.", x + 12, y + 30, w - 24);
+  }
+
   void map(json& town) {
     ui::round({MAP_X, MAP_Y, MAP_W, MAP_H}, ui::rgb(0x7fc4e8), 14);
     // A finger picks the diamond it lands on.
@@ -471,12 +544,18 @@ struct App {
         const json& t = town["tiles"][i];
         std::string type = t.is_object() ? t.value("type", "") : "";
         bool mine = i == plot || ui::focused() == id;
-        place(mine ? "chosen" : type == "road" ? "road" : "grass", p);
+        place(mine ? "chosen" : type == "road" ? "road" : type == "field" ? "soil" : "grass", p);
+        if (type == "field") {
+          std::string crop = t.value("crop", "");
+          int days = crop == "strawberry" ? 2 : crop == "chili" ? 3 : crop == "watermelon" ? 4 : crop == "avocado" ? 5 : 1;
+          if (!crop.empty()) place(t.value("age", 0) >= days ? "crop-" + crop : "sprout", p);
+          continue;
+        }
         if (type.empty() || type == "road") continue;
         const game::Building* b = game::building(type);
         bool faded = false;
         if (type == "grove")
-          for (auto& v : town["harvested"]) faded = faded || v == i;
+          for (const auto& v : town.value("harvested", json::array())) faded = faded || v == i;
         // Homes have one picture; everything else has one for each level.
         int level = b ? std::max(1, std::min(t.value("level", 1), 3)) : 1;
         place(type + "-" + std::to_string(level), p, faded ? 90 : 255);
@@ -490,9 +569,14 @@ struct App {
 
   void choose(int i) {
     plot = i;
+    ui::focus("g:" + std::to_string(i));
+    if (screen == Screen::FreeBuild) {
+      // With a brush in hand the cursor stays on the map, ready for the next plot.
+      if (!brush.empty()) attempt([this, i] { g.freePaint(freeFarm, i, brush == "-" ? "" : brush); });
+      return;
+    }
     // Choosing a plot goes straight to what can be done with it.
     wantFocus = "panel";
-    ui::focus("g:" + std::to_string(i));
   }
 
   void town() {
@@ -500,7 +584,11 @@ struct App {
     if (!town.is_object()) return open(Screen::Swiper);
     ui::button("tab:town", {208, 14, 84, 36}, "Town", {true, true, false, 17, ""});
     ui::button("tab:farm", {300, 14, 84, 36}, "Farm", {false});
-    ui::button("tab:free", {392, 14, 112, 36}, "Free Build", {false});
+    if (ui::button("tab:free", {392, 14, 112, 36}, "Free Build", {true, false, false, 17, ""})) {
+      brush.clear();
+      plot = -1;
+      return go(Screen::FreeBuild);
+    }
     ui::box({208, 60, 250, 40}, ui::theme.control, ui::theme.border);
     ui::text(town.value("name", "Town"), 220, 71, 18, ui::theme.text, 226);
     ui::text("Day " + std::to_string(town.value("day", 1)), 470, 70, 17, ui::theme.text, 0, true);
@@ -660,6 +748,7 @@ struct App {
         case Screen::Collection: collection(); break;
         case Screen::Character: character(); break;
         case Screen::Town: town(); break;
+        case Screen::FreeBuild: freeBuild(); break;
       }
       if (screen != Screen::Profiles) {
         // B on a main screen goes to the menu.
