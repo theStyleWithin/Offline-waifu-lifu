@@ -594,7 +594,11 @@ void App::vn() {
     } else if (v.mode == Mode::Choice) {
       const int n = static_cast<int>(v.options.size());
       int y = std::max(70, 300 - n * 32);
-      if (!v.prompt.empty()) ui::centered(v.prompt, {0, y - 50, ui::W, 36}, 28, ui::rgb(0xffffff), true);
+      if (!v.prompt.empty()) {
+        const int wide = std::min(1100, ui::textWidth(v.prompt, 28, true) + 48);
+        ui::round({(ui::W - wide) / 2, y - 54, wide, 44}, panel, 10);
+        ui::centered(v.prompt, {0, y - 50, ui::W, 36}, 28, ui::rgb(0xffffff), true);
+      }
       for (int i = 0; i < n; i++) {
         const std::string id = "vn:choice" + std::to_string(i);
         if (v.grab && i == 0) ui::focus(id), v.grab = false;
