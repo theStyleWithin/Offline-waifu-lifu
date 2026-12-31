@@ -67,6 +67,8 @@ function keepFocus(draw) {
 // Puts down whatever is picked up, or closes the menu.
 function cancel() {
   closeMenu();
+  // From a plot's list, back to the map.
+  if (document.activeElement?.closest('#view .panel')) document.querySelector('#view .plot.chosen')?.focus();
   if (session && view === 'games' && gamesUi.picked.length) {
     gamesUi.picked = [];
     render();
@@ -134,7 +136,11 @@ function padPress() {
     node.dispatchEvent(new Event('input', { bubbles: true }));
     node.dispatchEvent(new Event('change', { bubbles: true }));
   // Plots and room spots are drawings, which have no click() of their own.
-  } else node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  } else {
+    node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    // What can be done with a plot is listed away from the map, too far to walk to.
+    if (node.classList.contains('plot')) document.querySelector('#view .panel :is(button, select):not(:disabled)')?.focus();
+  }
 }
 
 function padDo(name) {

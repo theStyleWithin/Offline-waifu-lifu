@@ -338,7 +338,8 @@ async function open(errors) {
   };
   await page.getByRole('button', { name: /^Plot .*: empty$/ }).first().focus();
   await pressA();
-  await page.getByRole('button', { name: /House · 20 supplies/ }).focus();
+  // The list of buildings is away from the map, so choosing a plot goes to it.
+  await page.waitForFunction(() => document.activeElement.textContent.includes('House · 20 supplies'));
   await pressA();
   await page.getByText('House · level 1').waitFor();
   await page.evaluate(() => { navigator.getGamepads = () => []; });
