@@ -9,13 +9,22 @@ Every file offered for download can be checked before you run it. These are the 
 |---|---|---|---|---|
 | `OfflineWaifuLife-native-0.2-PS4.zip` | C++ 0.2, PS4 | 0 of 65 | 2026-12-31 | [`1060bfa046aaccc2764ced2b07cbba960e5457a610d56b96872ad524a8a8ed52`](https://www.virustotal.com/gui/file/1060bfa046aaccc2764ced2b07cbba960e5457a610d56b96872ad524a8a8ed52) |
 
+## Flagged builds
+
+The first 0.2 Linux AppImage ([`b768e58d3821…`](https://www.virustotal.com/gui/file/b768e58d3821d49a7020682749567ff60c58a78555b5a19ce8b3a9d0fe21189c)) was flagged by 1 of 65 engines:
+Microsoft, as `Trojan:Script/Wacatac.B!ml`, where `ml` marks a machine-learning guess. Its contents were checked: the
+game program was byte for byte what a clean build of the source produces, it calls nothing that opens a network
+connection or starts another program, the bundled libraries matched Ubuntu's packages, and the AppImage launcher
+matched the official one. A false alarm is the likely explanation, but that build was replaced and is not offered.
+
 ## Current C++ files, not scanned yet
 
 | File | SHA-256 |
 |---|---|
 | `OfflineWaifuLifeNative.nro` | `8b379ac4af6bb75efce1e5425b6749e6b092fa1b2c71ff17282f631ea0a928d5` |
 | `OfflineWaifuLife-native-0.2-PS4.pkg` (the file inside the PS4 zip) | `7ea49971055b120472282de5dddeacef864556d4125575661e1a094bd5aadd48` |
-| `OfflineWaifuLife-native-0.2-x86_64.AppImage` | `b768e58d3821d49a7020682749567ff60c58a78555b5a19ce8b3a9d0fe21189c` |
+| `OfflineWaifuLife-native-0.2-r2-x86_64.AppImage` | `e49ad3689c09eb1832ab519dad3db1bcfd16d7e6ab5be9b33872220d501ad8d7` |
+| `OfflineWaifuLife-native-0.2-linux-x86_64.tar.gz` | `51f14095d2da579f7e8434c141b8e276aeb640ed4eefcc246e4e70de15ea54da` |
 
 ## Check your own download
 
