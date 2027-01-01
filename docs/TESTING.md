@@ -38,6 +38,8 @@ OWL_DATA=/tmp/owl-test OWL_SCRIPT=script.txt SDL_VIDEODRIVER=dummy SDL_RENDER_DR
 A script has one command a line: `.` (wait a frame), `up` `down` `left` `right`, `a` `b` `l` `r` `x` `y` `start`,
 `tap X Y`, `type TEXT`, `shot FILE.bmp`, `where`, `quit`. Use a throwaway data folder, never your own saves.
 
+A round by round record is in [`PLAYTEST_LOG.md`](PLAYTEST_LOG.md).
+
 ## The playtest team
 
 Testers find problems, finetuners fix them, testers check the fixes, and team leads report back.
