@@ -4,11 +4,28 @@ What the AI agents found while making the next build, what was fixed, and what c
 not released. Its code is on a work branch, not in the main branch. All testing was simulated on Linux. This is a
 record of one project, not a controlled study.
 
-## The board at a glance
+## The boards
 
-The agents wrote to a live board while they worked. This is a still of its counts at 08:28 UTC on 2027-01-01.
+The agents wrote to a live board while they worked. These are stills of its counts, all on the same scale,
+oldest first. Numbers are the running totals at that time. Three stills were drawn afterwards from the
+times on the board's entries; the third was drawn at the time. Some late checks were written to the agents'
+own notes and not to the board, so the last still does not count them.
 
-![Entries logged by team](screens/playtest-board-graph.png)
+### 1. The first round
+
+![Board after the first round](screens/board-1-first-round.png)
+
+### 2. Sharing, editors and languages
+
+![Board after sharing and editors](screens/board-2-sharing-and-editors.png)
+
+### 3. 08:28 UTC, during the eject retests
+
+![Board at 08:28](screens/board-3-overnight.png)
+
+### 4. The candidate build
+
+![Board at the candidate build](screens/board-4-candidate.png)
 
 ## Round 1: five teams play the C++ version
 
