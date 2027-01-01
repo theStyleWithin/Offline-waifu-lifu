@@ -4,6 +4,12 @@ What the AI agents found while making the next build, what was fixed, and what c
 not released, and the code for it is not in this repository yet. All testing was simulated on Linux. This is a
 record of one project, not a controlled study.
 
+## The board at a glance
+
+The agents wrote to a live board while they worked. This is a still of its counts at 08:28 UTC on 2027-01-01.
+
+![Entries logged by team](screens/playtest-board-graph.png)
+
 ## Round 1: five teams play the C++ version
 
 **Found:** delete confirmations that started on "Yes"; one button press doing two things; the cursor getting
