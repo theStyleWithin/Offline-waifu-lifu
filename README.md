@@ -35,8 +35,7 @@ and the browser made it heavy to download and set up. The C++ version has no bro
 **What is in it.** From 0.4 every screen of the desktop game is there, running on the desktop game's own
 rules and save code, with controller support that follows each console's layout. It has not had wide
 testing yet, so version 3.1.0 remains the release to rely on. Video in visual novels does not play yet.
-**0.4 is not released yet.** Its code is in
-[pull request 36](https://github.com/theStyleWithin/Offline-waifu-lifu/pull/36), and the `native/` folder here still holds an earlier version.
+The full list of limits and how to build it are in [`native/`](native/README.md).
 
 **Your game.** On Linux and Windows, the C++ version copies your profiles over the first time it starts and leaves
 the originals as they were. On Switch and PS4 it starts fresh: bring your cards across with
@@ -86,7 +85,7 @@ How this is being tested, and how AI agents are used to make it: [`docs/TESTING.
 
 ## See it before you download it
 
-A tour of the C++ version, 0.4, which is not released yet. These are pictures the game itself drew on Linux; other systems use
+A tour of the C++ version, 0.4. These are pictures the game itself drew on Linux; other systems use
 the same screens, though button names follow your controller.
 
 ### Cards and collecting

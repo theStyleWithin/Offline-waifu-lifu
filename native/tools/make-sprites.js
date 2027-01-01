@@ -5,9 +5,11 @@ const { chromium } = require('playwright');
 const fs = require('node:fs');
 const path = require('node:path');
 const Town = require('../../src/town');
+const Farm = require('../../src/farm');
 
 const source = fs.readFileSync(path.join(__dirname, '../../ui/town.js'), 'utf8');
 const shapes = source.slice(source.indexOf("const SVG ="), source.indexOf('function drawTile'));
+const furniture = source.slice(source.indexOf('const PIECE_ART'), source.indexOf('// A character shown small'));
 const out = path.join(__dirname, '../assets');
 
 (async () => {
@@ -16,6 +18,15 @@ const out = path.join(__dirname, '../assets');
   await page.setContent('<style>body{margin:0;background:transparent;font-family:system-ui,"Noto Color Emoji",sans-serif}svg text{text-anchor:middle;font-size:18px}' +
     '.shade{filter:brightness(.75)}.lit{filter:brightness(1.3)}.size-1{font-size:17px}.size-2{font-size:22px}.size-3{font-size:27px}</style><div id="box"></div>');
   await page.addScriptTag({ content: shapes });
+  await page.addScriptTag({ content: `${furniture}\nwindow.PIECES = PIECE_ART;` });
+  const pieces = await page.evaluate(() => Object.keys(PIECES));
+  for (const id of pieces) {
+    await page.evaluate((id) => {
+      const root = svg('svg', { width: 64, height: 64, viewBox: '0 0 64 64', style: 'display:block' }, ...pieceShapes(id));
+      document.querySelector('#box').replaceChildren(root);
+    }, id);
+    await page.locator('#box svg').screenshot({ path: path.join(out, `piece-${id}.png`), omitBackground: true });
+  }
   const shot = async (name, width, height, draw, args) => {
     await page.evaluate(([width, height, draw, args]) => {
       const root = svg('svg', { width, height, viewBox: `0 0 ${width} ${height}`, style: 'display:block' });
@@ -29,6 +40,16 @@ const out = path.join(__dirname, '../assets');
   await shot('grass', 96, 96, diamond, ['#9bb03c', '#8a9d33', 1]);
   await shot('road', 96, 96, diamond, ['#b98762', '#a5754f', 1]);
   await shot('chosen', 96, 96, diamond, ['#e6dd7a', '#ffffff', 2]);
+  await shot('soil', 96, 96, diamond, ['#8a6240', '#8a6240', 1]);
+  const text = (y, size) => `root.append(svg('text', { x: 48, y: ${y}, style: 'font-size:${size}px' }, args));`;
+  await shot('sprout', 96, 96, text(78, 17), '🌱');
+  const small = `root.append(svg('text', { x: 12, y: 18, style: 'font-size:18px' }, args));`;
+  for (const [id, crop] of Object.entries(Farm.CROPS)) {
+    await shot(`crop-${id}`, 96, 96, text(78, 22), crop.icon);
+    await shot(`icon-${id}`, 24, 24, small, crop.icon);
+  }
+  await shot('icon-look', 24, 24, small, '👆');
+  await shot('icon-eraser', 24, 24, small, '🧽');
   for (const [type, info] of Object.entries(Town.TYPES)) {
     if (info.icon) await shot(`icon-${type}`, 24, 24, `root.append(svg('text', { x: 12, y: 18, style: 'font-size:18px' }, args));`, info.icon);
     if (info.home) {

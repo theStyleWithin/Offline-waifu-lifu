@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "pad.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,6 +9,7 @@
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
+#include "webp/src/webp/decode.h"
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
@@ -34,7 +36,7 @@ static std::string held, screenName;
 static SDL_Rect heldRect{0, 0, 0, 0};
 static Input in;
 
-struct Picture { std::string file; SDL_Texture* tex; int w, h; };
+struct Picture { std::string file; SDL_Texture* tex; int w, h; SDL_Texture* soft = nullptr; int sw = 0, sh = 0; };
 static std::list<Picture> pictures; // newest first
 static int loads = 0;
 
@@ -154,16 +156,44 @@ static const Glyph& glyph(int code, int size, bool bold) {
   return glyphs.emplace(key, g).first->second;
 }
 
+static SDL_Texture* load(const std::string& file, int& w, int& h, int largest = 512);
+
+// Emoji are drawn from pictures of their own, as the fonts have no colour.
+static SDL_Texture* emoji(int code) {
+  if (code < 0x2300) return nullptr;
+  static std::map<int, SDL_Texture*> known;
+  auto found = known.find(code);
+  if (found != known.end()) return found->second;
+  char name[32];
+  snprintf(name, sizeof name, "emoji-%x.png", code);
+  int w, h;
+  return known.emplace(code, load(assets + name, w, h)).first->second;
+}
+
 int textWidth(const std::string& s, int size, bool bold) {
   int w = 0;
-  for (size_t i = 0; i < s.size();) w += glyph(nextCode(s, i), size, bold).advance;
+  for (size_t i = 0; i < s.size();) {
+    int code = nextCode(s, i);
+    if (code == 0xfe0f || code == 0x200d) continue;
+    w += emoji(code) ? size + 4 : glyph(code, size, bold).advance;
+  }
   return w;
 }
 
 void text(const std::string& s, int x, int y, int size, SDL_Color c, int maxWidth, bool bold) {
   int at = x;
   for (size_t i = 0; i < s.size();) {
-    const Glyph& g = glyph(nextCode(s, i), size, bold);
+    int code = nextCode(s, i);
+    if (code == 0xfe0f || code == 0x200d) continue;
+    if (SDL_Texture* picture = emoji(code)) {
+      if (maxWidth && at + size + 4 > x + maxWidth) break;
+      SDL_Rect to{at + 1, y, size + 2, size + 2};
+      SDL_SetTextureAlphaMod(picture, c.a);
+      SDL_RenderCopy(ren, picture, nullptr, &to);
+      at += size + 4;
+      continue;
+    }
+    const Glyph& g = glyph(code, size, bold);
     if (maxWidth && at + g.advance > x + maxWidth) break;
     if (g.tex) {
       SDL_SetTextureColorMod(g.tex, c.r, c.g, c.b);
@@ -177,6 +207,38 @@ void text(const std::string& s, int x, int y, int size, SDL_Color c, int maxWidt
 void centered(const std::string& s, SDL_Rect r, int size, SDL_Color c, bool bold) {
   int w = std::min(textWidth(s, size, bold), r.w - 6);
   text(s, r.x + (r.w - w) / 2, r.y + (r.h - size) / 2, size, c, r.w - 6, bold);
+}
+
+int wrapped(const std::string& s, int x, int y, int w, int size, SDL_Color c, bool bold) {
+  std::string line, word;
+  for (size_t i = 0; i <= s.size(); i++) {
+    if (i < s.size() && s[i] != ' ' && s[i] != '\n') {
+      word += s[i];
+      continue;
+    }
+    std::string longer = line.empty() ? word : line + " " + word;
+    if (!line.empty() && textWidth(longer, size, bold) > w) {
+      text(line, x, y, size, c, w, bold);
+      y += size + 6;
+      line = word;
+    } else {
+      line = longer;
+    }
+    word.clear();
+    if (i < s.size() && s[i] == '\n') {
+      text(line, x, y, size, c, w, bold);
+      y += size + 6;
+      line.clear();
+    }
+  }
+  if (line.empty()) return y;
+  text(line, x, y, size, c, w, bold);
+  return y + size + 6;
+}
+
+void bar(SDL_Rect r, double part, SDL_Color c) {
+  round(r, theme.line, r.h / 2);
+  if (part > 0) round({r.x, r.y, std::max(r.h, static_cast<int>(r.w * std::min(part, 1.0))), r.h}, c, r.h / 2);
 }
 
 static const Item* find(const std::vector<Item>& list, const std::string& id) {
@@ -215,6 +277,10 @@ bool area(const std::string& id, SDL_Rect r, bool enabled) {
 
 bool loading() { return waiting; }
 void stay() { moved = true; }
+void take() {
+  in.accept = false;
+  moved = true;
+}
 
 bool takeTap(SDL_Rect r, int& x, int& y) {
   SDL_Point p{in.x, in.y};
@@ -288,18 +354,34 @@ void end() {
 
 // ---- Pictures ----
 
-static SDL_Texture* load(const std::string& file, int& w, int& h) {
+static unsigned char* loadWebp(const std::string& file, int& w, int& h) {
+  FILE* f = fopen(file.c_str(), "rb");
+  if (!f) return nullptr;
+  std::vector<unsigned char> bytes;
+  unsigned char chunk[1 << 16];
+  size_t got;
+  while ((got = fread(chunk, 1, sizeof chunk, f)) > 0 && bytes.size() < (64u << 20)) bytes.insert(bytes.end(), chunk, chunk + got);
+  fclose(f);
+  return WebPDecodeRGBA(bytes.data(), bytes.size(), &w, &h);
+}
+
+static SDL_Texture* load(const std::string& file, int& w, int& h, int largest) {
   int sw, sh, n;
   unsigned char* px = stbi_load(file.c_str(), &sw, &sh, &n, 4);
+  bool webp = false;
+  if (!px) px = loadWebp(file, sw, sh), webp = px != nullptr;
   if (!px) return nullptr;
   // Shrunk before it goes to the screen: a collection of photos would fill the memory.
-  int step = std::max(1, std::max(sw, sh) / 512);
+  int step = std::max(1, std::max(sw, sh) / largest);
   w = std::max(1, sw / step);
   h = std::max(1, sh / step);
   std::vector<unsigned char> small(static_cast<size_t>(w) * h * 4);
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++) SDL_memcpy(&small[(static_cast<size_t>(y) * w + x) * 4], &px[(static_cast<size_t>(y) * step * sw + x * step) * 4], 4);
-  stbi_image_free(px);
+  if (webp)
+    WebPFree(px);
+  else
+    stbi_image_free(px);
   SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, w, h);
   if (!tex) return nullptr;
   SDL_UpdateTexture(tex, nullptr, small.data(), w * 4);
@@ -318,7 +400,16 @@ void sprite(const std::string& name, SDL_Rect r, int alpha) {
   SDL_RenderCopy(ren, found->second, nullptr, &r);
 }
 
-void picture(const std::string& file, SDL_Rect r, bool cover) {
+bool pictureSize(const std::string& file, int& w, int& h) {
+  for (const auto& p : pictures)
+    if (p.file == file && p.tex) {
+      w = p.w, h = p.h;
+      return true;
+    }
+  return false;
+}
+
+void picture(const std::string& file, SDL_Rect r, bool cover, bool blur, int shade) {
   auto it = pictures.begin();
   while (it != pictures.end() && it->file != file) ++it;
   if (it == pictures.end()) {
@@ -329,10 +420,11 @@ void picture(const std::string& file, SDL_Rect r, bool cover) {
       return;
     }
     Picture p{file, nullptr, 0, 0};
-    p.tex = load(file, p.w, p.h);
+    p.tex = load(file, p.w, p.h, std::max(r.w, r.h) > 600 ? 1280 : 512);
     pictures.push_front(p);
     if (pictures.size() > 40) {
       if (pictures.back().tex) SDL_DestroyTexture(pictures.back().tex);
+      if (pictures.back().soft) SDL_DestroyTexture(pictures.back().soft);
       pictures.pop_back();
     }
     it = pictures.begin();
@@ -344,6 +436,13 @@ void picture(const std::string& file, SDL_Rect r, bool cover) {
     centered("No preview", r, 16, theme.muted);
     return;
   }
+  if (blur) {
+    // Only the colours of a few big squares are kept.
+    if (!it->soft) it->soft = load(file, it->sw, it->sh, 6);
+    if (it->soft) SDL_RenderCopy(ren, it->soft, nullptr, &r);
+    return;
+  }
+  SDL_SetTextureColorMod(it->tex, static_cast<Uint8>(shade), static_cast<Uint8>(shade), static_cast<Uint8>(shade));
   float wide = r.w / static_cast<float>(it->w), tall = r.h / static_cast<float>(it->h);
   float scale = cover ? std::max(wide, tall) : std::min(wide, tall);
   if (cover) {
@@ -358,9 +457,45 @@ void picture(const std::string& file, SDL_Rect r, bool cover) {
 }
 
 void forgetPictures() {
-  for (auto& p : pictures)
+  for (auto& p : pictures) {
     if (p.tex) SDL_DestroyTexture(p.tex);
+    if (p.soft) SDL_DestroyTexture(p.soft);
+  }
   pictures.clear();
+}
+
+void pie(const std::string& key, SDL_Rect r, const std::vector<double>& widths, const std::vector<SDL_Color>& colors, double turn) {
+  struct Wheel { SDL_Texture* tex = nullptr; std::string made; };
+  static std::map<std::string, Wheel> wheels;
+  Wheel& w = wheels[key];
+  const int side = std::min(r.w, r.h);
+  std::string now = std::to_string(side) + ":" + std::to_string(turn);
+  for (double d : widths) now += "," + std::to_string(d);
+  if (!w.tex || w.made != now) {
+    std::vector<Uint32> pixels(static_cast<size_t>(side) * side, 0);
+    const double half = side / 2.0;
+    for (int y = 0; y < side; y++)
+      for (int x = 0; x < side; x++) {
+        double dx = x + 0.5 - half, dy = y + 0.5 - half, far = std::sqrt(dx * dx + dy * dy);
+        if (far > half) continue;
+        double angle = std::fmod(std::atan2(dx, -dy) * 180 / 3.14159265358979 - turn, 360);
+        if (angle < 0) angle += 360;
+        size_t i = 0;
+        for (double end = 0; i + 1 < widths.size() && angle >= (end += widths[i]); i++) {
+        }
+        SDL_Color c = colors[i % colors.size()];
+        Uint32 alpha = far > half - 1 ? static_cast<Uint32>((half - far) * 255) : 255;
+        pixels[static_cast<size_t>(y) * side + x] = alpha << 24 | static_cast<Uint32>(c.r) << 16 | static_cast<Uint32>(c.g) << 8 | c.b;
+      }
+    if (w.tex) SDL_DestroyTexture(w.tex);
+    w.tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, side, side);
+    if (!w.tex) return;
+    SDL_UpdateTexture(w.tex, nullptr, pixels.data(), side * 4);
+    SDL_SetTextureBlendMode(w.tex, SDL_BLENDMODE_BLEND);
+    w.made = now;
+  }
+  SDL_Rect to{r.x, r.y, side, side};
+  SDL_RenderCopy(ren, w.tex, nullptr, &to);
 }
 
 // ---- The keyboard ----
@@ -414,6 +549,18 @@ bool keyboard(const Input& input, std::string& out) {
     return true;
   }
   if (button("key:cancel", {896, 108, 214, 40}, "Cancel") || input.back) open_ = false;
+  // Shortcuts laid out as the consoles' own keyboards have them.
+  if (input.alt) eraseChar();
+  if (input.extra) typeChar(" ");
+  if (input.pause) {
+    open_ = false;
+    out = typed;
+    return true;
+  }
+  if (pad::style() != pad::Style::Keyboard)
+    text(std::string(pad::name(pad::Button::Alt)) + " delete    " + pad::name(pad::Button::Extra) + " space    " + pad::name(pad::Button::Start) +
+             " OK    " + pad::name(pad::Button::Back) + " cancel",
+         170, 584, 17, theme.muted);
   return false;
 }
 
