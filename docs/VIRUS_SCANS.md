@@ -3,6 +3,12 @@
 Every file offered for download can be checked before you run it. These are the scans done so far, on
 [VirusTotal](https://www.virustotal.com), which runs a file past many antivirus engines at once.
 
+## The next build
+
+Code is being changed for the next build: a visual novel editor, ejecting, zip backups, languages and fixes.
+**None of it has been scanned.** The results below are only for the exact files listed, by SHA-256. New files
+will be scanned and added here.
+
 ## Scan results: C++ 0.4
 
 | File | Version | Engines that flagged it | Scanned | SHA-256 |
