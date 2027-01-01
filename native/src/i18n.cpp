@@ -147,6 +147,9 @@ std::string find(const std::string& s, int depth) {
   auto hit = words.find(s);
   if (hit != words.end()) return hit->second;
   std::string out;
+  // A question with a note under it: each line is known on its own.
+  const size_t line = s.find('\n');
+  if (line != std::string::npos) return find(s.substr(0, line), depth + 1) + "\n" + find(s.substr(line + 1), depth + 1);
   if (sentences(s, depth, out)) return out;
   for (const auto& p : patterns)
     if (match(p, s, depth, out)) return out;
@@ -286,6 +289,12 @@ bool translated(const std::string& text) { return code != "en" && !text.empty() 
 
 void forget() { own.clear(), done.clear(); }
 
+// "Scene 1" is the name a new scene is given, not something the player wrote: it is
+// shown in their language, and stays as it is in the story.
+static bool givenName(const std::string& s) {
+  return s.size() > 6 && s.compare(0, 6, "Scene ") == 0 && s.find_first_not_of("0123456789", 6) == std::string::npos;
+}
+
 void protect(const nlohmann::json& j) {
   static const char* keys[] = {"name", "title", "subtitle", "series", "tags", "nickname", "gender", "text", "chest", "item", "locked", "artist"};
   if (j.is_array())
@@ -294,7 +303,7 @@ void protect(const nlohmann::json& j) {
   for (const auto& [key, value] : j.items()) {
     if (value.is_structured()) protect(value);
     if (std::none_of(std::begin(keys), std::end(keys), [&](const char* k) { return key == k; })) continue;
-    if (value.is_string()) own.insert(value.get<std::string>());
+    if (value.is_string() && !givenName(value.get<std::string>())) own.insert(value.get<std::string>());
     if (value.is_array())
       for (const auto& x : value)
         if (x.is_string()) own.insert(x.get<std::string>());

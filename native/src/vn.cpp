@@ -233,7 +233,7 @@ static void finish(App& app, const std::string& text) {
   keep(app, "auto", "");
   v.mode = Mode::End;
   v.skip = v.autoPlay = false;
-  v.ending = text.empty() ? "The End" : text;
+  v.ending = text.empty() ? ui::tr("The End") : text;
 }
 
 static void speak(App& app, const json& st) {

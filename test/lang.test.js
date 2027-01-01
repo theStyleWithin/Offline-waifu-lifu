@@ -85,6 +85,7 @@ test('the game fonts have every letter used', () => {
 const root = path.join(__dirname, '..');
 const ls = (dir, end) => fs.readdirSync(path.join(root, dir)).filter((f) => f.endsWith(end)).map((f) => `${dir}/${f}`);
 const SOURCES = [
+  ...ls('native/src', '.hpp').filter((f) => !/\/(i18n|pad|audio)\.hpp$/.test(f)),
   ...ls('native/src', '.cpp').filter((f) => !/\/(i18n|pad|audio)\.cpp$/.test(f)),
   ...['store', 'carts', 'eject-profile', 'zip', 'profiles', 'vnimport'].map((f) => `app/${f}.js`).filter((f) => fs.existsSync(path.join(root, f))),
   // Word lists, picture data and the story engine's own settings are not screen text.
@@ -121,7 +122,7 @@ test('screen text in the sources has a language entry', () => {
     .map((k) => new RegExp(`^${k.split(/\{\d\}/).map(escape).join('.+')}$`));
   const one = (t) => set.has(t) || set.has(t.trim()) || shapes.some((re) => re.test(t.trim()));
   // The game also looks up several sentences one at a time.
-  const known = (t) => one(t) || t.trim().split(/(?<=[.!?]) /).every(one);
+  const known = (t) => one(t) || t.trim().split(/(?<=[.!?]) |\\n/).filter(Boolean).every(one);
   const missing = [];
   for (const file of SOURCES) {
     for (const m of literals(file)) {

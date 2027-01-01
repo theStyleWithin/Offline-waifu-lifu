@@ -307,7 +307,7 @@ void App::vnEditor() {
     const int sel = r == 0 ? SCENE : r == count + 1 ? ENDING : r - 1;
     std::string label;
     if (sel == SCENE) {
-      label = std::string("Name · background: ") + (str(scene, "bg").empty() ? "keeps the last one" : "picture added");
+      label = std::string("Scene name · background: ") + (str(scene, "bg").empty() ? "keeps the last one" : "picture added");
       if (num(story, "start") == ed.scene) label += " · story starts here";
     } else if (sel == ENDING) {
       std::string choices;
