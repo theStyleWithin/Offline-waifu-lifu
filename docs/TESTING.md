@@ -62,9 +62,8 @@ All of it simulated on Linux. **No real Steam Deck, controller, touch screen or 
 
 ## Open items (not yet safe for real saves)
 
-- The latest retest found the file deletion problems fixed. It was checked by script, not by clicking
-  through the screens.
-- A power cut at one exact moment during saving can leave an extra "Recovered profile" after an eject.
+- The file deletion problems were fixed, and deleting and ejecting were checked by clicking through the
+  screens of the C++ game. Cartridge eject was not clicked through.
 - As a precaution, keep your own files out of the game's folders.
 - On Windows and Switch the game cannot force a folder to disk, so a power cut during a profile eject
   still carries some risk there.
@@ -81,5 +80,5 @@ A rule for the next build: the game never deletes, moves or changes the player's
 
 ## Not tested at all
 
-- The desktop (Electron) window for the new features.
-- Switch and PS4 builds of the new features; Windows on a real computer.
+- Most new screens in the desktop (Electron) window. Its automatic test passes.
+- The Switch, PS4 and Windows builds of the new features compile but have not been run on real hardware.

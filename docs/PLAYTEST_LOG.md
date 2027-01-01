@@ -1,7 +1,7 @@
 # Playtest log
 
 What the AI agents found while making the next build, what was fixed, and what came back broken. The build is
-not released, and the code for it is not in this repository yet. All testing was simulated on Linux. This is a
+not released. Its code is on a work branch, not in the main branch. All testing was simulated on Linux. This is a
 record of one project, not a controlled study.
 
 ## The board at a glance
@@ -52,11 +52,21 @@ no translation.
 | Third | Some of the player's files in the game's folders could still be deleted; the screen error remained |
 
 | Fourth | The deletion problems were fixed. A power cut at one exact moment can leave an extra "Recovered profile" behind |
+| Fifth | The extra profile was fixed. Deleting and ejecting by clicking through the screens left the player's files in place |
 
 Every one of these builds passed its automatic tests.
 
 The screen error reported in the first three builds turned out to be **the tester's mistake**: its test script
 skipped a step that the game always takes. The tester found this on the fourth build and said so.
+
+## Preparing the candidate build
+
+| Check | What happened |
+|---|---|
+| Full pass in German | Several questions and labels were still in English; fixed in all five languages |
+| Automatic checks on GitHub | Failed on Windows: line endings in the language files, and mixed slashes when finding moved pictures |
+| Desktop app test | Out of date with the new screens (choosing heroes, previewing a share, choosing zip); updated |
+| Compiling | Linux, Windows, Switch and PS4 all build. Only the Linux build has been played, in a simulator |
 
 ## What we learned
 
@@ -68,4 +78,5 @@ skipped a step that the game always takes. The tester found this on the fourth b
   travel" gave the testers something exact to attack.
 - **Agents sharing one folder can trip each other.** One build failed to start because two changes were only
   half written. Builds for testers are now separate copies.
+- **Check on more than one system.** Two faults only showed once the tests ran on Windows.
 - **Plan for interruptions.** Usage limits cut agents off partway. Work saved to files could be resumed.
