@@ -1,5 +1,6 @@
 // The Swiper, your characters, parties, items and the trader.
 #include <algorithm>
+#include <unordered_map>
 
 #include "app.hpp"
 
@@ -108,6 +109,9 @@ void App::collection() {
   const int per = 12, total = static_cast<int>(ids.size());
   ui::text(std::to_string(total) + " of " + std::to_string(list(state, "characters").size()), 204, 683, 15, ui::theme.muted);
   pager(total, per);
+  if (list(state, "characters").empty())
+    ui::text(list(state, "cards").empty() ? "No one here yet. Make or import a card first." : "No one here yet. Keep cards in the Swiper to see them here.", 204, 200, 18,
+             ui::theme.muted);
   for (int i = page * per; i < total && i < page * per + per; i++) {
     int k = i - page * per;
     const std::string id = ids[i].get<std::string>();
@@ -253,12 +257,6 @@ void App::party() {
     return;
   }
   pager(total, per, 672);
-  std::vector<std::string> ownedIds, ownedNames;
-  for (const auto& id : query("collection", json{{"sort", "name"}})) {
-    const json* ch = character(id.get<std::string>());
-    const json* c = ch ? card(str(*ch, "cardId")) : nullptr;
-    if (c) ownedIds.push_back(id.get<std::string>()), ownedNames.push_back(label(*c, *ch));
-  }
   for (int i = page * per; i < total && i < page * per + per; i++) {
     const json& p = parties[i];
     const std::string pid = str(p, "id"), name = str(p, "name");
@@ -299,6 +297,18 @@ void App::party() {
         hit = ui::button(key, r, "Slot " + std::to_string(s + 1) + ": empty", {true, false, false, 15, ""});
       }
       if (!hit) continue;
+      // Everyone's name, only now that a list of them is wanted, and looked up by id:
+      // searching the lists for each of them on every frame froze a large collection.
+      std::unordered_map<std::string, const json*> people, cards;
+      for (const auto& x : list(state, "characters")) people.emplace(str(x, "id"), &x);
+      for (const auto& x : list(state, "cards")) cards.emplace(str(x, "id"), &x);
+      std::vector<std::string> ownedIds, ownedNames;
+      for (const auto& id : query("collection", json{{"sort", "name"}})) {
+        const auto person = people.find(id.get<std::string>());
+        if (person == people.end()) continue;
+        const auto theirs = cards.find(str(*person->second, "cardId"));
+        if (theirs != cards.end()) ownedIds.push_back(id.get<std::string>()), ownedNames.push_back(label(*theirs->second, *person->second));
+      }
       std::vector<std::string> options = {"Empty this slot"};
       int extra = 1;
       if (c) {

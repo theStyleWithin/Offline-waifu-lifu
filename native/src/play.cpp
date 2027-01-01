@@ -211,6 +211,7 @@ void App::battle() {
   }
   auto send = [this](const json& args) { act("battleMove", args); };
   const std::string skill = (str(you, "element") == "None" ? std::string("Power") : str(you, "element")) + " skill";
+  if (!ui::shown("strike")) ui::focus("strike"); // a fight opens on an attack
   if (ui::button("strike", {204, 450, 180, 48}, "Strike", {true, true, false, 19, ""})) return send({{"move", "strike"}});
   if (ui::button("skill", {394, 450, 220, 48}, skill, {num(you, "pp") > 0, true, false, 19, ""})) return send({{"move", "skill"}});
   if (ui::button("guard", {624, 450, 130, 48}, "Guard")) return send({{"move", "guard"}});

@@ -169,8 +169,27 @@
   const ROLE = /^r[0-9]{1,4}$/;
   const places = (story) => story.tiles.flatMap((tile) => (tile ? [tile, ...(tile.foes || [])] : []));
 
+  // Where a name stood in the words of a shared game, and the cast card's name goes on screen.
+  const LABEL = /\[Unknown character (\d{1,4})\]/g;
+  function wordsOf(story) {
+    const all = [story.title, ...(story.maps || [])];
+    for (const t of story.tiles) if (t) all.push(t.text, ...(t.lines || []), t.chest, t.locked, t.needs && t.needs.item);
+    return all.filter(Boolean).join('\n');
+  }
+  // Characters who are only talked about: a role with no place, named in the words.
+  const spoken = (story) => [...new Set([...wordsOf(story).matchAll(LABEL)].map(([, n]) => `r${n}`))].filter((key) => story.roles[key]);
+  const cardOf = (story, key) => {
+    const held = places(story).find((place) => place.role === key && place.cardId);
+    return held ? held.cardId : (story.roles[key] || {}).cardId;
+  };
+  const fill = (text, story, cards) => String(text || '').replace(LABEL, (all, n) => {
+    const card = cards.find((c) => c.id === cardOf(story, `r${n}`));
+    return card ? card.name : (story.roles[`r${n}`] || {}).called || all;
+  });
+
   function rolesIn(story) {
     const found = new Map();
+    for (const key of spoken(story)) found.set(key, { key, count: 0, line: '', ...story.roles[key], cardId: story.roles[key].cardId || '' });
     for (const place of places(story)) {
       if (!place.role) continue;
       const role = found.get(place.role) || { key: place.role, count: 0, cardId: '', line: '', ...story.roles[place.role] };
@@ -179,14 +198,38 @@
       if (!role.line && place.lines) [role.line] = place.lines;
       found.set(place.role, role);
     }
+    // Something to tell them apart by, for those with no line of their own.
+    for (const role of found.values()) {
+      if (role.line) continue;
+      const tag = `[Unknown character ${role.key.slice(1)}]`;
+      role.line = wordsOf(story).split('\n').find((words) => words.includes(tag)) || '';
+    }
     return [...found.values()].sort((a, b) => Number(a.key.slice(1)) - Number(b.key.slice(1)));
+  }
+
+  // A role with an age takes only a card on the same side of 18. A card with no
+  // age cannot fill it. Every way of putting a card in a role asks this.
+  const aged = (role) => !!role && role.age !== undefined;
+  const fits = (role, card) => !aged(role) || (!!card && card.age !== undefined && (card.age < 18) === (role.age < 18));
+  function checkAge(role, cardId, cards) {
+    if (!cardId || fits(role, cards.find((c) => c.id === cardId))) return;
+    throw new Error(role.age < 18 ? 'This role is under 18. Pick a card with an age under 18.'
+      : 'This role is an adult. Pick a card with an age of 18 or more.');
   }
 
   // Puts one card in every place a role appears, or empties them again.
   function assign(story, key, cardId, cards) {
     const held = places(story).filter((place) => place.role === key);
-    if (!held.length) throw new Error('This game has no such role.');
+    const talked = !held.length && spoken(story).includes(key);
+    if (!held.length && !talked) throw new Error('This game has no such role.');
     if (cardId && !cards.some((c) => c.id === cardId)) throw new Error('Choose one of your cards.');
+    checkAge(story.roles[key], cardId, cards);
+    // A card takes the place of a typed name.
+    if (story.roles[key]) delete story.roles[key].called;
+    if (talked) {
+      if (cardId) story.roles[key].cardId = cardId;
+      else delete story.roles[key].cardId;
+    }
     for (const place of held) {
       if (cardId) {
         place.cardId = cardId;
@@ -198,10 +241,19 @@
     }
   }
 
-  // Fills empty roles with cards of the same gender and the closest age. A card
-  // under 18 never goes into an adult's role, nor an adult into a child's.
+  // A name typed for a role, used wherever it is spoken of. No card goes with it.
+  function call(story, key, value) {
+    if (!rolesIn(story).some((role) => role.key === key)) throw new Error('This game has no such role.');
+    const called = name(value).slice(0, 40);
+    if (called) {
+      assign(story, key, '', []);
+      story.roles[key] = { ...story.roles[key], called };
+    } else if (story.roles[key]) delete story.roles[key].called;
+  }
+
+  // Fills empty roles with cards of the same gender and the closest age.
   function autoCast(story, cards) {
-    const open = rolesIn(story).filter((role) => !role.cardId);
+    const open = rolesIn(story).filter((role) => !role.cardId && !role.called);
     const used = new Set(rolesIn(story).map((role) => role.cardId));
     let filled = 0;
     for (const role of open) {
@@ -210,7 +262,7 @@
       const gap = (card) => (role.age === undefined ? 0 : Math.abs(card.age - role.age));
       const [best] = cards
         .filter((c) => !gender || String(c.gender || '').toLowerCase() === gender)
-        .filter((c) => role.age === undefined || (c.age !== undefined && (c.age < 18) === (role.age < 18)))
+        .filter((c) => fits(role, c))
         .sort((a, b) => used.has(a.id) - used.has(b.id) || gap(a) - gap(b));
       if (!best) continue;
       assign(story, role.key, best.id, cards);
@@ -253,19 +305,25 @@
   const unbeaten = (story, now, index) => !!story.tiles[index].foes && !now.beaten.includes(index);
 
   function startFight(story, now, index) {
-    if (!story.party.length) throw new Error('Choose your heroes first.');
+    // With no heroes chosen, one plain stand-in fights. It is not a card: it has no age or
+    // picture, is never in the party and never fills a role. It is made strong enough for
+    // the fight at hand, so skipping the choice never leaves a story stuck.
+    const team = story.party.length ? story.party : [{ cardId: '', unknown: true, level: 1 }];
+    const enemies = story.tiles[index].foes.map((f) => {
+      const hp = 20 + 18 * f.strength;
+      return { ...f, hp, max: hp, attack: 4 + 3 * f.strength };
+    });
+    const sum = (key) => enemies.reduce((total, one) => total + one[key], 0);
     now.battle = {
       index,
       turn: 0,
       gems: START_GEMS,
-      heroes: story.party.map((h) => {
-        const hp = 60 + 8 * h.level;
-        return { cardId: h.cardId, hp, max: hp, attack: 10 + 2 * h.level, guard: false };
+      heroes: team.map((h) => {
+        const hp = h.unknown ? Math.max(68, 14 * sum('attack')) : 60 + 8 * h.level;
+        const attack = h.unknown ? Math.max(12, Math.ceil(sum('hp') / 6)) : 10 + 2 * h.level;
+        return { cardId: h.cardId, ...(h.unknown && { unknown: true }), hp, max: hp, attack, guard: false };
       }),
-      foes: story.tiles[index].foes.map((f) => {
-        const hp = 20 + 18 * f.strength;
-        return { ...f, hp, max: hp, attack: 4 + 3 * f.strength };
-      }),
+      foes: enemies,
       log: ['A fight!'],
     };
   }
@@ -352,13 +410,27 @@
     if ('lines' in changes) set(tile, 'lines', lines(changes.lines));
     if ('cardId' in changes) {
       if (changes.cardId && !cards.some((c) => c.id === changes.cardId)) throw new Error('That card no longer exists.');
+      checkAge(story.roles[tile.role], changes.cardId, cards);
       set(tile, 'cardId', changes.cardId);
       delete tile.unknown;
-      delete tile.role;
+      // A role with an age stays on the place, so the next card is checked too.
+      if (!aged(story.roles[tile.role])) delete tile.role;
     }
-    if ('foes' in changes) set(tile, 'foes', foes(changes.foes, cards));
+    if ('foes' in changes) {
+      const was = tile.foes || [];
+      const next = foes(changes.foes, cards);
+      // The same number of enemies: each keeps the age its place asks for.
+      if (next.length === was.length) {
+        next.forEach((enemy, i) => { if (aged(story.roles[was[i].role])) enemy.role = was[i].role; });
+      }
+      for (const enemy of next) checkAge(story.roles[enemy.role], enemy.cardId, cards);
+      set(tile, 'foes', next);
+    }
     if ('blocks' in changes) set(tile, 'blocks', !!changes.blocks);
-    if ('art' in changes) set(tile, 'art', ART.test(changes.art) ? changes.art : '');
+    if ('art' in changes) {
+      set(tile, 'art', ART.test(changes.art) ? changes.art : '');
+      delete tile.wantsPicture;
+    }
     if ('chest' in changes) set(tile, 'chest', item(changes.chest));
     if ('locked' in changes) set(tile, 'locked', words(changes.locked).trim());
     if ('ending' in changes) set(tile, 'ending', changes.ending === true);
@@ -443,7 +515,6 @@
 
   function begin(story, run) {
     if (!playable(story)) throw new Error('Lay a card and choose where the piece starts.');
-    if (hasFights(story) && !story.party.length) throw new Error('Choose your heroes first.');
     const now = { at: story.start, from: story.start, seen: around(story.start), beaten: [], visited: [], opened: [], items: [], ended: false, battle: null };
     if (unbeaten(story, now, story.start)) startFight(story, now, story.start);
     else arrive(story, now, true);
@@ -466,16 +537,22 @@
     return fighting ? '' : arrive(story, now);
   }
 
-  // Forgets characters whose card has been deleted.
+  // Forgets characters whose card has been deleted, or no longer fits its role.
   function prune(stories, cards) {
     for (const story of stories) {
+      const gone = (place) => !!place.cardId && (!cards.some((c) => c.id === place.cardId)
+        || !fits(story.roles[place.role], cards.find((c) => c.id === place.cardId)));
+      for (const role of Object.values(story.roles || {})) {
+        const card = cards.find((c) => c.id === role.cardId);
+        if (role.cardId && (!card || !fits(role, card))) delete role.cardId;
+      }
       for (const tile of story.tiles) {
-        if (tile && tile.cardId && !cards.some((c) => c.id === tile.cardId)) {
+        if (tile && gone(tile)) {
           delete tile.cardId;
-          if (tile.role) tile.unknown = true;
+          tile.unknown = true;
         }
         for (const enemy of (tile && tile.foes) || []) {
-          if (enemy.cardId && !cards.some((c) => c.id === enemy.cardId)) {
+          if (gone(enemy)) {
             delete enemy.cardId;
             enemy.unknown = true;
           }
@@ -485,7 +562,7 @@
       // A fight with a card that is gone cannot go on.
       for (const run of ['play', 'test']) {
         const battle = story[run] && story[run].battle;
-        if (battle && [...battle.heroes, ...battle.foes].some((one) => one.cardId && !cards.some((c) => c.id === one.cardId))) {
+        if (battle && [...battle.heroes, ...battle.foes].some(gone)) {
           retreat(story[run]);
         }
       }
@@ -494,35 +571,67 @@
 
   const pictures = (stories) => stories.flatMap((story) => story.tiles.filter((t) => t && t.art).map((t) => t.art));
 
-  // The game as it is shared. A character is someone else's card, so what goes
-  // with it is a role: where they stand, what they say, their age and gender.
+  // The game as it is shared: the script and the shape of the maps. Pictures and characters stay
+  // home; where a character stood there is a role for the new owner to fill, with their age and
+  // gender. `who` says whose name goes with which role, for taking names out of the words; it
+  // stays on this computer.
   function shared(story, cards) {
     const keys = new Map();
+    const renumber = new Map();
     const roles = {};
-    const anonymous = ({ cardId, role, ...rest }) => {
-      const who = cardId ? `card ${cardId}` : role ? `role ${role}` : null;
-      if (!who) return rest;
-      if (!keys.has(who)) {
+    const who = [];
+    const give = (id, from, typed) => {
+      if (!keys.has(id)) {
         const key = `r${keys.size + 1}`;
-        keys.set(who, key);
-        roles[key] = traits(cardId ? cards.find((c) => c.id === cardId) : story.roles[role]);
+        keys.set(id, key);
+        roles[key] = traits(from);
       }
-      return { ...rest, unknown: true, role: keys.get(who) };
+      const key = keys.get(id);
+      if (from && from.name) who.push({ name: from.name, n: Number(key.slice(1)) });
+      if (typed) who.push({ name: typed, n: Number(key.slice(1)) });
+      if (from && from.called) who.push({ name: from.called, n: Number(key.slice(1)) });
+      return key;
+    };
+    // "Enemy" is what the game itself calls a new enemy, not anyone's name.
+    const anonymous = ({ cardId, role, ...rest }) => {
+      const typed = rest.name && rest.name.toLowerCase() !== 'enemy' ? rest.name : '';
+      if (typed) rest.name = '';
+      const id = cardId ? `card ${cardId}` : role ? `role ${role}` : typed ? `name ${typed.toLowerCase()}` : null;
+      if (!id) return rest;
+      const card = cards.find((c) => c.id === cardId);
+      const key = give(id, card ? { ...card, called: (story.roles[role] || {}).called } : story.roles[role], typed);
+      if (role && !renumber.has(role)) renumber.set(role, key);
+      return { ...rest, unknown: true, role: key };
     };
     const tiles = story.tiles.map((tile) => {
       if (!tile) return null;
-      const out = anonymous(tile);
+      const { art, ...out } = anonymous(tile);
+      if (art) out.wantsPicture = true;
       if (out.foes) out.foes = out.foes.map(anonymous);
       return out;
     });
-    return { maps: [...story.maps], tiles, roles };
+    for (const old of spoken(story)) {
+      if (renumber.has(old)) continue;
+      const card = cards.find((c) => c.id === story.roles[old].cardId);
+      renumber.set(old, give(`role ${old}`, card || story.roles[old]));
+    }
+    // Placeholders already in the words follow their role to its new number.
+    const moved = (text) => String(text).replace(LABEL, (all, n) => (renumber.has(`r${n}`) ? `[Unknown character ${renumber.get(`r${n}`).slice(1)}]` : all));
+    for (const tile of tiles) {
+      if (!tile) continue;
+      for (const key of ['text', 'chest', 'locked']) if (tile[key]) tile[key] = moved(tile[key]);
+      if (tile.lines) tile.lines = tile.lines.map(moved);
+      if (tile.needs && tile.needs.item) tile.needs = { item: moved(tile.needs.item) };
+    }
+    return { title: moved(story.title), maps: story.maps.map(moved), tiles, roles, who };
   }
 
   function restoreFight(raw, tile, index, cards) {
     if (!raw || !tile || !tile.foes || raw.index !== index || !Array.isArray(raw.heroes) || !Array.isArray(raw.foes)) return null;
     const body = (one) => ({ hp: count(one.hp, 0, 9999), max: count(one.max, 1, 9999), attack: count(one.attack, 1, 999) });
-    const heroes = raw.heroes.slice(0, MAX_HEROES).filter((h) => h && cards.some((c) => c.id === h.cardId))
-      .map((h) => ({ cardId: h.cardId, ...body(h), guard: h.guard === true }));
+    const standIn = (h) => h.unknown === true && !h.cardId;
+    const heroes = raw.heroes.slice(0, MAX_HEROES).filter((h) => h && (standIn(h) || cards.some((c) => c.id === h.cardId)))
+      .map((h) => ({ cardId: standIn(h) ? '' : h.cardId, ...(standIn(h) && { unknown: true }), ...body(h), guard: h.guard === true }));
     const enemies = raw.foes.slice(0, MAX_FOES).filter(Boolean).map((f) => ({ ...foe({ ...f, strength: count(f.strength, 1, 10) }, cards), ...body(f) }));
     const turn = count(raw.turn, 0, MAX_HEROES - 1);
     if (!heroes[turn] || !heroes[turn].hp || !enemies.some((f) => f.hp)) return null;
@@ -547,6 +656,8 @@
       // A character from someone else's game, waiting to be given one of ours.
       if (t.unknown === true && !story.tiles[i].cardId) story.tiles[i].unknown = true;
       if (ROLE.test(t.role || '')) story.tiles[i].role = t.role;
+      // A shared game says where its maker had a picture.
+      if (t.wantsPicture === true && !story.tiles[i].art) story.tiles[i].wantsPicture = true;
     });
     // Links come last, when every card they could point at has been laid.
     const inside = (i) => Number.isInteger(i) && i >= 0 && i < story.tiles.length;
@@ -560,7 +671,10 @@
     settle(story);
     if (Number.isInteger(raw.start) && walkable(story.tiles[raw.start])) story.start = raw.start;
     for (const [key, value] of Object.entries(raw.roles || {})) {
-      if (ROLE.test(key)) story.roles[key] = traits(value);
+      if (!ROLE.test(key)) continue;
+      story.roles[key] = traits(value);
+      if (value && cards.some((c) => c.id === value.cardId)) story.roles[key].cardId = value.cardId;
+      if (value && typeof value.called === 'string' && name(value.called)) story.roles[key].called = name(value.called).slice(0, 40);
     }
     for (const h of Array.isArray(raw.party) ? raw.party.slice(0, MAX_HEROES) : []) {
       if (h && cards.some((c) => c.id === h.cardId)) story.party.push(hero(h.cardId, h.level));
@@ -585,10 +699,12 @@
       if (!story[run].battle && unbeaten(story, story[run], was.at)) story[run].at = story[run].from;
     }
     story.done = raw.done === true && playable(story);
+    // A save or file may not put a card where its age does not belong.
+    prune([story], cards);
     return story;
   }
 
-  const api = { MAX_MAPS, SIZE, mapOf, addMap, renameMap, deleteMap, traits, rolesIn, assign, autoCast, MAX_HEROES, MAX_FOES, MOVES, addHero, removeHero, bringParty, fight, flee, hasFights, MAX_GAMES, name, shared, WIDTH, HEIGHT, KINDS, blank, walkable, playable, paint, move, edit, setStart, around, adjacent, begin, step, prune, pictures, normalize };
+  const api = { MAX_MAPS, SIZE, mapOf, addMap, renameMap, deleteMap, traits, fits, rolesIn, assign, call, autoCast, fill, MAX_HEROES, MAX_FOES, MOVES, addHero, removeHero, bringParty, fight, flee, hasFights, MAX_GAMES, name, shared, WIDTH, HEIGHT, KINDS, blank, walkable, playable, paint, move, edit, setStart, around, adjacent, begin, step, prune, pictures, normalize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Story = api;
 })(this);

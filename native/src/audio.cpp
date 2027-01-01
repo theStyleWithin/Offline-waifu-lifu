@@ -3,9 +3,11 @@
 #include <SDL.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <new>
 #include <vector>
 
 #define DR_MP3_IMPLEMENTATION
@@ -50,47 +52,62 @@ int kindOf(const std::vector<unsigned char>& b) {
   return 0;
 }
 
+// Unpacks a piece at a time and stops at the cap, so a tiny file that claims hours of sound
+// never takes more memory than a real track. read(buffer, frames) gives the frames it wrote.
+template <typename Read>
+void take(Sound& out, int channels, int rate, Read read) {
+  if (channels < 1 || channels > 8 || rate < 1) return;
+  // Ten minutes is plenty for a track; the second limit holds for absurd sample rates (10 min of 96 kHz stereo).
+  const unsigned long long cap = std::min<unsigned long long>(static_cast<unsigned long long>(rate) * 600, 600ull * 96000 * 2 / channels);
+  out.channels = channels;
+  out.rate = rate;
+  try {
+    std::vector<short> piece(static_cast<size_t>(4096) * channels);
+    for (unsigned long long frames = 0; frames < cap;) {
+      const unsigned long long got = read(piece.data(), std::min<unsigned long long>(4096, cap - frames));
+      if (!got) break;
+      out.samples.insert(out.samples.end(), piece.begin(), piece.begin() + static_cast<size_t>(got) * channels);
+      frames += got;
+    }
+  } catch (const std::bad_alloc&) {
+    std::vector<short>().swap(out.samples); // no memory for this sound, so it stays silent
+  }
+}
+
 std::shared_ptr<Sound> decode(const std::string& file) {
   const std::vector<unsigned char> b = readAll(file);
   auto out = std::make_shared<Sound>();
-  auto keep = [&](const short* data, unsigned long long frames, int channels, int rate) {
-    // Ten minutes is plenty for a track, and keeps a long one from filling the memory.
-    frames = std::min<unsigned long long>(frames, static_cast<unsigned long long>(rate) * 600);
-    out->samples.assign(data, data + frames * channels);
-    out->channels = channels;
-    out->rate = rate;
-  };
   switch (kindOf(b)) {
     case 1: {
-      int channels = 0, rate = 0;
-      short* data = nullptr;
-      int frames = stb_vorbis_decode_memory(b.data(), static_cast<int>(b.size()), &channels, &rate, &data);
-      if (frames > 0) keep(data, frames, channels, rate);
-      free(data);
+      int error = 0;
+      stb_vorbis* v = stb_vorbis_open_memory(b.data(), static_cast<int>(b.size()), &error, nullptr);
+      if (!v) break;
+      const stb_vorbis_info info = stb_vorbis_get_info(v);
+      take(*out, info.channels, info.sample_rate, [&](short* to, unsigned long long frames) {
+        return stb_vorbis_get_samples_short_interleaved(v, info.channels, to, static_cast<int>(frames) * info.channels);
+      });
+      stb_vorbis_close(v);
       break;
     }
     case 2: {
-      unsigned int channels = 0, rate = 0;
-      drwav_uint64 frames = 0;
-      short* data = drwav_open_memory_and_read_pcm_frames_s16(b.data(), b.size(), &channels, &rate, &frames, nullptr);
-      if (data) keep(data, frames, channels, rate);
-      drwav_free(data, nullptr);
+      drwav wav;
+      if (!drwav_init_memory(&wav, b.data(), b.size(), nullptr)) break;
+      take(*out, wav.channels, wav.sampleRate, [&](short* to, unsigned long long frames) { return drwav_read_pcm_frames_s16(&wav, frames, to); });
+      drwav_uninit(&wav);
       break;
     }
     case 3: {
-      unsigned int channels = 0, rate = 0;
-      drflac_uint64 frames = 0;
-      short* data = drflac_open_memory_and_read_pcm_frames_s16(b.data(), b.size(), &channels, &rate, &frames, nullptr);
-      if (data) keep(data, frames, channels, rate);
-      drflac_free(data, nullptr);
+      drflac* flac = drflac_open_memory(b.data(), b.size(), nullptr);
+      if (!flac) break;
+      take(*out, flac->channels, flac->sampleRate, [&](short* to, unsigned long long frames) { return drflac_read_pcm_frames_s16(flac, frames, to); });
+      drflac_close(flac);
       break;
     }
     case 4: {
-      drmp3_config config{};
-      drmp3_uint64 frames = 0;
-      short* data = drmp3_open_memory_and_read_pcm_frames_s16(b.data(), b.size(), &config, &frames, nullptr);
-      if (data) keep(data, frames, config.channels, config.sampleRate);
-      drmp3_free(data, nullptr);
+      auto mp3 = std::make_unique<drmp3>(); // too big for a console's stack
+      if (!drmp3_init_memory(mp3.get(), b.data(), b.size(), nullptr)) break;
+      take(*out, mp3->channels, mp3->sampleRate, [&](short* to, unsigned long long frames) { return drmp3_read_pcm_frames_s16(mp3.get(), frames, to); });
+      drmp3_uninit(mp3.get());
       break;
     }
   }
@@ -108,7 +125,7 @@ void mix(void*, Uint8* stream, int bytes) {
     for (int i = 0; i < frames; i++) {
       if (v.at >= length) {
         if (!v.loop) break;
-        v.at -= length;
+        v.at = std::fmod(v.at, static_cast<double>(length)); // one step can pass a very short sound many times
       }
       if (v.gain != v.target) v.gain = v.step > 0 ? std::min(v.target, v.gain + v.step) : std::max(v.target, v.gain + v.step);
       const size_t at = static_cast<size_t>(v.at) * s.channels;

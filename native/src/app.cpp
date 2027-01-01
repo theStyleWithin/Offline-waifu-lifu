@@ -58,7 +58,7 @@ void App::enter(const json& snapshot) {
   playing = true;
   changed();
   ui::forgetPictures();
-  draft = json::object();
+  draft = draftOpened = json::object();
   draftPicture.clear();
   search.clear();
   series.clear();
@@ -74,6 +74,7 @@ void App::enter(const json& snapshot) {
   battleStage = 0;
   resetTown();
   storyReset();
+  vnEditReset();
   opponent.clear();
   held = nullptr;
   stack = nullptr;
@@ -125,27 +126,38 @@ void App::show(const std::string& name) {
 void App::sure(const std::string& question, std::function<void()> then) {
   confirmText = question;
   confirmed = std::move(then);
+  overlayFocus = "no"; // the answer that loses nothing
 }
 
 void App::type(const std::string& title, const std::string& start, int limit, std::function<void(const std::string&)> done) {
   typedDone = std::move(done);
+  if (ui::focused().rfind("pick:", 0) != 0) returnFocus = ui::focused();
   ui::ask(title, start, limit);
 }
 
 void App::pick(const std::string& title, std::vector<std::string> options, int current, std::function<void(int)> done) {
+  // The cursor comes back to what opened the list, unless a press there spends or removes.
+  const std::string from = ui::focused();
+  if (!from.empty() && from.rfind("pick:", 0) != 0 && !ui::acts(from)) returnFocus = from;
   pickTitle = title;
   pickOptions = std::move(options);
   pickAt = current;
   pickPage = current > 0 ? current / 30 : 0;
   picked = std::move(done);
+  overlayFocus = current >= 0 ? "pick:" + std::to_string(current) : "";
+  if (current < 0 && !pickOptions.empty() && pickOptions[0].rfind("Empty", 0) == 0) overlayFocus = "pick:1";
 }
 
-void App::chooseFile(const std::string& title, std::vector<std::string> endings, std::function<void(const std::string&)> done) {
+void App::chooseFile(const std::string& title, std::vector<std::string> endings, std::function<void(const std::string&)> done, bool deep) {
   fileTitle = title;
   fileEndings = std::move(endings);
   fileDone = std::move(done);
   fileFrom = view;
   show("files");
+  fileDeep = deep;
+  const auto found = files::list(fileEndings, deep);
+  fileFound = found;
+  if (!found.empty()) returnFocus = "f:" + found[0];
 }
 
 void App::stackSync() {
@@ -197,7 +209,11 @@ bool App::blurred(const std::string& art) const {
   return false;
 }
 
-bool App::back() const { return in.back && confirmText.empty() && pickOptions.empty() && !ui::typing(); }
+bool App::back() const {
+  if (!(in.back && confirmText.empty() && pickOptions.empty() && !ui::typing())) return false;
+  backUsed = true;
+  return true;
+}
 
 bool App::heading(const std::string& title, bool hasBack) {
   ui::text(title, 204, 16, 26, ui::theme.text, hasBack ? 920 : 1060, true);
@@ -213,7 +229,21 @@ void App::pager(int total, int perPage, int y) {
   if (ui::button("next", {820, y, 100, 40}, "Next", {page < pages - 1})) page++;
 }
 
-void App::art(const std::string& file, SDL_Rect r, bool cover) { ui::picture(artPath(file), r, cover, blurred(file)); }
+std::string App::artPath(const std::string& art) {
+  const json& places = query("artPlaces");
+  const auto at = places.find(art);
+  return at != places.end() && at->is_string() ? at->get<std::string>() : folder + "/art/" + art;
+}
+
+void App::art(const std::string& file, SDL_Rect r, bool cover) {
+  const std::string where = artPath(file);
+  if (where.empty()) { // see Backup to find it again
+    ui::fill(r, ui::theme.control);
+    if (r.w >= 90) ui::centered("Picture not found", r, 14, ui::theme.muted);
+    return;
+  }
+  ui::picture(where, r, cover, blurred(file));
+}
 
 void App::cardFace(SDL_Rect r, const json& c, const std::string& title, int imageHeight) {
   ui::round(r, ui::rgb(rarityColor(str(c, "rarity"))), 14);
@@ -254,6 +284,10 @@ bool App::chooser(const std::string& id, SDL_Rect r, const std::string& label, s
 }
 
 void App::overlay() {
+  if (!overlayFocus.empty() && !ui::typing()) {
+    ui::focus(overlayFocus);
+    overlayFocus.clear();
+  }
   if (ui::typing()) {
     std::string out;
     if (ui::keyboard(in, out) && typedDone) {

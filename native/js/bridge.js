@@ -79,7 +79,8 @@
     // A picture is handed over as the file it is in.
     act(action, args = {}) {
       const s = current();
-      const given = args.file ? { ...args, bytes: g.__node['node:fs'].readFileSync(args.file) } : args;
+      // The file is remembered where it is, not read in and copied.
+      const given = { ...args, picked: args.file };
       const state = s.act(action, given);
       return { state, result: s.result === undefined ? '' : s.result, day: s.today() };
     },
@@ -88,13 +89,31 @@
       return { state: store.state, to };
     },
     backup: (file) => current().backup(file),
-    restore: (file) => ({ state: current().restore(file) }),
+    artPlaces: () => current().artPlaces(),
+    missingArt: () => current().missingArt(),
+    findArt: (file) => ({ ...current().findArt(file), state: store.state }),
+    restore(file) {
+      const s = current();
+      return s.fromZip(file, (plain) => ({ state: s.restore(plain) }));
+    },
     exportCards: (file, ids) => current().exportCards(file, ids),
     importCards(file) {
-      const got = current().importCards(file);
-      return { ...got, state: store.state };
+      const s = current();
+      return s.fromZip(file, (plain) => ({ ...s.importCards(plain), state: s.state }));
     },
-    exportStory: (id, file) => current().exportStory(id, file),
+    ejectProfile(id, file) {
+      if (store && store.profile.id === id) throw new Error('Leave that profile first.');
+      return profiles.ejectProfile(id, file);
+    },
+    bringBackProfile: (file) => profiles.bringBackProfile(file),
+    exportStory: (id, file, extra) => current().exportStory(id, file, extra),
+    sharePreview: (kind, id, extra) => current().sharePreview(kind, id, extra),
+    vnSlots: (id) => current().vnLoad(id).then(() => current().vnSlots(id)),
+    insertCart: (file) => current().insertCart(file).then((got) => ({ ...got, state: store.state })),
+    ejectNeedsFile: (kind, id) => current().ejectNeedsFile(kind, id),
+    ejectCart: (kind, id, file) => ({ state: current().ejectCart(kind, id, file) }),
+    forgetCart: (key) => ({ state: current().forgetCart(key) }),
+    cartList: () => current().cartList(),
     importStory(file) {
       const title = current().importStory(file);
       return { title, state: store.state };
@@ -107,8 +126,26 @@
       const s = current();
       return s.importVn(file, replace).then((name) => ({ name, state: s.state }));
     },
-    exportVn: (id, file) => current().exportVn(id, file),
-    vnStory: (id) => current().vnStory(id),
+    exportVn: (id, file, extra) => current().exportVn(id, file, extra),
+    vnStory(id) {
+      const s = current();
+      return s.vnLoad(id).then(() => {
+        const story = s.vnStory(id);
+        s.cartText = null;
+        return story;
+      });
+    },
+    vnMade: () => current().vnMade(),
+    vnOutline: (id) => current().vnOutline(id),
+    vnNew(title) {
+      const id = current().vnNew(title);
+      return { id, state: store.state };
+    },
+    vnEdit(id, action, args) {
+      const given = args.file ? { ...args, file: undefined, bytes: g.__node['node:fs'].readFileSync(args.file) } : args;
+      const result = current().vnEdit(id, action, given);
+      return { result, state: store.state };
+    },
   };
   // Screens add the sums they need here.
   g.__api = api;

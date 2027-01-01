@@ -31,7 +31,7 @@ struct Row {
 // Lines of small text under one another, a page at a time, in a box.
 void rows(App& app, const std::vector<Row>& all, SDL_Rect area) {
   auto height = [&](const Row& r) {
-    int detail = r.detail.empty() ? 0 : (ui::textWidth(r.detail, 13) / (area.w - 20) + 1) * 19;
+    int detail = r.detail.empty() ? 0 : (ui::textWidth(r.detail, 14) / (area.w - 20) + 1) * 20;
     if (r.id.empty()) return (ui::textWidth(r.label, 14) / (area.w - 20) + 1) * 20 + 6 + detail;
     return 36 + detail + 4;
   };
@@ -46,7 +46,6 @@ void rows(App& app, const std::vector<Row>& all, SDL_Rect area) {
   app.panelPage = std::max(0, std::min(app.panelPage, pages - 1));
   size_t end = app.panelPage + 1 < pages ? starts[app.panelPage + 1] : all.size();
   int y = area.y;
-  bool first = true;
   for (size_t i = starts[app.panelPage]; i < end; i++) {
     const Row& r = all[i];
     if (r.id.empty()) {
@@ -56,11 +55,10 @@ void rows(App& app, const std::vector<Row>& all, SDL_Rect area) {
       continue;
     }
     // After a choice on the map the cursor goes to the first thing that can be done.
-    if (app.wantPanel && first && r.enabled) {
+    if (app.wantPanel && r.enabled && !ui::acts(r.id)) {
       ui::focus(r.id);
       app.wantPanel = false;
     }
-    first = false;
     if (ui::button(r.id, {area.x, y, area.w, 34}, r.label, {r.enabled, r.primary, true, 14, ""}) && r.go) {
       r.go();
       return;
@@ -190,6 +188,7 @@ void App::town() {
     if (room >= static_cast<int>(rooms.size())) room = 0;
     const json& here = rooms[room];
     if (ui::button("inside:back", {1110, 10, 160, 36}, "Back to the map") || back()) {
+      backTo = inside;
       inside = -1;
       return;
     }
@@ -478,6 +477,7 @@ void App::town() {
       return;
     }
     wantPanel = true;
+    backTo = i; // on the map next frame, where it stays if every action would spend
   };
   ui::round({MAP_X, mapY, MAP_W, MAP_H}, ui::rgb(0x7fc4e8), 14);
   // A finger picks the diamond it lands on.
@@ -487,6 +487,7 @@ void App::town() {
     int column = static_cast<int>(std::floor((dy + dx) / 2)), row = static_cast<int>(std::floor((dy - dx) / 2));
     if (column >= 0 && row >= 0 && column < SIZE && row < SIZE) return choose(row * SIZE + column);
   }
+  if (backTo >= 0) ui::focus("g:" + std::to_string(backTo)), backTo = -1;
   // The pad walks the grid: left and right along a row, up and down a column.
   std::string at = ui::focused();
   if (at.compare(0, 2, "g:") == 0 && (in.dx || in.dy)) {
@@ -549,7 +550,7 @@ void App::town() {
   }
   // B goes from the panel to the map, and from the map to the menu.
   if (back()) {
-    if (now.compare(0, 2, "g:") != 0 && plot >= 0) ui::focus("g:" + std::to_string(plot));
+    if (now.compare(0, 2, "g:") != 0 && now.compare(0, 4, "nav:") != 0 && plot >= 0) ui::focus("g:" + std::to_string(plot));
     else ui::focus("nav:town");
   }
 

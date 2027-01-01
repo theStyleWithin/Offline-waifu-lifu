@@ -1,4 +1,5 @@
 #include "files.hpp"
+#include "links.hpp"
 
 #include <dirent.h>
 
@@ -7,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 
 namespace files {
 
@@ -34,19 +36,59 @@ static std::vector<std::string> names(const std::string& dir) {
   return out;
 }
 
-std::vector<std::string> list(const std::vector<std::string>& endings) {
+void addPlayerFolders() {
+  auto add = [](const std::string& dir) {
+    struct stat s;
+    if (stat(dir.c_str(), &s) == 0 && S_ISDIR(s.st_mode) && std::find(folders.begin(), folders.end(), dir) == folders.end())
+      folders.push_back(dir);
+  };
+  auto addBoth = [&](const std::string& root) {
+    add(root + "/Downloads");
+    add(root + "/Pictures");
+  };
+  if (const char* home = std::getenv("HOME")) addBoth(home);
+  // Where SteamOS and other Linux desktops mount cards.
+  std::vector<std::string> cards = {"/run/media/mmcblk0p1"};
+  if (const char* user = std::getenv("USER"))
+    for (const auto& n : names(std::string("/run/media/") + user)) cards.push_back(std::string("/run/media/") + user + "/" + n);
+  for (const auto& card : cards) {
+    add(card);
+    addBoth(card);
+  }
+}
+
+std::vector<std::string> list(const std::vector<std::string>& endings, bool deep) {
   std::vector<std::string> out;
-  for (const auto& dir : folders)
+  std::vector<std::pair<std::string, int>> look;
+  for (const auto& dir : folders) look.push_back({dir, 0});
+  // Folders inside are looked in nearest first, a few deep, and links are not followed.
+  int seen = 0;
+  for (size_t at = 0; at < look.size() && seen < 5000; at++) {
+    const std::string dir = look[at].first;
+    const int depth = look[at].second;
     for (const auto& name : names(dir)) {
+      if (deep && ++seen > 5000) break;
+      const std::string full = dir + "/" + name;
+      if (deep && kindOf(full) == Kind::Folder) {
+        if (depth < 4) look.push_back({full, depth + 1});
+        continue;
+      }
       std::string low = name;
       for (auto& c : low) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
       for (const auto& end : endings)
         if (low.size() > end.size() && low.compare(low.size() - end.size(), end.size(), end) == 0) {
-          out.push_back(dir + "/" + name);
+          if (std::find(out.begin(), out.end(), full) == out.end()) out.push_back(full);
           break;
         }
     }
+  }
   return out;
+}
+
+std::string shortName(const std::string& file) {
+  const size_t last = file.find_last_of('/');
+  const size_t before = last == std::string::npos || !last ? std::string::npos : file.find_last_of('/', last - 1);
+  return before == std::string::npos ? file : file.substr(before + 1);
 }
 
 std::string baseName(const std::string& file) { return file.substr(file.find_last_of('/') + 1); }

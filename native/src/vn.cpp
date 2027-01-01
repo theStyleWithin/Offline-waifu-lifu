@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "app.hpp"
+#include "carts.hpp"
 #include "audio.hpp"
 #include "files.hpp"
 #include "pad.hpp"
@@ -24,10 +25,12 @@ struct Player {
   json options = json::array(); // the choices on screen
   std::string scene, bg, cg, music, who, full, prompt, ending, before, notice;
   int at = 0, speed = 40, shown = 0, historyPage = 0;
+  int firstLine = 0, pageEnd = 0; // of a line too long for one box
   double volume = 0.8;
   Mode mode = Mode::Title;
   Menu menu = Menu::None;
   bool autoPlay = false, skip = false, grab = true;
+  bool test = false; // being tried out from the editor
   Uint32 since = 0, doneAt = 0, waitUntil = 0, shakeUntil = 0, flashUntil = 0, bgSince = 0, noticeUntil = 0;
   SDL_Color flash{255, 255, 255, 255};
 };
@@ -159,10 +162,41 @@ void visual(Player& v, const json& st) {
   else if (t == "music") playMusic(v, str(st, "snd"), st.contains("fade") && st["fade"].is_number() ? st["fade"].get<float>() : 1.f);
 }
 
+// The parts of a text as it lies in a box this wide: where each line starts and
+// ends. A word too long for a line is cut, so nothing runs off the screen.
+std::vector<std::pair<int, int>> lines(const std::string& s, int wide, int size, bool bold = false) {
+  std::vector<std::pair<int, int>> out;
+  const int n = static_cast<int>(s.size());
+  int from = 0, space = -1, width = 0;
+  for (int i = 0; i < n;) {
+    int next = i + 1;
+    while (next < n && (static_cast<unsigned char>(s[next]) & 0xc0) == 0x80) next++;
+    if (s[i] == '\n') {
+      out.push_back({from, i});
+      from = i = next, space = -1, width = 0;
+      continue;
+    }
+    const int letter = ui::textWidth(s.substr(i, next - i), size, bold);
+    if (width + letter > wide && i > from) {
+      const int end = s[i] == ' ' || space < 0 ? i : space;
+      out.push_back({from, end});
+      from = end < n && s[end] == ' ' ? end + 1 : end;
+      i = from, space = -1, width = 0;
+      continue;
+    }
+    if (s[i] == ' ') space = i;
+    width += letter;
+    i = next;
+  }
+  if (from < n || out.empty()) out.push_back({from, n});
+  return out;
+}
+
 std::string snapshot(const Player& v) {
   const int back = v.mode == Mode::Say || v.mode == Mode::Choice ? 1 : 0;
   json log = json::array();
-  for (size_t i = v.log.size() > 60 ? v.log.size() - 60 : 0; i < v.log.size(); i++) log.push_back(v.log[i]);
+  const size_t said = v.log.size() - (v.mode == Mode::Say && !v.log.empty() ? 1 : 0);
+  for (size_t i = said > 60 ? said - 60 : 0; i < said; i++) log.push_back(v.log[i]);
   return json{{"scene", v.scene}, {"i", v.at - back}, {"vars", v.vars}, {"bg", v.bg}, {"cg", v.cg}, {"sp", v.sp}, {"music", v.music}, {"log", log},
               {"t", static_cast<double>(time(nullptr)) * 1000}}
       .dump();
@@ -190,6 +224,7 @@ static std::string kept(App& app, const std::string& key) {
   return "";
 }
 static void keep(App& app, const std::string& key, const std::string& text) {
+  if (vnp->test && key == "auto") return; // trying a story out is not reading it
   app.act("vnKeep", {{"id", vnp->slot}, {"key", key}, {"value", text}});
 }
 
@@ -211,7 +246,7 @@ static void speak(App& app, const json& st) {
   v.log.push_back({{"who", c ? str(*c, "name") : ""}, {"text", v.full}});
   if (v.log.size() > 200) v.log.erase(v.log.begin());
   v.mode = Mode::Say;
-  v.shown = 0;
+  v.shown = v.firstLine = v.pageEnd = 0;
   v.doneAt = 0;
   v.since = SDL_GetTicks();
   v.grab = true;
@@ -268,6 +303,7 @@ static void run(App& app) {
       double seconds = 1;
       number(value(st.value("s", json())), seconds);
       v.mode = Mode::Wait;
+      v.grab = true;
       v.waitUntil = SDL_GetTicks() + static_cast<Uint32>(std::max(0.0, std::min(30.0, seconds)) * 1000);
       return;
     } else if (t == "shake") {
@@ -342,6 +378,23 @@ void App::vnStop() {
 
 bool App::vnPlaying() const { return vnp != nullptr; }
 
+// How long Auto leaves a finished line up.
+static Uint32 autoPause(const Player& v) { return 900 + static_cast<Uint32>(v.full.size() * 45 / std::max(0.5, v.speed / 40.0)); }
+
+// A story waiting for the player is a still picture, and is not drawn over and over.
+bool App::vnMoving() const {
+  if (!vnp) return false;
+  const Player& v = *vnp;
+  const Uint32 now = SDL_GetTicks();
+  // A little past the end of each effect, so that the last frame is drawn without it.
+  if (now < v.shakeUntil + 50 || now < v.flashUntil + 50 || now - v.bgSince < 450) return true;
+  if (v.menu != Menu::None) return false;
+  if (v.mode == Mode::Wait) return now >= v.waitUntil;
+  if (v.mode != Mode::Say) return false;
+  if (v.shown < v.pageEnd || !v.doneAt) return true;
+  return (v.skip && now - v.doneAt >= 40) || (v.autoPlay && now - v.doneAt >= autoPause(v));
+}
+
 static void open(App& app, const std::string& id) {
   auto v = std::make_unique<Player>();
   v->slot = id;
@@ -356,9 +409,74 @@ static void open(App& app, const std::string& id) {
   showTitle(app);
 }
 
+int shareScreen(App& app, const std::string& what, const std::string& kind, const std::string& id, std::vector<std::string>& extra, json& preview);
+
+// Which novel is being shared or having its characters named.
+static std::string sharing, naming;
+static std::vector<std::string> shareExtra;
+static json sharePreview, slots;
+
+void App::vnTest(const std::string& id) {
+  ::open(*this, id);
+  if (!vnp) return;
+  vnp->test = true;
+  ::begin(*this);
+}
+
+static void characters(App& app) {
+  if (app.heading("Who plays them?", true)) {
+    naming.clear();
+    return;
+  }
+  ui::text("Pick one of your cards or type a name for each. You can come back later. A name is used everywhere.", 204, 56, 15, ui::theme.muted);
+  if (slots.empty()) ui::text("This novel has no unknown characters.", 204, 100, 17, ui::theme.muted);
+  app.pager(static_cast<int>(slots.size()), 7);
+  for (int i = app.page * 7; i < static_cast<int>(slots.size()) && i < app.page * 7 + 7; i++) {
+    const int n = num(slots[i], "n"), y = 88 + (i - app.page * 7) * 72;
+    const std::string name = str(slots[i], "name"), line = str(slots[i], "line"), id = naming;
+    ui::box({204, y, 1056, 64}, ui::theme.card, ui::theme.border, 10);
+    ui::text("Unknown character " + std::to_string(n), 220, y + 10, 18, ui::theme.text, 0, true);
+    if (!line.empty()) ui::text("\"" + line + "\"", 220, y + 38, 14, ui::theme.muted, 680);
+    if (!ui::button("vn:who" + std::to_string(n), {920, y + 12, 320, 40}, name.empty() ? "Unknown character" : name)) continue;
+    std::vector<std::string> options = {"Unknown character", "Type a name..."};
+    // A role with an age lists only the cards that fit it.
+    const bool aged = slots[i].contains("age");
+    for (const auto& card : list(app.state, "cards")) {
+      bool fits = !aged;
+      for (const auto& allowed : list(slots[i], "cards")) fits = fits || allowed == str(card, "id");
+      if (fits) options.push_back(str(card, "name"));
+    }
+    app.pick("Unknown character " + std::to_string(n), options, -1, [&app, id, n, name, options](int chosen) {
+      auto call = [&app, id, n](const std::string& called) {
+        app.act("vnName", {{"id", id}, {"n", n}, {"name", called}});
+        app.attempt([&] { slots = js::call("vnSlots", id); });
+      };
+      if (chosen == 1) app.type("Name for unknown character " + std::to_string(n), name, 40, call);
+      else if (chosen >= 0 && chosen < static_cast<int>(options.size())) call(chosen ? options[chosen] : "");
+    });
+    return;
+  }
+  if (ui::button("vn:skip", {880, 10, 260, 42}, "Done / skip for now")) naming.clear();
+}
+
 static void library(App& app) {
+  if (!naming.empty()) return characters(app);
+  if (!sharing.empty()) {
+    std::string what;
+    for (const auto& vn : list(app.state, "vns"))
+      if (str(vn, "id") == sharing) what = str(vn, "name");
+    const int chosen = what.empty() ? -1 : shareScreen(app, what, "vn", sharing, shareExtra, sharePreview);
+    if (chosen > 0)
+      app.attempt([&] {
+        const std::string file = files::fresh(str(sharePreview, "title"), ".json");
+        js::call("exportVn", sharing, file, shareExtra);
+        app.say("Exported to " + file);
+      });
+    if (chosen) sharing.clear();
+    return;
+  }
   app.heading("Visual Novel");
-  ui::wrapped("Play visual novels made with Sudo Make Visual Novel. Import the .run or .zip it exports; nothing in the file is ever run.", 204, 56, 1040, 16,
+  ui::wrapped("Write your own visual novel, or play one made with Sudo Make Visual Novel: import the .run, .zip or .json it exports. Nothing in a file is ever run.", 204, 56, 1040, 16,
               ui::theme.muted);
   auto bring = [&app](const std::string& replace) {
     app.chooseFile("Choose a visual novel", {".run", ".zip", ".html", ".json"}, [&app, replace](const std::string& file) {
@@ -367,42 +485,84 @@ static void library(App& app) {
         app.state = got["state"];
         app.changed();
         app.say(replace.empty() ? "Imported " + str(got, "name") + "." : "Updated " + str(got, "name") + ". Your saves are kept.");
+        const json& all = list(app.state, "vns");
+        const std::string id = replace.empty() && !all.empty() ? str(all.back(), "id") : replace;
+        if (id.empty()) return;
+        slots = js::call("vnSlots", id);
+        if (!slots.empty()) naming = id;
       });
     });
   };
-  if (ui::button("vn:import", {204, 90, 260, 42}, "Import a visual novel", {true, true, false, 17, ""})) return bring("");
-  const json vns = list(app.state, "vns");
-  if (vns.empty()) {
-    ui::text("Nothing here yet. It stays blank until you import one.", 204, 160, 18, ui::theme.muted);
+  if (ui::button("vn:new", {204, 90, 200, 42}, "+ New story", {true, true, false, 17, ""}))
+    return app.type("Name your new story", "", 60, [&app](const std::string& title) {
+      app.attempt([&] {
+        json got = js::call("vnNew", title);
+        app.state = got["state"];
+        app.changed();
+        app.vnEdit(str(got, "id"));
+      });
+    });
+  if (ui::button("vn:import", {416, 90, 260, 42}, "Import a visual novel", {true, true, false, 17, ""})) return bring("");
+  insertButton(app, {688, 90, 240, 42});
+  const json vns = list(app.state, "vns"), away = ejected(app, "vn");
+  if (vns.empty() && away.empty()) {
+    ui::text("Nothing here yet. Press + New story, or copy a file to Downloads and press Import.", 204, 160, 18, ui::theme.muted);
     return;
   }
-  app.pager(static_cast<int>(vns.size()), 6);
+  const json made = app.query("vnMade");
+  const int all = static_cast<int>(vns.size() + away.size());
+  app.pager(all, 6);
+  for (int i = std::max(app.page * 6, static_cast<int>(vns.size())); i < all && i < app.page * 6 + 6; i++)
+    ejectedRow(app, away[i - vns.size()], 148 + (i - app.page * 6) * 82, 72);
   for (int i = app.page * 6; i < static_cast<int>(vns.size()) && i < app.page * 6 + 6; i++) {
     const json& vn = vns[i];
     const std::string id = str(vn, "id"), name = str(vn, "name");
     const int y = 148 + (i - app.page * 6) * 82;
     ui::box({204, y, 1056, 72}, ui::theme.card, ui::theme.border, 10);
-    ui::text(name, 220, y + 24, 19, ui::theme.text, 420, true);
+    ui::text(name, 220, y + 24, 19, ui::theme.text, 290, true);
     bool started = false;
     for (const auto& s : list(vn, "saves")) started = started || !words(s).empty();
-    if (ui::button("play:" + id, {660, y + 16, 140, 40}, started ? "Continue" : "Play", {true, true, false, 16, ""})) return open(app, id);
-    if (ui::button("update:" + id, {808, y + 16, 100, 40}, "Update")) return bring(id);
-    if (ui::button("export:" + id, {916, y + 16, 100, 40}, "Export")) {
+    if (ui::button("play:" + id, {522, y + 16, 140, 40}, started ? "Continue" : "Play", {true, true, false, 16, ""})) return open(app, id);
+    const bool cartridge = !str(vn, "cart").empty();
+    if (cartridge && ui::button("cart:eject:" + id, {808, y + 16, 208, 40}, "Eject cartridge")) return ejectCartridge(app, "vn", id, name);
+    // A story written here is built; an imported one is cast and updated.
+    const bool mine = std::find(made.begin(), made.end(), id) != made.end();
+    if (mine && ui::button("build:" + id, {670, y + 16, 130, 40}, "Build")) return app.vnEdit(id);
+    if (!mine && ui::button("names:" + id, {670, y + 16, 130, 40}, "Cast")) {
       app.attempt([&] {
-        const std::string file = files::fresh(name, ".json");
-        js::call("exportVn", id, file);
-        app.say("Exported to " + file);
+        slots = js::call("vnSlots", id);
+        naming = id;
+      });
+      return;
+    }
+    // A story written here is renamed in its builder, as a story game is.
+    if (!mine && !cartridge && ui::button("more:" + id, {808, y + 16, 100, 40}, "More")) {
+      std::vector<std::string> options = {"Rename", "Update from a newer file", "Eject cartridge"};
+      app.returnFocus = "more:" + id;
+      return app.pick(name, options, -1, [&app, id, name, bring](int chosen) {
+        if (chosen == 1) return bring(id);
+        if (chosen == 2) return ejectCartridge(app, "vn", id, name);
+        app.type("Name of this visual novel", name, 120, [&app, id](const std::string& n) { app.act("vnRename", {{"id", id}, {"name", n}}); });
+        app.returnFocus = "more:" + id;
       });
     }
-    if (ui::button("rename:" + id, {1024, y + 16, 108, 40}, "Rename"))
-      app.type("Name of this visual novel", name, 120, [&app, id](const std::string& n) { app.act("vnRename", {{"id", id}, {"name", n}}); });
-    if (ui::button("delete:" + id, {1140, y + 16, 108, 40}, "Delete"))
+    if (!cartridge && ui::button("export:" + id, {916, y + 16, 100, 40}, "Export")) {
+      app.attempt([&] {
+        shareExtra.clear();
+        ui::forgetPictures();
+        sharePreview = js::call("sharePreview", "vn", id, shareExtra, app.folder + "/vn-cache/share");
+        sharing = id;
+        app.returnFocus = "share:add";
+      });
+      return;
+    }
+    if (!cartridge && ui::button("delete:" + id, {1140, y + 16, 108, 40}, "Delete"))
       app.sure("Delete " + name + " and its saves?", [&app, id] { app.act("vnDelete", {{"id", id}}); });
   }
 }
 
 void App::vn() {
-  if (!vnp) return library(*this);
+  if (!vnp) return vnEditing() ? vnEditor() : library(*this);
   Player& v = *vnp;
   const Uint32 now = SDL_GetTicks();
   const json theme = v.p.value("theme", json::object());
@@ -436,17 +596,25 @@ void App::vn() {
       std::string image = str(sprites, str(look, "sp").c_str());
       if (image.empty() && !sprites.empty()) image = words(sprites.begin().value());
       const std::string file = imageFile(v, image);
-      if (file.empty()) continue;
       const std::string at = str(look, "at", "center");
       const int percent = at == "far-left" ? 8 : at == "left" ? 24 : at == "right" ? 76 : at == "far-right" ? 92 : 50;
       double scale = 1;
       number(value(c->value("scale", json(1))), scale);
       const int tall = static_cast<int>(world.h * 0.92 * scale);
       int iw = 1, ih = 2;
-      ui::pictureSize(file, iw, ih);
+      if (!file.empty()) ui::pictureSize(file, iw, ih);
       const int wide = tall * iw / std::max(1, ih);
       const bool dim = v.mode == Mode::Say && entry(v.p, "chars", v.who) && v.who != cid;
-      ui::picture(file, {world.x + world.w * percent / 100 - wide / 2, world.y + world.h - tall, wide, tall}, false, false, dim ? 160 : 255);
+      const SDL_Rect where{world.x + world.w * percent / 100 - wide / 2, world.y + world.h - tall, wide, tall};
+      if (file.empty()) {
+        // No picture of this one: a plain silhouette stands in.
+        const SDL_Color flat = ui::rgb(dim ? 0x34303c : 0x55505f);
+        const int head = std::min(wide, tall) / 2;
+        ui::round({where.x + (wide - head) / 2, where.y + tall / 5, head, head}, flat, head / 2);
+        ui::round({where.x + wide / 8, where.y + tall / 5 + head + 8, wide * 3 / 4, tall - tall / 5 - head - 8}, flat, wide / 4);
+      } else {
+        ui::picture(file, where, false, false, dim ? 160 : 255);
+      }
     }
   }
   if (now < v.flashUntil) {
@@ -459,15 +627,20 @@ void App::vn() {
   if (v.menu != Menu::None) {
     ui::fill({0, 0, ui::W, ui::H}, ui::rgb(0x000000, 200));
     const Menu menu = v.menu;
+    // Start closes what it opened.
+    if (in.pause) {
+      v.menu = Menu::None, v.grab = true;
+      return;
+    }
     auto title = [](const std::string& text) { ui::centered(text, {0, 40, ui::W, 40}, 32, ui::rgb(0xffffff), true); };
     auto closes = [&] {
       if (ui::button("vn:back", {520, 650, 240, 46}, "Back") || back()) v.menu = Menu::None, v.grab = true;
     };
     if (menu == Menu::Main) {
       title("Menu");
-      const char* entries[] = {"Resume", "Save", "Load", "History", "Settings", "Back to the title", "Quit"};
+      const char* entries[] = {"Resume", "Save", "Load", "History", "Settings", "Back to the title", v.test ? "Back to building" : "Quit"};
       for (int i = 0; i < 7; i++) {
-        if (!ui::button(std::string("vn:m") + entries[i], {480, 110 + i * 60, 320, 50}, entries[i], {true, i == 0, false, 20, ""})) continue;
+        if (!ui::button(i == 6 ? "vn:mQuit" : std::string("vn:m") + entries[i], {480, 110 + i * 60, 320, 50}, entries[i], {true, i == 0, false, 20, ""})) continue;
         if (i == 0) v.menu = Menu::None, v.grab = true;
         else if (i == 1) v.menu = Menu::Save;
         else if (i == 2) v.menu = Menu::Load;
@@ -477,10 +650,19 @@ void App::vn() {
         else vnStop();
         return;
       }
+      ui::centered(std::string(pad::name(pad::Button::Start)) + " or " + pad::name(pad::Button::Back) + " goes back to the story",
+                   {0, 560, ui::W, 24}, 16, ui::rgb(0xffffff));
       if (back()) v.menu = Menu::None, v.grab = true;
     } else if (menu == Menu::Save || menu == Menu::Load) {
       const bool saving = menu == Menu::Save;
       title(saving ? "Save" : "Load");
+      // Load opens on a slot with something in it, or on Back if all are empty.
+      if (!saving && !ui::shown("vn:slot1")) {
+        std::string first = "vn:back";
+        for (int k = 6; k >= 1; k--)
+          if (!kept(*this, "slot" + std::to_string(k)).empty()) first = "vn:slot" + std::to_string(k);
+        ui::focus(first);
+      }
       for (int k = 1; k <= 6; k++) {
         const std::string raw = kept(*this, "slot" + std::to_string(k));
         std::string label = "Slot " + std::to_string(k) + "  ·  Empty";
@@ -496,13 +678,19 @@ void App::vn() {
         }
         if (!ui::button("vn:slot" + std::to_string(k), {340, 110 + (k - 1) * 72, 600, 60}, label, {true, false, false, 18, ""})) continue;
         if (saving) {
-          // The story must be standing at a line or a choice to be written down.
-          v.menu = Menu::None;
-          v.grab = true;
-          if (v.mode == Mode::Say || v.mode == Mode::Choice) {
-            keep(*this, "slot" + std::to_string(k), snapshot(v));
-            toast(v, "Saved to slot " + std::to_string(k));
-          }
+          auto save = [this, k] {
+            if (!vnp) return;
+            Player& v = *vnp;
+            // The story must be standing at a line or a choice to be written down.
+            v.menu = Menu::None;
+            v.grab = true;
+            if (v.mode == Mode::Say || v.mode == Mode::Choice) {
+              keep(*this, "slot" + std::to_string(k), snapshot(v));
+              toast(v, "Saved to slot " + std::to_string(k));
+            }
+          };
+          if (raw.empty()) save();
+          else returnFocus = "vn:slot" + std::to_string(k), sure("Save over slot " + std::to_string(k) + "? What is in it will be lost.", save);
         } else if (!raw.empty()) {
           restore(*this, raw);
         }
@@ -511,17 +699,19 @@ void App::vn() {
       closes();
     } else if (menu == Menu::History) {
       title("History");
-      const int per = 8, total = static_cast<int>(v.log.size());
+      std::vector<std::string> all;
+      for (const auto& said : v.log) {
+        const std::string who = str(said, "who"), line = (who.empty() ? "" : who + ": ") + str(said, "text");
+        for (const auto& [from, to] : lines(line, 1000, 16)) all.push_back(line.substr(from, to - from));
+      }
+      const int per = 20, total = static_cast<int>(all.size());
       const int pages = std::max(1, (total + per - 1) / per);
       v.historyPage = std::max(0, std::min(v.historyPage, pages - 1));
       int y = 96;
-      for (int i = std::max(0, total - (v.historyPage + 1) * per); i < total - v.historyPage * per; i++) {
-        const std::string who = str(v.log[i], "who");
-        y = ui::wrapped((who.empty() ? "" : who + ": ") + str(v.log[i], "text"), 140, y, 1000, 16, ui::rgb(0xffffff)) + 8;
-        if (y > 560) break;
-      }
-      if (ui::button("vn:older", {340, 590, 240, 42}, "Older", {v.historyPage < pages - 1, false, false, 17, ""}) || in.prev) v.historyPage++;
-      if (ui::button("vn:newer", {700, 590, 240, 42}, "Newer", {v.historyPage > 0, false, false, 17, ""}) || in.next) v.historyPage--;
+      for (int i = std::max(0, total - (v.historyPage + 1) * per); i < total - v.historyPage * per; i++, y += 24)
+        ui::text(ui::own(all[i]), 140, y, 16, ui::rgb(0xffffff), 1000);
+      if (ui::button("vn:older", {340, 590, 240, 42}, std::string("Older (") + pad::name(pad::Button::Prev) + ")", {v.historyPage < pages - 1, false, false, 17, ""}) || in.prev) v.historyPage++;
+      if (ui::button("vn:newer", {700, 590, 240, 42}, std::string("Newer (") + pad::name(pad::Button::Next) + ")", {v.historyPage > 0, false, false, 17, ""}) || in.next) v.historyPage--;
       closes();
     } else {
       title("Settings");
@@ -550,8 +740,8 @@ void App::vn() {
     const json title = v.p.value("title", json::object());
     std::string heading_ = str(title, "text");
     if (heading_.empty()) heading_ = str(v.p, "name", "Visual novel");
-    ui::centered(heading_, {0, 130, ui::W, 70}, 54, ui::rgb(0xffffff), true);
-    ui::centered(str(title, "subtitle"), {0, 210, ui::W, 34}, 24, ui::rgb(0xffffff));
+    ui::centered(ui::own(heading_), {0, 130, ui::W, 70}, 54, ui::rgb(0xffffff), true);
+    ui::centered(ui::own(str(title, "subtitle")), {0, 210, ui::W, 34}, 24, ui::rgb(0xffffff));
     const std::string resume = kept(*this, "auto");
     int y = 320;
     auto item = [&](const std::string& id, const std::string& label, bool primary = false) {
@@ -565,12 +755,14 @@ void App::vn() {
     }
     if (item("vn:start", "Start", resume.empty())) return begin(*this);
     if (item("vn:load", "Load")) v.menu = Menu::Load;
-    if (item("vn:quit", "Quit") || back()) return vnStop();
+    if (item("vn:quit", v.test ? "Back to building" : "Quit") || back()) return vnStop();
   } else if (v.mode == Mode::End) {
     ui::fill(stage, ui::rgb(0x000000, 140));
-    ui::centered(v.ending, {0, 260, ui::W, 70}, 46, ui::rgb(0xffffff), true);
-    if (ui::button("vn:again", {480, 380, 320, 52}, "Back to the title", {true, true, false, 20, ""})) return showTitle(*this);
+    ui::centered(ui::own(v.ending), {0, 260, ui::W, 70}, 46, ui::rgb(0xffffff), true);
+    if (ui::button("vn:again", {480, 380, 320, 52}, v.test ? "Back to building" : "Back to the title", {true, true, false, 20, ""}) || back())
+      return v.test ? vnStop() : showTitle(*this);
   } else {
+    if (v.test && ui::button("vn:build", {490, 8, 184, 34}, "Back to building", {true, false, false, 15, ""})) return vnStop();
     // Auto, Skip and the rest, along the top.
     const char* bar[] = {"Auto", "Skip", "History", "Save", "Load", "Menu"};
     for (int i = 0; i < 6; i++) {
@@ -582,27 +774,39 @@ void App::vn() {
       if (i == 3) v.menu = Menu::Save;
       if (i == 4) v.menu = Menu::Load;
       if (i == 5) v.menu = Menu::Main;
+      v.grab = true; // the cursor goes back to the story
       return;
     }
-    if (back()) {
+    if (back() || in.pause) {
+      if (in.pause) v.skip = false;
       v.menu = Menu::Main;
       return;
     }
-    if (in.pause) v.skip = !v.skip, v.autoPlay = false;
     if (v.mode == Mode::Wait) {
+      // The cursor waits on the story, where A does nothing, and not on the top bar.
+      if (v.grab) ui::focus("vn:next"), v.grab = false;
+      ui::area("vn:next", {0, 50, ui::W, ui::H - 50});
       if (now >= v.waitUntil) run(*this);
     } else if (v.mode == Mode::Choice) {
       const int n = static_cast<int>(v.options.size());
-      int y = std::max(70, 300 - n * 32);
-      if (!v.prompt.empty()) {
-        const int wide = std::min(1100, ui::textWidth(v.prompt, 28, true) + 48);
-        ui::round({(ui::W - wide) / 2, y - 54, wide, 44}, panel, 10);
-        ui::centered(v.prompt, {0, y - 50, ui::W, 36}, 28, ui::rgb(0xffffff), true);
+      // All below the top bar: one column, or two when that is too many (a choice holds 12 at most).
+      const auto asked = lines(v.prompt, 1060, 24, true);
+      const int rowsAsked = v.prompt.empty() ? 0 : std::min(3, static_cast<int>(asked.size()));
+      const int top = 56 + (rowsAsked ? rowsAsked * 30 + 20 : 0);
+      const int cols = n > (ui::H - top) / 64 ? 2 : 1;
+      const int tall = (n + cols - 1) / cols;
+      const int y = std::max(top, std::min(300 - tall * 32, ui::H - tall * 64));
+      if (rowsAsked) {
+        const int box = y - rowsAsked * 30 - 20;
+        ui::round({90, box, 1100, rowsAsked * 30 + 14}, panel, 10);
+        for (int i = 0; i < rowsAsked; i++)
+          ui::centered(ui::own(v.prompt.substr(asked[i].first, asked[i].second - asked[i].first)), {90, box + 7 + i * 30, 1100, 30}, 24, ui::rgb(0xffffff), true);
       }
       for (int i = 0; i < n; i++) {
         const std::string id = "vn:choice" + std::to_string(i);
         if (v.grab && i == 0) ui::focus(id), v.grab = false;
-        if (!ui::button(id, {290, y + i * 64, 700, 54}, fill(*vnp, str(v.options[i], "text")), {true, false, false, 20, ""})) continue;
+        const SDL_Rect r = cols == 1 ? SDL_Rect{290, y + i * 64, 700, 54} : SDL_Rect{60 + (i % 2) * 590, y + (i / 2) * 64, 570, 54};
+        if (!ui::button(id, r, ui::own(fill(*vnp, str(v.options[i], "text"))), {true, false, false, 20, ""})) continue;
         const json o = v.options[i];
         if (o.contains("set") && !str(o["set"], "v").empty()) setVariable(v, o["set"]);
         const std::string to = str(o, "goto");
@@ -614,35 +818,39 @@ void App::vn() {
         return run(*this);
       }
     } else {
-      // The line being said, a few letters at a time.
-      const int total = static_cast<int>(v.full.size());
+      // The line being said, a few letters at a time. A long one fills the box more than once.
+      SDL_Rect box{stage.x + stage.w / 25, stage.y + stage.h - stage.h * 29 / 100, stage.w - stage.w * 2 / 25, stage.h * 26 / 100};
+      const int size = std::max(16, static_cast<int>(H * 0.042 * s) - 4);
+      const auto laid = lines(v.full, box.w - 72, size); // clear of the arrow
+      const int per = std::max(1, (box.h - 22) / (size + 6)), count = static_cast<int>(laid.size());
+      v.firstLine = std::min(v.firstLine, count - 1);
+      const int past = std::min(count, v.firstLine + per);
+      const int from = laid[v.firstLine].first, total = v.pageEnd = laid[past - 1].second;
       if (v.shown < total) {
-        int n = v.speed <= 0 || v.skip ? total : static_cast<int>((now - v.since) / 33.0 * std::max(1, (v.speed + 15) / 30));
+        int n = v.speed <= 0 || v.skip ? total : from + static_cast<int>((now - v.since) / 33.0 * std::max(1, (v.speed + 15) / 30));
         n = std::min(n, total);
         while (n < total && (static_cast<unsigned char>(v.full[n]) & 0xc0) == 0x80) n++;
         v.shown = n;
       }
       if (v.shown >= total && !v.doneAt) v.doneAt = now;
-      SDL_Rect box{stage.x + stage.w / 25, stage.y + stage.h - stage.h * 29 / 100, stage.w - stage.w * 2 / 25, stage.h * 26 / 100};
       ui::box(box, panel, accent, 14, 2);
-      const int size = std::max(16, static_cast<int>(H * 0.042 * s) - 4);
-      ui::wrapped(v.full.substr(0, v.shown), box.x + 26, box.y + 22, box.w - 52, size, ink);
+      for (int i = v.firstLine; i < past; i++)
+        if (v.shown > laid[i].first)
+          ui::text(ui::own(v.full.substr(laid[i].first, std::min(v.shown, laid[i].second) - laid[i].first)), box.x + 26, box.y + 22 + (i - v.firstLine) * (size + 6), size, ink);
       if (v.shown >= total) ui::text("\xe2\x96\xbc", box.x + box.w - 36, box.y + box.h - 30, 18, accent);
       if (const json* c = entry(v.p, "chars", v.who)) {
         const std::string name = str(*c, "name");
-        const int wide = ui::textWidth(name, size, true) + 36;
+        const int wide = ui::textWidth(ui::own(name), size, true) + 36;
         ui::round({box.x + 20, box.y - size - 14, wide, size + 18}, ui::rgb(hexColor(str(*c, "color"), 0x7c6cff)), 8);
-        ui::centered(name, {box.x + 20, box.y - size - 14, wide, size + 18}, size, ui::rgb(0xffffff), true);
+        ui::centered(ui::own(name), {box.x + 20, box.y - size - 14, wide, size + 18}, size, ui::rgb(0xffffff), true);
       }
       if (v.grab) ui::focus("vn:next"), v.grab = false;
       // The whole stage under the buttons turns the page; so does the X button.
       bool next = ui::area("vn:next", {0, 50, ui::W, ui::H - 50}) || in.alt;
-      if (next) {
-        if (v.shown < total) v.shown = total, v.doneAt = now;
-        else return run(*this);
-      } else if (v.doneAt) {
-        const Uint32 pause = 900 + static_cast<Uint32>(total * 45 / std::max(0.5, v.speed / 40.0));
-        if ((v.skip && now - v.doneAt >= 40) || (v.autoPlay && now - v.doneAt >= pause)) return run(*this);
+      if (next && v.shown < total) v.shown = total, v.doneAt = now;
+      else if (next || (v.doneAt && ((v.skip && now - v.doneAt >= 40) || (v.autoPlay && now - v.doneAt >= autoPause(v))))) {
+        if (past == count) return run(*this);
+        v.firstLine = past, v.shown = laid[past].first, v.doneAt = 0, v.since = now;
       }
     }
   }

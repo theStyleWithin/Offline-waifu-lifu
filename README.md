@@ -42,6 +42,47 @@ the originals as they were. On Switch and PS4 it starts fresh: bring your cards 
 **Export all cards** in the old version or on your PC, then **Import cards** in the new one (cards
 only, not characters or town), or restore a backup made on your PC.
 
+## Built to outlast a shutdown
+
+Gacha games tend to vanish with their servers. This one is meant as a worked example of one that cannot:
+no account, no server, no expiry date, no pulls to buy. You make the content, back it up, and share it
+with friends. Notes on what a future rebuild would depend on are in [`docs/OUTLAST.md`](docs/OUTLAST.md).
+
+## In the next build (not released yet)
+
+These are written or being written, and have not been released. Testing so far is scripted, on Linux.
+
+**Written**
+
+- **A visual novel editor** in the game: scenes, lines, choices, your own pictures, test play. Sudo Make
+  Art exports still import and play.
+- **Sharing without your characters.** Story games travel as script, dialogue and maps. Visual novels
+  travel as script, plus only the pictures and sounds you tick. Names become "Unknown character".
+- **Stand-ins** for anything a friend has not filled in, so skipping setup never blocks a story.
+- **Simpler editors** for beginners, with rarely used choices under **More**.
+- **Art is remembered, not copied**, for card and story pictures. A moved file shows a stand-in until you
+  point to it again. Art packed inside an imported file is still copied.
+- The age rule now also applies when you pick a card for a role by hand.
+- **Spanish, French, German, Brazilian Portuguese and Italian** in the C++ game (machine translated, not
+  checked by native speakers), under Settings > Language. The desktop screens are still English.
+- Fixes for controller cursor traps, accidental deletes and overwrites, large backups that would not
+  restore, and damaged files that could freeze or crash the game.
+
+**Being built**
+
+- **Eject cartridge:** play an imported story or visual novel from your own file, keep your progress, and
+  eject it so it takes no room in the game.
+- **Eject profile:** save a whole profile, cards included, to a file you keep, then remove it.
+- A **zip** option for ejects and backups (no password).
+
+**Keep your art and story folders where they are. Moving or renaming them after you back up or eject can interrupt your game.**
+
+**Known limits**
+
+- Check the export preview before sharing. The game cannot recognise nicknames it was not told about,
+  an edited copy of character art, or an unmarked voice clip.
+- Japanese and similar scripts show as boxes unless you add your own font file.
+
 ## See it before you download it
 
 A tour of the C++ version, 0.4. These are pictures the game itself drew on Linux; other systems use
@@ -163,8 +204,10 @@ Playtest one while you build it, then mark it finished to play it with saved
 progress. Give characters an age and a gender (your own words if you like);
 shared games remember them and can auto-fill their roles from your cards.
 Export a game to share it as one file, or import one someone sent
-you: your characters stay yours, and theirs arrive as "Unknown character" for
-you to replace. Each starts as a blank table: lay map
+you. The file carries the script, dialogue and maps, not pictures or characters.
+Names are swapped for "Unknown character 1", "2" and so on (you are shown the list first and can add
+to it). After importing, pick your own cards or type names; you can skip and come back. Cards that had a
+picture ask for yours. Each starts as a blank table: lay map
 cards, put your characters on them with dialogue you write, pick a start, then
 walk it with your piece as the cards turn over.
 Cards can hold fights: turn-based battles with shared gems, against enemies
@@ -178,7 +221,9 @@ stay locked until you carry an item or have visited someone, and an ending.
 Import its Linux `.run` or Windows `.zip` export (nothing in it is run); each
 gets its own slot, saves as you read, and can be updated or exported again as
 one `.json` story file. The player is taken from Sudo Make Visual Novel, under
-its own licence, which is kept at the top of those files.
+its own licence, which is kept at the top of those files. An exported story has names swapped for
+placeholders, which **Cast** fills in. Character pictures stay home, and other pictures and sounds go
+only if you tick them.
 
 In the Card Maker, the eye on a card blurs its art everywhere in the game.
 

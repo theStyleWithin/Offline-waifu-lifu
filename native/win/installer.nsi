@@ -4,6 +4,13 @@ Unicode true
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OfflineWaifuLifeNative"
 Name "Offline Waifu Life Native"
 OutFile "${OUT}"
+; What Windows shows under Properties, Details.
+VIProductVersion "${VERSION}.0.0"
+VIAddVersionKey "ProductName" "Offline Waifu Life Native"
+VIAddVersionKey "FileDescription" "Offline Waifu Life Native setup"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "REE Open Source License 2.0"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\OfflineWaifuLifeNative"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"

@@ -374,6 +374,7 @@ test('the daily reward is once a day and a gap does not reset it', () => {
 });
 
 const { Profiles } = require('../app/profiles');
+const Safe = require('../app/safe-delete');
 
 test('profiles keep their own games', () => {
   const profiles = new Profiles(tmp());
@@ -775,10 +776,12 @@ test('a shared game keeps its words but not its maker\'s characters', () => {
   const [game] = other.state.stories;
   assert.deepStrictEqual([game.done, game.play, other.state.cards.length], [true, null, 0]);
   assert.deepStrictEqual(game.tiles[1], { kind: 'grass', lines: ['Hi.'], unknown: true, role: 'r1' });
+  assert.deepStrictEqual(game.tiles[0], { kind: 'grass', wantsPicture: true });
   const sent = fs.readFileSync(file, 'utf8');
   assert.ok(!sent.includes('Mira') && !sent.includes(mira.id) && !sent.includes(mira.art));
-  assert.notStrictEqual(game.tiles[0].art, store.state.stories[0].tiles[0].art);
-  assert.ok(fs.existsSync(other.artPath(game.tiles[0].art)));
+  assert.deepStrictEqual(JSON.parse(sent).art, {});
+  assert.deepStrictEqual(fs.readdirSync(other.artDir), []);
+  assert.ok(store.state.stories[0].tiles[0].art);
   assert.deepStrictEqual(new Store(other.dir).state.stories, other.state.stories);
   // The new owner puts their own character in that place.
   add(other, { name: 'Nova' });
@@ -791,6 +794,7 @@ test('a shared game keeps its words but not its maker\'s characters', () => {
   const before = fs.readdirSync(other.artDir).length;
   const data = JSON.parse(fs.readFileSync(file, 'utf8'));
   const bad = path.join(tmp(), 'bad.owlstory');
+  data.game.tiles[0].art = 'gone.png'; // a file from before, with its picture missing
   fs.writeFileSync(bad, JSON.stringify({ ...data, art: {} }));
   assert.throws(() => other.importStory(bad), /picture/);
   fs.writeFileSync(bad, 'nonsense');
@@ -810,9 +814,36 @@ const withFight = () => {
   return { ...game, card, now: () => store.state.stories[0].test };
 };
 
+test('a skipped hero choice never blocks, even against the strongest enemies', () => {
+  const { store, on } = withGame();
+  add(store, { name: 'Mira' });
+  for (const index of [0, 1]) on('storyPaint', { index, kind: 'path' });
+  on('storyStart', { index: 0 });
+  on('storyEdit', { index: 1, changes: { foes: [{ strength: 10 }, { strength: 10 }, { strength: 10 }] } });
+  on('storyPlay');
+  on('storyStep', { index: 1 });
+  for (let turn = 0; turn < 40 && store.state.stories[0].test.battle; turn += 1) on('storyFight', { move: 'strike', target: 0 });
+  assert.deepStrictEqual(store.state.stories[0].test.beaten, [1]);
+});
+
+test('with no cards, a plain stand-in fights and survives a reload', () => {
+  const { store, on } = withGame();
+  for (const index of [0, 1]) on('storyPaint', { index, kind: 'path' });
+  on('storyStart', { index: 0 });
+  on('storyEdit', { index: 1, changes: { foes: [{ strength: 1 }] } });
+  on('storyPlay');
+  on('storyStep', { index: 1 });
+  const [story] = store.state.stories;
+  assert.deepStrictEqual(story.party, []);
+  assert.deepStrictEqual(Object.keys(story.test.battle.heroes[0]).filter((k) => ['age', 'art', 'name'].includes(k)), []);
+  const again = core.normalize(JSON.parse(JSON.stringify(store.state))).stories[0];
+  assert.deepStrictEqual([again.test.battle.heroes.length, again.test.battle.heroes[0].unknown], [1, true]);
+  for (let turn = 0; turn < 20 && store.state.stories[0].test.battle; turn += 1) on('storyFight', { move: 'strike', target: 0 });
+  assert.deepStrictEqual(store.state.stories[0].test.beaten, [1]);
+});
+
 test('landing on a fight card starts a battle that can be won', () => {
   const { store, on, card, now } = withFight();
-  assert.throws(() => on('storyPlay'), /heroes/);
   on('storyHeroAdd', { cardId: card.id });
   on('storyPlay');
   on('storyStep', { index: 1 });
@@ -864,7 +895,7 @@ test('heroes are the game\'s own and stay behind when it is shared', () => {
   other.importStory(file);
   const [game] = other.state.stories;
   assert.deepStrictEqual(game.party, []);
-  assert.deepStrictEqual(game.tiles[1].foes, [{ name: 'Rival', strength: 1, unknown: true, role: 'r1' }]);
+  assert.deepStrictEqual(game.tiles[1].foes, [{ name: '', strength: 1, unknown: true, role: 'r1' }]);
   store.act('deleteCard', { id: card.id });
   assert.deepStrictEqual([store.state.stories[0].party, store.state.stories[0].tiles[1].foes], [[], [{ name: 'Rival', strength: 1, unknown: true }]]);
 });
@@ -903,6 +934,63 @@ test('roles keep age and gender and can be auto-filled from another deck', () =>
   other.act('deleteCard', { id: other.state.cards[3].id });
   assert.deepStrictEqual([game().tiles[0].unknown, game().tiles[0].role], [true, 'r1']);
   assert.throws(() => other.act('storyCast', { id: game().id, role: 'r9', cardId: '' }), /no such role/);
+});
+
+test('no way of casting puts a card on the wrong side of 18 in a role', () => {
+  const core = require('../src/core');
+  const { store, id, on } = withGame();
+  add(store, { name: 'Elder', age: 25 });
+  add(store, { name: 'Kid', age: 10 });
+  const [elder, kid] = store.state.cards;
+  for (const index of [0, 1]) on('storyPaint', { index, kind: 'path' });
+  on('storyStart', { index: 0 });
+  on('storyEdit', { index: 0, changes: { cardId: elder.id } });
+  on('storyEdit', { index: 1, changes: { cardId: kid.id, foes: [{ cardId: elder.id, strength: 1 }] } });
+  const file = path.join(tmp(), 'ages.owlstory');
+  store.exportStory(id, file);
+
+  const other = new Store(tmp());
+  add(other, { name: 'Grown', age: 30 });
+  add(other, { name: 'Child', age: 12 });
+  add(other, { name: 'Blank' });
+  other.importStory(file);
+  const [grown, child, blank] = other.state.cards.map((c) => c.id);
+  const game = () => other.state.stories[0];
+  const act = (action, args) => other.act(action, { id: game().id, ...args });
+  const adult = game().tiles[0].role;
+  const young = game().tiles[1].role;
+
+  // Casting and recasting.
+  for (const cardId of [child, blank]) assert.throws(() => act('storyCast', { role: adult, cardId }), /is an adult/);
+  for (const cardId of [grown, blank]) assert.throws(() => act('storyCast', { role: young, cardId }), /under 18/);
+  act('storyCast', { role: adult, cardId: grown });
+  act('storyCast', { role: young, cardId: child });
+  assert.throws(() => act('storyCast', { role: adult, cardId: child }), /is an adult/);
+
+  // One place at a time, even after emptying it.
+  assert.throws(() => act('storyEdit', { index: 0, changes: { cardId: child } }), /is an adult/);
+  act('storyEdit', { index: 0, changes: { cardId: '' } });
+  assert.throws(() => act('storyEdit', { index: 0, changes: { cardId: child } }), /is an adult/);
+  assert.throws(() => act('storyEdit', { index: 1, changes: { cardId: grown } }), /under 18/);
+
+  // Enemies, whether or not the role is sent back with them.
+  const enemy = game().tiles[1].foes[0].role;
+  assert.strictEqual(enemy, adult);
+  assert.throws(() => act('storyEdit', { index: 1, changes: { foes: [{ cardId: child, strength: 1 }] } }), /is an adult/);
+
+  // A card whose age changes leaves the role it no longer fits.
+  act('storyCast', { role: adult, cardId: grown });
+  other.act('cardTraits', { id: grown, age: '11' });
+  assert.deepStrictEqual([game().tiles[0].cardId, game().tiles[0].unknown, game().tiles[1].foes[0].cardId], [undefined, true, undefined]);
+
+  // A save that was altered by hand is put right when it is read.
+  const raw = structuredClone(other.state);
+  raw.stories[0].tiles[0].cardId = child;
+  delete raw.stories[0].tiles[0].unknown;
+  assert.strictEqual(core.normalize(raw).stories[0].tiles[0].cardId, undefined);
+
+  act('storyAutoCast');
+  assert.match(other.result, /Filled 0 of 1 empty role\. Role \d needs a card with an age of 18 or more\./);
 });
 
 const VN = require('./vnfixture');
@@ -1273,4 +1361,890 @@ test('cards go to another game in a file, all of them or a chosen few', () => {
   fs.writeFileSync(one, 'not cards');
   assert.throws(() => fresh.importCards(one), /damaged|not a card file/);
   assert.deepStrictEqual([fresh.state.cards.length, fs.readdirSync(fresh.artDir).length], [0, 0]);
+});
+
+test('shared stories hide names but not ordinary words, and gaps can be filled', async () => {
+  const Story = require('../src/story');
+  const Names = require('../src/names');
+  const { store, id, on } = withGame();
+  add(store, { name: 'Mira Vale', age: 20, gender: 'Female' });
+  add(store, { name: 'Rook' });
+  add(store, { name: 'Will' });
+  const mira = store.state.cards.find((c) => c.name === 'Mira Vale');
+  for (const index of [0, 1]) on('storyPaint', { index, kind: 'grass' });
+  on('storyStart', { index: 0 });
+  on('storyArt', { index: 0, bytes: fs.readFileSync(path.join(__dirname, 'pixel.png')) });
+  on('storyTitle', { title: "Mira's road" });
+  on('storyEdit', { index: 0, changes: { text: "MIRA VALE's key. Rook waits by the rookery for Lord Vex. Will you go? Ask Will, then Zed.", chest: 'Mira Vale key' } });
+  on('storyEdit', { index: 1, changes: { cardId: mira.id, lines: 'I am Mira.', foes: [{ name: 'Lord Vex', strength: 2 }], needs: { item: 'Mira Vale key' } } });
+  const before = JSON.stringify(store.state);
+  const will = store.sharePreview('story', id, ['Zed']).rows.find((r) => r.name === 'Will');
+  assert.deepStrictEqual([will.count, will.kept], [1, 1]);
+  const file = path.join(tmp(), 'names.owlstory');
+  store.exportStory(id, file, ['Zed']);
+  assert.strictEqual(JSON.stringify(store.state), before);
+  const sent = fs.readFileSync(file, 'utf8');
+  assert.ok(!/mira|vale|\brook\b|vex|zed/i.test(sent), sent);
+
+  const friend = new Store(tmp());
+  friend.importStory(file);
+  const game = () => friend.state.stories[0];
+  const text = game().tiles[0].text;
+  assert.match(text, /^\[Unknown character 1\]'s key\. \[Unknown character \d\] waits by the rookery for \[Unknown character 2\]\. Will you go\? Ask \[Unknown character \d\], then \[Unknown character \d\]\.$/);
+  assert.strictEqual(new Set(text.match(/character \d/g)).size, 5);
+  assert.strictEqual(game().title, "[Unknown character 1]'s road");
+  assert.strictEqual(game().tiles[0].chest, game().tiles[1].needs.item);
+  assert.strictEqual(game().tiles[0].wantsPicture, true);
+  assert.deepStrictEqual(game().roles.r1, { age: 20, gender: 'Female' });
+  add(friend, { name: 'Nova', age: 22, gender: 'Female' });
+  const nova = friend.state.cards[0];
+  friend.act('storyCast', { id: game().id, role: 'r1', cardId: nova.id });
+  assert.strictEqual(Story.fill(game().tiles[1].lines[0], game(), friend.state.cards), 'I am Nova.');
+  const talked = Story.rolesIn(game()).find((r) => r.count === 0);
+  friend.act('storyCast', { id: game().id, role: talked.key, cardId: nova.id });
+  assert.strictEqual(Story.fill(game().tiles[0].text, game(), friend.state.cards).split('Nova').length, 3);
+  // A typed name works without a card, and does not travel either.
+  friend.act('storyName', { id: game().id, role: 'r2', name: 'Bramble' });
+  assert.ok(Story.fill(game().tiles[0].text, game(), friend.state.cards).includes('Bramble'));
+  fs.rmSync(file, { force: true });
+  friend.exportStory(game().id, file);
+  assert.ok(!/bramble/i.test(fs.readFileSync(file, 'utf8')));
+  // Sent on again, the friend's names stay behind too.
+  fs.rmSync(file);
+  friend.exportStory(game().id, file);
+  assert.ok(!/nova/i.test(fs.readFileSync(file, 'utf8')));
+
+  // A visual novel: the speaker's name goes everywhere it is written.
+  const vn = JSON.parse(VN.json('Hana, is that you? Hanako is not Hana.'));
+  vn.scenes[0].steps.push({ t: 'choice', prompt: "Hana's turn", options: [{ text: 'Call hana', goto: 's2' }] });
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'in.json'), JSON.stringify(vn));
+  await store.importVn(path.join(dir, 'in.json'));
+  const slot = store.state.vns[0].id;
+  store.exportVn(slot, path.join(dir, 'out.json'));
+  const out = fs.readFileSync(path.join(dir, 'out.json'), 'utf8');
+  assert.ok(!/\bhana\b/i.test(out) && out.includes('Hanako'), 'names out');
+  const other = new Store(tmp());
+  await other.importVn(path.join(dir, 'out.json'));
+  const there = other.state.vns[0].id;
+  assert.deepStrictEqual(other.vnSlots(there).map((s) => [s.n, s.name, s.line.length > 0]), [[1, '', true]]);
+  other.act('vnName', { id: there, n: 1, name: 'Nova' });
+  const played = new Store(other.dir).vnStory(there);
+  assert.strictEqual(played.chars.c1.name, 'Nova');
+  assert.strictEqual(played.scenes[0].steps[0].text, 'Nova, is that you? Hanako is not Nova.');
+  other.exportVn(there, path.join(dir, 'again.json'));
+  assert.ok(!fs.readFileSync(path.join(dir, 'again.json'), 'utf8').includes('Nova'));
+  assert.deepStrictEqual(Names.numbers(other.vnFileStory(there), Names.novelWords), [1]);
+  const again = JSON.parse(fs.readFileSync(path.join(dir, 'again.json'), 'utf8'));
+  assert.strictEqual(again.chars.c1.name, '[Unknown character 1]');
+  assert.deepStrictEqual(other.sharePreview('vn', there).rows, []);
+});
+
+test('a story file from before, with its picture, still imports', () => {
+  const store = new Store(tmp());
+  const file = path.join(tmp(), 'old.owlstory');
+  const png = fs.readFileSync(path.join(__dirname, 'pixel.png')).toString('base64');
+  fs.writeFileSync(file, JSON.stringify({ format: 'owl-story', version: 1, game: { title: 'Old', done: false, start: 0, maps: ['Map 1'], roles: {}, tiles: [{ kind: 'grass', art: 'a.png', foes: [{ name: 'Wolf', strength: 1 }] }, ...Array(95).fill(null)] }, art: { 'a.png': png } }));
+  store.importStory(file);
+  const [tile] = store.state.stories[0].tiles;
+  assert.ok(fs.existsSync(store.artPath(tile.art)));
+  assert.strictEqual(tile.foes[0].name, 'Wolf');
+});
+
+const hide = (names, text, added = []) => {
+  const Names = require('../src/names');
+  const r = Names.replacer([...names.map((name) => ({ name })), ...added.map((name) => ({ name, added: true }))], 1);
+  return { out: r.scrub(text), r };
+};
+
+test('names match across apostrophe and accent forms', () => {
+  assert.strictEqual(hide(["D'Arcy"], 'D’Arcy and D\'Arcy’s').out, '[Unknown character 1] and [Unknown character 1]’s');
+  assert.strictEqual(hide(['D’Arcy'], "D'Arcy").out, '[Unknown character 1]');
+  assert.strictEqual(hide(['Zo\u00e9'], 'Zoe\u0301 ran').out, '[Unknown character 1] ran');
+  assert.strictEqual(hide(['Zoe'], 'Zoe\u0301 ran').out, 'Zoe\u0301 ran');
+});
+
+test('titles and common words of a longer name are not hidden alone', () => {
+  const names = ['Dr. Kestrel', 'Aunt May', 'Officer Bo', 'Dark Baron', 'Red Riding', 'Mr. Finch'];
+  const text = 'Dr. Lee, Mr. Ray, Aunt Flo and an Officer saw Dark clouds and A Red flag.';
+  assert.strictEqual(hide(names, text).out, text);
+  assert.strictEqual(hide(names, 'Dr. Kestrel met Dark Baron.').out, '[Unknown character 1] met [Unknown character 2].');
+});
+
+test('the exporter can force an everyday word, as a capitalised whole word', () => {
+  assert.strictEqual(hide(['Will'], 'Will you? I will. Rose rose.').out, 'Will you? I will. Rose rose.');
+  assert.strictEqual(hide(['Will'], 'Will you? I will. Willow.', ['Will']).out, '[Unknown character 1] you? I will. Willow.');
+  assert.strictEqual(hide([], 'Rose rose.', ['Rose']).out, '[Unknown character 1] rose.');
+  assert.strictEqual(hide([], 'V waved. v', ['V']).out, '[Unknown character 1] waved. v');
+});
+
+test('surnames are suggested, and join their character when asked for', () => {
+  const first = hide(['Mira Stone'], 'Mira sat. Miss Stone left a stone.');
+  assert.strictEqual(first.out, '[Unknown character 1] sat. Miss Stone left a stone.');
+  assert.deepStrictEqual(first.r.rows().find((row) => row.suggest), { name: 'Stone', as: '', count: 0, kept: 1, suggest: true });
+  assert.strictEqual(hide(['Mira Stone'], 'Mira sat. Miss Stone left a stone.', ['Stone']).out, '[Unknown character 1] sat. Miss [Unknown character 1] left a stone.');
+});
+
+test('a card named like a placeholder does not break one', () => {
+  assert.strictEqual(hide(['character 1', '12'], '[Unknown character 12]').out, '[Unknown character 12]');
+});
+
+test('names leave gender text and variable names too', async () => {
+  const { store, id, on } = withGame();
+  add(store, { name: 'Mira', gender: 'friend of Mira', age: 30 });
+  on('storyPaint', { index: 0, kind: 'grass' });
+  on('storyStart', { index: 0 });
+  on('storyEdit', { index: 0, changes: { cardId: store.state.cards[0].id, lines: 'Hi.' } });
+  const file = path.join(tmp(), 'g.owlstory');
+  store.exportStory(id, file);
+  assert.ok(!/mira/i.test(fs.readFileSync(file, 'utf8')));
+  assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).game.roles.r1.gender, 'friend of someone');
+
+  const vn = JSON.parse(VN.json('Trust is {Hana trust}.'));
+  vn.vars = { 'Hana trust': 1 };
+  vn.scenes[0].steps.push({ t: 'set', v: 'Hana trust', op: '+', val: '1' },
+    { t: 'choice', prompt: '?', options: [{ text: 'Go', goto: 's2', set: { v: 'Hana trust', op: '=', val: '2' }, if: { v: 'Hana trust', op: '>', val: '0' } }] });
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'in.json'), JSON.stringify(vn));
+  await store.importVn(path.join(dir, 'in.json'));
+  store.exportVn(store.state.vns[0].id, path.join(dir, 'out.json'));
+  const out = fs.readFileSync(path.join(dir, 'out.json'), 'utf8');
+  assert.ok(!/hana/i.test(out), out);
+  const sent = JSON.parse(out);
+  const [name] = Object.keys(sent.vars);
+  assert.match(name, /^person \d+ trust$/);
+  const steps = sent.scenes[0].steps;
+  assert.ok(steps[0].text.includes(`{${name}}`));
+  assert.strictEqual(steps.find((s) => s.t === 'set').v, name);
+  const [option] = steps.find((s) => s.prompt === '?').options;
+  assert.deepStrictEqual([option.set.v, option.if.v], [name, name]);
+});
+
+// ---- The visual novel editor ----
+
+test('a visual novel written here is saved as the player reads it, and shares without names', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owl-vnedit-'));
+  const store = new Store(path.join(dir, 'a'));
+  add(store, { name: 'Hope', age: '30' });
+  const card = store.state.cards[0];
+  const id = store.vnNew('Night Walk');
+  const edit = (action, args) => store.vnEdit(id, action, args);
+  const who = edit('personAdd', { cardId: card.id });
+  edit('lineAdd', { scene: 0, text: 'The lanterns are lit.' });
+  edit('lineAdd', { scene: 0, who, text: 'Walk with me, said Hope.' });
+  edit('choiceAdd', { scene: 0, text: 'Yes' });
+  edit('choiceGoto', { scene: 0, choice: 0, goto: 'new' });
+  edit('lineAdd', { scene: 1, who, text: 'Thank you.' });
+  edit('background', { scene: 1, bytes: fs.readFileSync(path.join(__dirname, 'pixel.png')) });
+  edit('personPicture', { who, bytes: fs.readFileSync(path.join(__dirname, 'pixel.png')) });
+  assert.throws(() => edit('background', { scene: 0, bytes: Buffer.from('not a picture') }), /PNG/);
+  assert.deepStrictEqual(store.vnMade(), [id]);
+  edit('title', { title: 'Lantern Walk' });
+  assert.strictEqual(store.state.vns[0].name, 'Lantern Walk');
+
+  // Every change is on disk, and the player's own reader keeps all of it.
+  const again = new Store(store.dir);
+  const view = again.vnOutline(id);
+  assert.deepStrictEqual(view.scenes.map((s) => s.lines.map((l) => l.text)), [['The lanterns are lit.', 'Walk with me, said Hope.'], ['Thank you.']]);
+  assert.strictEqual(view.scenes[0].choices[0].goto, view.scenes[1].id);
+  const played = again.vnStory(id);
+  assert.deepStrictEqual(played.scenes[0].steps.map((s) => s.t), ['hide', 'say', 'show', 'say', 'choice', 'end']);
+  assert.strictEqual(Object.keys(played.images).length, 2);
+
+  // A story cut short on disk comes back as it was one change ago.
+  const whole = fs.readFileSync(store.vnFile(id));
+  fs.writeFileSync(store.vnFile(id), '{"app":');
+  assert.strictEqual(new Store(store.dir).vnStory(id).scenes.length, 2);
+  // Put back as it was: a file changed by anything but the game would be left on delete.
+  fs.writeFileSync(store.vnFile(id), whole);
+
+  const out = path.join(dir, 'out.json');
+  store.held = null;
+  store.exportVn(id, out);
+  const text = fs.readFileSync(out, 'utf8');
+  assert.ok(!text.includes('Hope') && !text.includes('"made"'), 'no name and not editable in the shared file');
+  const other = new Store(path.join(dir, 'b'));
+  await other.importVn(out);
+  const there = other.state.vns[0].id;
+  assert.deepStrictEqual(other.vnMade(), []);
+  assert.throws(() => other.vnOutline(there), /written here/);
+  // The part was written for an adult, so only adult cards are offered for it.
+  for (const [name, age] of [['Kid', '12'], ['Grown', '25'], ['Ageless', '']]) {
+    add(other, { name, age });
+  }
+  const [slot] = other.vnSlots(there);
+  assert.strictEqual(slot.age, 30);
+  assert.deepStrictEqual(slot.cards, [other.state.cards.find((c) => c.name === 'Grown').id]);
+
+  store.act('vnDelete', { id });
+  assert.deepStrictEqual(fs.readdirSync(store.vnDir), []);
+});
+
+test('the visual novel editor removes only what it is asked to', () => {
+  const VnEdit = require('../src/vnedit');
+  const story = VnEdit.blank('A');
+  const who = VnEdit.apply(story, 'personAdd', { name: 'Nova' });
+  VnEdit.apply(story, 'lineAdd', { scene: 0, who, text: 'one' });
+  VnEdit.apply(story, 'lineAdd', { scene: 0, text: 'two' });
+  assert.deepStrictEqual(VnEdit.outline(story).scenes[0].lines.map((l) => l.who), [who, who]);
+  VnEdit.apply(story, 'lineMove', { scene: 0, line: 1, by: -1 });
+  VnEdit.apply(story, 'next', { scene: 0, goto: 'new' });
+  assert.throws(() => VnEdit.apply(story, 'lineDelete', { scene: 0, line: 5 }), /gone/);
+  VnEdit.apply(story, 'sceneDelete', { scene: 1 });
+  VnEdit.apply(story, 'personDelete', { who });
+  const [scene] = VnEdit.outline(story).scenes;
+  assert.deepStrictEqual([scene.next, scene.lines.map((l) => [l.who, l.text])], ['', [['', 'two'], ['', 'one']]]);
+  assert.throws(() => VnEdit.apply(story, 'sceneDelete', { scene: 0 }), /one scene/);
+});
+
+test('a shared visual novel takes only what was ticked, and never character or card art', async () => {
+  const { store } = withGame();
+  const png = fs.readFileSync(path.join(__dirname, 'pixel.png'));
+  // Other pictures: the same one with a different size written in its header.
+  const sized = (n) => { const b = Buffer.from(png); b[19] = n; return b; };
+  const src = (bytes) => `data:image/png;base64,${bytes.toString('base64')}`;
+  const tagged = Buffer.concat([png.subarray(0, 33), Buffer.from([0, 0, 0, 7]), Buffer.from('tEXtMira\0xx\0\0\0\0', 'latin1'), png.subarray(33)]);
+  const chunk = (id, body) => { const head = Buffer.alloc(8); head.write(id); head.writeUInt32LE(body.length, 4); return Buffer.concat([head, body]); };
+  const wave = Buffer.concat([Buffer.from('WAVE'), chunk('fmt ', Buffer.alloc(16, 1)), chunk('LIST', Buffer.from('SECRETTAG!')), chunk('data', Buffer.alloc(4, 2))]);
+  const wav = chunk('RIFF', wave).toString('base64');
+  const frame = Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0x00]), Buffer.alloc(413, 5)]);
+  const ape = Buffer.alloc(32);
+  ape.write('APETAGEX');
+  ape.writeUInt32LE(32 + 9, 12);
+  const mp3 = Buffer.concat([Buffer.from('ID3\x04\0\0\0\0\0\x0aSECRETTAG!'), frame, frame, Buffer.from('SECRETTAG'), ape, Buffer.from(`TAG${'SECRETTAG'.padEnd(125)}`)]).toString('base64');
+  const sound = (name, data, extra) => ({ name, kind: 'sfx', data, ...extra });
+
+  add(store, { name: 'Mira Stone' });
+  store.state.cards[0].art = store.addArt(sized(9));
+  const vn = JSON.parse(VN.json('Hello.'));
+  vn.images = {
+    mira_stone: { name: 'mira_face', src: src(png) }, mira_room: { name: 'same', src: src(tagged) }, cardbg: { name: 'card', src: src(sized(9)) },
+    cgface: { name: 'closeup', src: src(png) }, sky: { name: 'street', src: src(sized(3)) }, sea: { name: 'sea', src: src(sized(4)) },
+  };
+  vn.chars.c1.sprites = { calm: 'mira_stone' };
+  vn.chars.c1.age = 25;
+  vn.sounds = {
+    vo_mira_stone: sound('a', wav), s2: sound('mira_hello', wav), s3: sound('MiraHello', wav), s4: sound('dialogue_1', wav), s5: sound('line01', wav),
+    o1: sound('wind', Buffer.from('OggSxxxxARTIST=Mira').toString('base64')), m4: sound('bell', Buffer.from('\0\0\0\x18ftypM4A Mira').toString('base64')),
+    rain: sound('rain', wav, { from: 'rain.wav' }), tune: sound('tune', mp3),
+  };
+  vn.scenes[0].id = 'mira_intro';
+  vn.start = 'mira_intro';
+  vn.scenes[0].steps = [...['mira_room', 'cardbg', 'sky', 'sea'].map((img) => ({ t: 'bg', img })), { t: 'cg', img: 'cgface' },
+    ...Object.keys(vn.sounds).map((snd) => ({ t: 'sfx', snd })), { t: 'show', ch: 'c1', sp: 'calm' }, { t: 'say', who: 'c1', text: 'Hi.', sprite: 'calm' }, { t: 'goto', scene: 's2' }];
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'in.json'), JSON.stringify(vn));
+  await store.importVn(path.join(dir, 'in.json'));
+  const slot = store.state.vns[0].id;
+  const mine = fs.readFileSync(store.vnFile(slot), 'utf8');
+  const out = path.join(dir, 'out.json');
+  const sent = (added) => { fs.rmSync(out, { force: true }); store.exportVn(slot, out, added); return JSON.parse(fs.readFileSync(out, 'utf8')); };
+
+  // Nothing ticked: nothing goes.
+  const none = sent();
+  assert.deepStrictEqual([none.images, none.sounds], [{}, {}]);
+  // Everything ticked, by hand: only what is nobody's goes.
+  const media = store.sharePreview('vn', slot).media;
+  assert.deepStrictEqual(media.filter((m) => !m.blocked).map((m) => m.id), ['i:sky', 'i:sea', 's:rain', 's:tune']);
+  assert.match(media.find((m) => m.id === 's:o1').blocked, /cannot be removed/);
+  const all = sent(media.map((m) => `keep:${m.id}`));
+  assert.deepStrictEqual([Object.keys(all.images), Object.keys(all.sounds), all.chars.c1.sprites], [['p1', 'p2'], ['a1', 'a2'], {}]);
+  assert.deepStrictEqual(all.scenes[0].steps.filter((s) => s.t === 'bg').map((s) => s.img), ['', '', 'p1', 'p2']);
+  assert.deepStrictEqual([all.start, all.scenes[0].id, all.scenes[0].steps.at(-1).scene], ['s1', 's1', 's2']);
+  assert.ok(!/mira|stone|street|rain|voice|dialog/i.test(JSON.stringify(all)));
+  for (const one of Object.values(all.sounds)) assert.ok(!/SECRETTAG|APETAGEX/.test(Buffer.from(one.data, 'base64').toString('latin1')));
+  assert.deepStrictEqual(Buffer.from(all.sounds.a2.data, 'base64'), Buffer.concat([frame, frame]));
+  assert.strictEqual(fs.readFileSync(store.vnFile(slot), 'utf8'), mine);
+  sent(media.map((m) => `keep:${m.id}`));
+
+  // The importer's own card fills the gap, if its age fits.
+  const other = new Store(tmp());
+  await other.importVn(out);
+  const there = other.state.vns[0].id;
+  add(other, { name: 'Nova', age: 30 });
+  add(other, { name: 'Kid', age: 9 });
+  other.act('vnName', { id: there, n: 1, name: 'Nova' });
+  const played = other.vnStory(there);
+  assert.ok(played.images[played.chars.c1.sprites.main].src.startsWith('data:image/'));
+  other.act('vnName', { id: there, n: 1, name: 'Kid' });
+  assert.deepStrictEqual(other.vnStory(there).chars.c1.sprites, {});
+});
+
+test('a save over 300 MB backs up and restores, and no story game is taken past the limit', () => {
+  const store = new Store(tmp());
+  add(store, { name: 'Nova' });
+  const say = 'x'.repeat(600);
+  const tile = { kind: 'grass', text: say, lines: Array(40).fill(say) };
+  const game = { title: 'Long', maps: Array(10).fill('m'), tiles: Array(960).fill(tile) };
+  const story = core.normalize({ ...core.emptyState(), stories: [{ ...game, id: 'a' }] }).stories[0];
+  store.state.stories = Array.from({ length: 14 }, (_, i) => ({ ...story, id: `s${i}` }));
+  store.write();
+  assert.ok(fs.statSync(store.file).size > 310 * 1024 * 1024);
+  const dir = tmp();
+  store.backup(path.join(dir, 'big.json'));
+  const other = new Store(tmp());
+  other.restore(path.join(dir, 'big.json'));
+  assert.strictEqual(other.state.stories.length, 14);
+  assert.strictEqual(other.state.cards[0].name, 'Nova');
+
+  // One more of the largest games would pass the limit: refused, and nothing changes.
+  fs.writeFileSync(path.join(dir, 'one.json'), JSON.stringify({ format: 'owl-story', version: 1, game: { ...game, tiles: Array(960).fill(tile) }, art: {} }));
+  fs.truncateSync(other.file, 390 * 1024 * 1024);
+  assert.throws(() => other.importStory(path.join(dir, 'one.json')), /not room for this game/);
+  assert.strictEqual(other.state.stories.length, 14);
+  fs.truncateSync(other.file, 501 * 1024 * 1024);
+  assert.throws(() => other.backup(path.join(dir, 'no.json')), /too large for a backup/);
+  assert.ok(!fs.existsSync(path.join(dir, 'no.json')));
+  for (const d of [dir, store.dir, other.dir]) fs.rmSync(d, { recursive: true, force: true });
+});
+
+test('a picked picture is read where the player keeps it, and no copy is made', () => {
+  const store = new Store(tmp());
+  const home = tmp();
+  const pictures = path.join(home, 'pictures');
+  fs.mkdirSync(pictures);
+  const mine = ['a.png', 'b.png'].map((name) => path.join(pictures, name));
+  for (const file of mine) fs.writeFileSync(file, PNG);
+  for (const [i, file] of mine.entries()) store.act('saveCard', { card: { name: `C${i}` }, picked: file });
+  assert.deepStrictEqual(fs.readdirSync(store.artDir), []);
+  assert.strictEqual(store.artPath(store.state.cards[0].art), mine[0]);
+
+  // Backups and shared files carry the picture and no path; deleting a card leaves the file.
+  const dir = tmp();
+  store.backup(path.join(dir, 'b.json'));
+  store.exportCards(path.join(dir, 'c.owlcards'));
+  for (const name of ['b.json', 'c.owlcards']) {
+    const text = fs.readFileSync(path.join(dir, name), 'utf8');
+    assert.ok(text.includes(PNG.toString('base64')) && !text.includes(home));
+  }
+  assert.ok(!fs.readFileSync(store.file, 'utf8').includes(home));
+  store.restore(path.join(dir, 'b.json'));
+  assert.deepStrictEqual(fs.readdirSync(store.artDir), []);
+
+  // Moved together: a stand-in, a backup that says so and still restores, then found at once.
+  const moved = path.join(home, 'moved');
+  fs.renameSync(pictures, moved);
+  assert.deepStrictEqual(store.missingArt(), ['a.png', 'b.png']);
+  assert.throws(() => store.exportCards(path.join(dir, 'd.owlcards')), /C0 is missing/);
+  assert.deepStrictEqual(store.backup(path.join(dir, 'e.json')), ['C0', 'C1']);
+  store.restore(path.join(dir, 'e.json'));
+  assert.deepStrictEqual(store.findArt(path.join(moved, 'a.png')), { found: 2, left: 0 });
+  store.act('deleteCard', { id: store.state.cards[0].id });
+  assert.ok(fs.existsSync(path.join(moved, 'a.png')));
+
+  // A file from elsewhere cannot name a file of ours to be read.
+  const secret = path.join(home, 'secret.png');
+  fs.writeFileSync(secret, PNG);
+  const other = new Store(tmp());
+  const data = JSON.parse(fs.readFileSync(path.join(dir, 'b.json'), 'utf8'));
+  fs.writeFileSync(path.join(dir, 'bad.json'), JSON.stringify({ ...data, links: { [data.state.cards[0].art]: { path: secret, size: PNG.length } } }));
+  other.restore(path.join(dir, 'bad.json'));
+  assert.deepStrictEqual(other.links, {});
+});
+
+test('a crafted tag or block size is refused, never looped over', () => {
+  // Run apart, so that a loop fails the test instead of stopping it.
+  const script = `
+    const p = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'picmeta'))});
+    const le = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+    const sized = (id, n) => Buffer.concat([Buffer.from(id), le(n)]);
+    const ape = (size, flags = 0) => Buffer.concat([Buffer.alloc(40, 1), Buffer.from('APETAGEX'), le(2000), le(size), le(0), le(flags), Buffer.alloc(8)]);
+    const sounds = {
+      apeZero: ape(0), apeShort: ape(31), apeLong: ape(5000), apeNegative: ape(0xffffffff), apeHeader: ape(60, 0x80000000),
+      id3Zero: Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0, 0, 0, 0, 0]), Buffer.alloc(20)]),
+      id3Long: Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0, 127, 127, 127, 127]), Buffer.alloc(20)]),
+      wavZero: Buffer.concat([sized('RIFF', 20), Buffer.from('WAVE'), sized('LIST', 0)]),
+      flacZero: Buffer.concat([Buffer.from('fLaC'), Buffer.alloc(8)]),
+    };
+    const pictures = {
+      jpegZero: Buffer.from([255, 216, 255, 224, 0, 0, 255, 217]),
+      jpegOne: Buffer.from([255, 216, 255, 254, 0, 1, 255, 217]),
+      webpZero: Buffer.concat([sized('RIFF', 12), Buffer.from('WEBP'), sized('VP8 ', 0)]),
+    };
+    for (const [name, data] of Object.entries(sounds)) if (p.sound(data) !== null) throw new Error(name);
+    for (const [name, data] of Object.entries(pictures)) if (p.strip(data).length) throw new Error(name);
+    // Frames inside frames are not followed down.
+    let deep = Buffer.alloc(0);
+    for (let i = 0; i < 5000; i++) deep = Buffer.concat([sized('ANMF', 16 + deep.length), Buffer.alloc(16), deep]);
+    p.strip(Buffer.concat([sized('RIFF', 4 + deep.length), Buffer.from('WEBP'), deep]));
+    p.strip(Buffer.from('89504e470d0a1a0a00000000', 'hex'));
+    process.stdout.write('ok');`;
+  assert.strictEqual(require('node:child_process').execFileSync(process.execPath, ['-e', script], { timeout: 20000 }).toString(), 'ok');
+});
+
+const aGame = () => {
+  const game = { title: 'Quest', done: true, start: 0, maps: ['M'], tiles: Array(96).fill(null), roles: {} };
+  game.tiles[0] = { kind: 'grass', text: 'WORDS-OF-THE-STORY' };
+  game.tiles[1] = { kind: 'grass', role: 'r1', unknown: true, lines: ['hi'] };
+  return JSON.stringify({ format: 'owl-story', version: 1, game, art: {} });
+};
+
+test('a cartridge is played from its own file and leaves only what the player did', async () => {
+  const store = new Store(tmp());
+  const dir = tmp();
+  add(store, { name: 'Nova', age: 30 });
+  const card = store.state.cards[0].id;
+  const file = path.join(dir, 'quest.owlstory');
+  fs.writeFileSync(file, aGame());
+
+  const { id } = await store.insertCart(file);
+  store.act('storyCast', { id, role: 'r1', cardId: card });
+  store.act('storyPlay', { id });
+  store.act('storyStep', { id, index: 1 });
+  assert.throws(() => store.act('storyTitle', { id, title: 'x' }), /cartridge/);
+  const saved = () => fs.readFileSync(store.file, 'utf8');
+  assert.ok(!saved().includes('WORDS-OF-THE-STORY') && !saved().includes(dir));
+  // Closing and opening the game puts it back where it was.
+  assert.strictEqual(new Store(store.dir).state.stories[0].play.at, 1);
+  store.backup(path.join(dir, 'b.json'));
+  assert.ok(!fs.readFileSync(path.join(dir, 'b.json'), 'utf8').includes('WORDS-OF-THE-STORY'));
+
+  store.ejectCart('story', id);
+  assert.deepStrictEqual([store.state.stories, store.cartList().map((c) => c.title)], [[], ['Quest']]);
+  assert.ok(fs.existsSync(file));
+  await store.insertCart(file);
+  assert.deepStrictEqual([store.state.stories[0].play.at, store.state.stories[0].tiles[1].cardId, store.cartList()], [1, card, []]);
+
+  // Moved away: it waits, nothing kept is lost.
+  fs.renameSync(file, `${file}.away`);
+  const later = new Store(store.dir);
+  assert.deepStrictEqual([later.state.stories, later.cartList().length], [[], 1]);
+  later.write();
+  fs.renameSync(`${file}.away`, file);
+  assert.strictEqual(new Store(store.dir).state.stories[0].play.at, 1);
+
+  // A visual novel: nothing is copied, saves come back, and an imported copy is written out first.
+  const vn = { app: 'sudo-make-vn', kind: 'vn', v: 1, name: 'Novel', start: 's', chars: {}, images: {}, sounds: {}, vars: [], scenes: [{ id: 's', name: 's', steps: [{ t: 'say', who: '', text: 'Hi.' }] }] };
+  const novel = path.join(dir, 'n.json');
+  fs.writeFileSync(novel, JSON.stringify(vn));
+  const got = await store.insertCart(novel);
+  assert.deepStrictEqual(fs.readdirSync(store.vnDir), []);
+  store.act('vnKeep', { id: got.id, key: 'slot1', value: 'SAVE' });
+  await store.vnLoad(got.id);
+  assert.strictEqual(store.vnStory(got.id).name, 'Novel');
+  store.ejectCart('vn', got.id);
+  await store.insertCart(novel);
+  assert.strictEqual(store.state.vns[0].saves.slot1, 'SAVE');
+  store.act('vnDelete', { id: store.state.vns[0].id });
+  assert.ok(fs.existsSync(novel));
+
+  await store.importVn(novel);
+  const copied = store.state.vns[0].id;
+  store.act('vnKeep', { id: copied, key: 'auto', value: 'HERE' });
+  assert.throws(() => store.ejectCart('vn', copied), /new file/);
+  assert.throws(() => store.ejectCart('vn', copied, novel), /new file/);
+  store.ejectCart('vn', copied, path.join(dir, 'out.json'));
+  assert.deepStrictEqual(fs.readdirSync(store.vnDir), []);
+  await store.insertCart(path.join(dir, 'out.json'));
+  assert.strictEqual(store.state.vns[0].saves.auto, 'HERE');
+});
+
+test('one profile ejecting a cartridge leaves another that uses the same file alone', async () => {
+  const root = tmp();
+  const profiles = new Profiles(root);
+  const file = path.join(root, 'quest.owlstory');
+  fs.writeFileSync(file, aGame());
+  const a = profiles.create('A');
+  const b = profiles.create('B');
+  for (const id of [a, b]) {
+    const store = profiles.open(id);
+    const got = await store.insertCart(file);
+    store.act('storyPlay', { id: got.id });
+    profiles.discard(store); // switching away ejects nothing
+  }
+  const one = profiles.open(a);
+  assert.strictEqual(one.state.stories.length, 1);
+  one.ejectCart('story', one.state.stories[0].id);
+  const two = profiles.open(b);
+  assert.deepStrictEqual([two.state.stories.length, two.state.stories[0].play.at, two.cartList()], [1, 0, []]);
+  assert.strictEqual(profiles.open(a).state.stories.length, 0);
+  assert.ok(fs.existsSync(file));
+});
+
+const ONE_PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+test('backups, card files and cartridges can be zips, and come back the same', async () => {
+  const store = new Store(tmp());
+  const dir = tmp();
+  add(store, { name: 'Nova', age: 30 });
+  const zip = path.join(dir, 'b.zip');
+  store.backup(zip);
+  assert.strictEqual(fs.readFileSync(zip).readUInt32LE(0), 0x04034b50);
+  const other = new Store(tmp());
+  await other.fromZip(zip, (file) => other.restore(file));
+  assert.strictEqual(other.state.cards[0].name, 'Nova');
+  store.exportCards(path.join(dir, 'c.zip'));
+  const third = new Store(tmp());
+  assert.strictEqual((await third.fromZip(path.join(dir, 'c.zip'), (file) => third.importCards(file))).added, 1);
+
+  // A damaged one is refused and leaves nothing behind.
+  const bytes = fs.readFileSync(zip);
+  bytes[60] ^= 255;
+  fs.writeFileSync(path.join(dir, 'bad.zip'), bytes);
+  await assert.rejects(other.fromZip(path.join(dir, 'bad.zip'), (file) => other.restore(file)), /zip file/);
+  assert.ok(!fs.existsSync(path.join(other.dir, 'unzip.tmp')));
+
+  const file = path.join(dir, 'quest.owlstory');
+  fs.writeFileSync(file, aGame());
+  const { id } = await store.insertCart(file);
+  store.ejectCart('story', id);
+  const vn = { app: 'sudo-make-vn', kind: 'vn', v: 1, name: 'Novel', start: 's', chars: {}, images: {}, sounds: {}, vars: [], scenes: [{ id: 's', name: 's', steps: [{ t: 'say', who: '', text: 'Hi.' }] }] };
+  fs.writeFileSync(path.join(dir, 'n.json'), JSON.stringify(vn));
+  await store.importVn(path.join(dir, 'n.json'));
+  store.ejectCart('vn', store.state.vns[0].id, path.join(dir, 'novel.zip'));
+  await store.insertCart(path.join(dir, 'novel.zip'));
+  assert.strictEqual(store.state.vns[0].name, 'Novel');
+});
+
+test('an ejected profile leaves only a file, and comes back as a new one', async () => {
+  const root = tmp();
+  const dir = tmp();
+  const profiles = new Profiles(root);
+  for (const ending of ['owlprofile', 'zip']) {
+    const id = profiles.create(ending);
+    const store = profiles.open(id);
+    add(store, { name: 'Nova', age: 30 });
+    const art = store.state.cards[0].art;
+    // A missing picture, or a file already there, removes nothing.
+    const kept = fs.readFileSync(path.join(store.artDir, art));
+    fs.rmSync(path.join(store.artDir, art));
+    await assert.rejects(profiles.ejectProfile(id, path.join(dir, `a.${ending}`)), /Nothing was removed/);
+    fs.writeFileSync(path.join(store.artDir, art), kept);
+    fs.writeFileSync(path.join(dir, `taken.${ending}`), 'x');
+    await assert.rejects(profiles.ejectProfile(id, path.join(dir, `taken.${ending}`)), /Nothing was removed/);
+
+    const out = path.join(dir, `a.${ending}`);
+    await profiles.ejectProfile(id, out);
+    assert.ok(!profiles.info(id) && fs.existsSync(out));
+    profiles.create(ending); // the name has been taken since
+    assert.strictEqual(await profiles.bringBackProfile(out), `${ending} (2)`);
+    const back = profiles.open(profiles.list().find((p) => p.name === `${ending} (2)`).id);
+    assert.strictEqual(back.state.cards[0].name, 'Nova');
+    assert.ok(fs.existsSync(back.artPath(art)) && fs.existsSync(out));
+  }
+  const plain = path.join(dir, 'plain.json');
+  profiles.open(profiles.list()[0].id).backup(plain);
+  const count = profiles.list().length;
+  await assert.rejects(profiles.bringBackProfile(plain), /Restore a backup/);
+  assert.strictEqual(profiles.list().length, count);
+});
+
+test('missing pictures are looked for in the folders inside, never through a link or very deep', () => {
+  const store = new Store(tmp());
+  const home = tmp();
+  const outside = tmp();
+  const mine = ['a.png', 'b.png', 'c.png', 'd.png'].map((name) => path.join(home, name));
+  for (const file of mine) fs.writeFileSync(file, PNG);
+  for (const [i, file] of mine.entries()) store.act('saveCard', { card: { name: `C${i}` }, picked: file });
+  const put = path.join(home, 'new');
+  const inside = path.join(put, 'x', 'y');
+  const deep = path.join(put, '1', '2', '3', '4', '5', '6');
+  fs.mkdirSync(inside, { recursive: true });
+  fs.mkdirSync(deep, { recursive: true });
+  fs.renameSync(mine[0], path.join(put, 'a.png'));
+  fs.renameSync(mine[1], path.join(inside, 'b.png'));
+  fs.renameSync(mine[2], path.join(outside, 'c.png'));
+  fs.symlinkSync(outside, path.join(put, 'link'));
+  fs.renameSync(mine[3], path.join(deep, 'd.png'));
+  assert.deepStrictEqual(store.findArt(path.join(put, 'a.png')), { found: 2, left: 2 });
+  assert.strictEqual(store.artPath(store.state.cards[1].art), path.join(inside, 'b.png'));
+});
+
+test('a damaged save is never ejected, and is kept', async () => {
+  const profiles = new Profiles(tmp());
+  const dir = tmp();
+  const id = profiles.create('Hurt');
+  add(profiles.open(id), { name: 'Nova', age: 30 });
+  const save = path.join(profiles.dir(id), 'save.json');
+  for (const bad of ['{"cards":[', '{"cards":[{}]}']) {
+    fs.writeFileSync(save, bad);
+    for (let i = 0; i < 2; i++) await assert.rejects(profiles.ejectProfile(id, path.join(dir, 'x.owlprofile')), /Nothing was removed/);
+    assert.strictEqual(fs.readFileSync(save, 'utf8'), bad);
+  }
+  fs.writeFileSync(save, '{');
+  profiles.open(id); // playing it moves the bad file aside
+  for (let i = 0; i < 2; i++) await assert.rejects(profiles.ejectProfile(id, path.join(dir, 'x.owlprofile')), /damaged/);
+  assert.deepStrictEqual(fs.readdirSync(dir), []);
+  assert.ok(profiles.info(id));
+});
+
+test('deleting never follows a link, and takes only what the game made', () => {
+  const profiles = new Profiles(tmp());
+  const theirs = tmp();
+  const precious = ['11111111-1111-4111-8111-111111111111.png', '22222222-2222-4222-8222-222222222222.json', 'diary.txt'];
+  for (const name of precious) fs.writeFileSync(path.join(theirs, name), PNG);
+  const id = profiles.create('Linked');
+  const store = profiles.open(id);
+  const at = profiles.dir(id);
+  for (const name of ['art', 'vn']) {
+    fs.rmSync(path.join(at, name), { recursive: true });
+    fs.symlinkSync(theirs, path.join(at, name));
+  }
+  fs.symlinkSync(theirs, path.join(at, 'vn-cache'));
+  store.removeUnusedArt();
+  store.removeUnusedVns();
+  fs.writeFileSync(path.join(at, 'note.txt'), 'mine');
+  profiles.remove(id);
+  assert.deepStrictEqual(fs.readdirSync(theirs).sort(), precious.sort());
+  assert.ok(!profiles.info(id) && fs.existsSync(path.join(at, 'note.txt')));
+  // A file beside a backup is not written over.
+  const out = path.join(tmp(), 'b.zip');
+  for (const end of ['.plain', '.part']) fs.writeFileSync(out + end, 'mine');
+  new Store(tmp()).backup(out);
+  for (const end of ['.plain', '.part']) assert.strictEqual(fs.readFileSync(out + end, 'utf8'), 'mine');
+});
+
+const twin = () => JSON.stringify({ app: 'sudo-make-vn', kind: 'vn', v: 1, name: 'Twin', start: 's', chars: {}, images: {}, sounds: {}, vars: [], scenes: [{ id: 's', name: 's', steps: [{ t: 'say', who: '', text: 'TWIN-WORDS' }] }] });
+
+test('two identical novels ejected as cartridges each keep their own saves, and can be cast', async () => {
+  const store = new Store(tmp());
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'n.json'), twin());
+  const ends = ['json', 'json', 'zip'];
+  for (const [i, end] of ends.entries()) {
+    await store.importVn(path.join(dir, 'n.json'));
+    const slot = store.state.vns[0].id;
+    store.act('vnKeep', { id: slot, key: 'auto', value: `SAVE${i}` });
+    store.ejectCart('vn', slot, path.join(dir, `out${i}.${end}`));
+  }
+  for (const [i, end] of ends.entries()) await store.insertCart(path.join(dir, `out${i}.${end}`));
+  assert.deepStrictEqual(store.state.vns.map((v) => v.saves.auto), ['SAVE0', 'SAVE1', 'SAVE2']);
+  await store.vnLoad(store.state.vns[1].id);
+  assert.deepStrictEqual(store.vnSlots(store.state.vns[1].id), []);
+});
+
+test('eject means eject: nothing of the cartridge stays, and a crash leaves nothing either', async () => {
+  const root = tmp();
+  const profiles = new Profiles(root);
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'n.json'), twin());
+  const store = profiles.open(profiles.create('One'));
+  await store.importVn(path.join(dir, 'n.json'));
+  const cache = path.join(store.dir, 'vn-cache');
+  fs.mkdirSync(path.join(cache, 'share'), { recursive: true });
+  Safe.keepScratch(cache, 'picture', 'x');
+  store.ejectCart('vn', store.state.vns[0].id, path.join(dir, 'out.json'));
+  assert.ok(!fs.existsSync(cache));
+  const held = [store.file, `${store.file}.bak`].map((f) => fs.readFileSync(f, 'utf8')).join('');
+  assert.ok(!held.includes('TWIN-WORDS') && fs.readdirSync(store.vnDir).length === 0);
+  fs.mkdirSync(cache);
+  Safe.keepScratch(cache, 'picture', 'x');
+  new Profiles(root); // started again after a crash, before any profile is opened
+  assert.ok(!fs.existsSync(cache));
+});
+
+test('nothing is removed until the written file is on the disk', async () => {
+  const profiles = new Profiles(tmp());
+  const dir = tmp();
+  const id = profiles.create('Kept');
+  const store = profiles.open(id);
+  add(store, { name: 'Nova', age: 30 });
+  fs.writeFileSync(path.join(dir, 'n.json'), twin());
+  await store.importVn(path.join(dir, 'n.json'));
+  const vn = store.state.vns[0].id;
+  const real = fs.fsyncSync;
+  fs.fsyncSync = () => { throw new Error('disk gone'); };
+  try {
+    assert.throws(() => store.ejectCart('vn', vn, path.join(dir, 'c.json')), /disk gone/);
+    await assert.rejects(profiles.ejectProfile(id, path.join(dir, 'p.owlprofile')), /disk gone/);
+  } finally {
+    fs.fsyncSync = real;
+  }
+  assert.ok(profiles.info(id) && fs.existsSync(store.vnFile(vn)) && store.state.vns.length === 1);
+});
+
+test('a cartridge file changed without changing its size is not taken for the same one', async () => {
+  const store = new Store(tmp());
+  const file = path.join(tmp(), 'n.json');
+  const long = twin().replace('TWIN-WORDS', 'a'.repeat(500000));
+  fs.writeFileSync(file, long);
+  const { id } = await store.insertCart(file);
+  const changed = Buffer.from(long);
+  changed[long.indexOf('aaaa') + 5000] = 98;
+  fs.writeFileSync(file, changed);
+  await assert.rejects(store.vnLoad(id), /moved or changed/);
+});
+
+test('only files the game recorded making are removed, whatever they are called', () => {
+  const profiles = new Profiles(tmp());
+  const id = profiles.create('Mine');
+  const store = profiles.open(id);
+  add(store, { name: 'Nova', age: 30 });
+  const mine = ['my-holiday.png', '33333333-3333-4333-8333-333333333333.png'].map((n) => path.join(store.artDir, n));
+  for (const file of mine) fs.writeFileSync(file, PNG);
+  const art = store.state.cards[0].art;
+  store.act('deleteCard', { id: store.state.cards[0].id });
+  assert.ok(!fs.existsSync(path.join(store.artDir, art)) && mine.every((f) => fs.existsSync(f)));
+  profiles.remove(id);
+  assert.ok(!profiles.info(id) && mine.every((f) => fs.existsSync(f)));
+});
+
+test('eject keeps a profile with a damaged character, and gets past an old damaged file by keeping it', async () => {
+  const profiles = new Profiles(tmp());
+  const dir = tmp();
+  const id = profiles.create('Old');
+  const store = profiles.open(id);
+  add(store, { name: 'Nova', age: 30 });
+  const good = fs.readFileSync(store.file, 'utf8');
+  const raw = JSON.parse(good);
+  raw.characters.push({ id: 'x', cardId: 'gone' });
+  fs.writeFileSync(store.file, JSON.stringify(raw));
+  await assert.rejects(profiles.ejectProfile(id, path.join(dir, 'a.owlprofile')), /characters.*Nothing was removed/);
+  fs.writeFileSync(store.file, good);
+  fs.writeFileSync(`${store.file}.damaged-5`, 'OLD-BYTES');
+  assert.strictEqual(await profiles.ejectProfile(id, path.join(dir, 'a.owlprofile')), 1);
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'a.owlprofile.save.json.damaged-5'), 'utf8'), 'OLD-BYTES');
+  assert.ok(!profiles.info(id));
+});
+
+test('nothing the player keeps is deleted, moved or written over, whatever the game does', async () => {
+  const theirs = tmp();
+  const root = tmp();
+  const out = tmp();
+  fs.mkdirSync(path.join(theirs, 'moved'));
+  for (const name of ['a.png', 'b.png', 'moved/c.png']) fs.writeFileSync(path.join(theirs, name), PNG);
+  fs.writeFileSync(path.join(theirs, 'notes.txt'), 'mine');
+  fs.writeFileSync(path.join(theirs, 'novel.json'), twin());
+  fs.writeFileSync(path.join(theirs, 'quest.owlstory'), aGame());
+  const snapshot = () => fs.readdirSync(theirs, { recursive: true }).sort().map((n) => {
+    const at = path.join(theirs, n);
+    return fs.statSync(at).isDirectory() ? n : `${n} ${fs.statSync(at).mtimeMs} ${fs.readFileSync(at).toString('base64')}`;
+  });
+  const before = snapshot();
+
+  const profiles = new Profiles(root);
+  const id = profiles.create('Player');
+  const store = profiles.open(id);
+  const link = (name) => {
+    store.act('saveCard', { card: { name, age: 30 }, picked: path.join(theirs, name) });
+    return store.state.cards.find((c) => c.name === name).id;
+  };
+  const card = link('a.png');
+  link('b.png');
+  profiles.send(store, link('moved/c.png'), { name: 'Other' }, true);
+  store.act('deleteCard', { id: card });
+  await store.importVn(path.join(theirs, 'novel.json'));
+  store.act('vnDelete', { id: store.state.vns[0].id });
+  for (const file of ['novel.json', 'quest.owlstory']) await store.insertCart(path.join(theirs, file));
+  const vn = store.state.vns[0].id;
+  await store.vnLoad(vn);
+  store.ejectCart('vn', vn);
+  store.ejectCart('story', store.state.stories[0].id);
+  await store.insertCart(path.join(theirs, 'quest.owlstory'));
+  store.act('storyDelete', { id: store.state.stories[0].id });
+  for (const record of store.cartList()) store.forgetCart(record.key);
+  // Saving or exporting onto a file of theirs is refused.
+  const theirFile = path.join(theirs, 'a.png');
+  assert.throws(() => store.backup(theirFile), /already there/);
+  assert.throws(() => store.exportCards(theirFile), /already there/);
+  await store.insertCart(path.join(theirs, 'quest.owlstory'));
+  assert.throws(() => store.exportStory(store.state.stories[0].id, theirFile), /already there/);
+  await assert.rejects(profiles.ejectProfile(id, theirFile), /Nothing was removed/);
+  const backup = path.join(out, 'b.zip');
+  store.backup(backup);
+  await store.fromZip(backup, (file) => store.restore(file));
+  assert.throws(() => store.findArt(theirFile), /missing pictures/);
+  await profiles.ejectProfile(id, path.join(out, 'p.owlprofile'));
+  await profiles.bringBackProfile(path.join(out, 'p.owlprofile'));
+  for (const one of profiles.list()) profiles.remove(one.id);
+  const guest = profiles.guest();
+  guest.act('saveCard', { card: { name: 'G', age: 30 }, picked: theirFile });
+  profiles.discard(guest);
+  new Profiles(root);
+  assert.deepStrictEqual(snapshot(), before);
+});
+
+test('a restore never writes over a file the game did not make, and old pictures alone move to a profile', () => {
+  const store = new Store(tmp());
+  add(store, { name: 'Nova', age: 30 });
+  const out = path.join(tmp(), 'b.json');
+  store.backup(out);
+  const other = new Store(tmp());
+  const at = path.join(other.artDir, store.state.cards[0].art);
+  fs.writeFileSync(at, 'theirs');
+  assert.throws(() => other.restore(out), /in the way/);
+  assert.strictEqual(fs.readFileSync(at, 'utf8'), 'theirs');
+
+  const root = tmp();
+  fs.copyFileSync(store.file, path.join(root, 'save.json'));
+  fs.cpSync(store.artDir, path.join(root, 'art'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'art', 'holiday.png'), PNG);
+  new Profiles(root);
+  assert.deepStrictEqual(fs.readdirSync(path.join(root, 'art')), ['holiday.png']);
+});
+
+test('a file is deleted only if the game listed it and it still holds what the game wrote', async () => {
+  const root = tmp();
+  const profiles = new Profiles(root);
+  const id = profiles.create('Mine');
+  const store = profiles.open(id);
+  const at = (name) => path.join(store.dir, name);
+  const card = (name) => { add(store, { name, age: 30 }); return store.state.cards.find((c) => c.name === name); };
+  card('Keep');
+  // A retired picture name, and a picture of ours the player changed.
+  const gone = card('Gone');
+  store.act('deleteCard', { id: gone.id });
+  fs.writeFileSync(at(`art/${gone.art}`), 'theirs');
+  const changed = card('Changed');
+  fs.writeFileSync(at(`art/${changed.art}`), 'theirs now');
+  store.act('deleteCard', { id: changed.id });
+  // A picture picked from the art folder stays with its card.
+  const first = card('First');
+  store.act('saveCard', { card: { name: 'Second', age: 30 }, picked: at(`art/${first.art}`) });
+  store.act('deleteCard', { id: first.id });
+  assert.ok(fs.existsSync(store.artPath(store.state.cards.find((c) => c.name === 'Second').art)));
+  // Names the game uses itself.
+  const mine = ['settings.json', 'before-restore.json', 'unzip.tmp', 'save.json.tmp', 'save.json.damaged-9', `art/${gone.art}`, `art/${changed.art}`];
+  for (const name of mine.slice(0, 5)) fs.writeFileSync(at(name), 'theirs');
+  fs.writeFileSync(path.join(root, 'bring-back.tmp'), 'theirs');
+  store.write();
+  await assert.rejects(profiles.bringBackProfile(at('settings.json')));
+  profiles.remove(id);
+  assert.deepStrictEqual(mine.filter((n) => !fs.existsSync(at(n)) || !fs.readFileSync(at(n), 'utf8').startsWith('theirs')), []);
+  assert.strictEqual(fs.readFileSync(path.join(root, 'bring-back.tmp'), 'utf8'), 'theirs');
+  assert.ok(!profiles.info(id));
+});
+
+test('a profile from before the list is removed whole, and a cartridge can be cast straight away', async () => {
+  const profiles = new Profiles(tmp());
+  const id = profiles.create('Old');
+  const store = profiles.open(id);
+  add(store, { name: 'Nova', age: 30 });
+  fs.rmSync(path.join(store.dir, 'made.txt'));
+  profiles.remove(id);
+  assert.ok(!fs.existsSync(store.dir));
+
+  const other = new Store(tmp());
+  const file = path.join(tmp(), 'n.json');
+  fs.writeFileSync(file, twin());
+  const got = await other.insertCart(file);
+  assert.deepStrictEqual(new Store(other.dir).vnSlots(got.id), []);
+});
+
+test('power lost during a save leaves no half-removed profile behind', () => {
+  const real = fs.renameSync;
+  // Lost just before, and just after, the new save takes its place.
+  for (const after of [false, true]) {
+    const profiles = new Profiles(tmp());
+    const id = profiles.create('Cut');
+    const store = profiles.open(id);
+    add(store, { name: 'Nova', age: 30 });
+    let dead = false;
+    fs.renameSync = (from, to) => {
+      if (dead) throw new Error('power lost');
+      if (to === store.file) {
+        dead = true;
+        if (!after) throw new Error('power lost');
+      }
+      return real(from, to);
+    };
+    try {
+      assert.throws(() => add(store, { name: 'Vega', age: 31 }), /power lost/);
+    } finally {
+      fs.renameSync = real;
+    }
+    profiles.remove(id);
+    assert.deepStrictEqual(profiles.list(), []);
+    assert.ok(!fs.existsSync(store.file) && !fs.existsSync(`${store.file}.bak`));
+  }
 });
