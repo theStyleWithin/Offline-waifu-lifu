@@ -82,6 +82,8 @@ download yet**. Testing so far is scripted, on Linux.
   an edited copy of character art, or an unmarked voice clip.
 - Japanese and similar scripts show as boxes unless you add your own font file.
 
+How this is being tested, and how AI agents are used to make it: [`docs/TESTING.md`](docs/TESTING.md).
+
 ## See it before you download it
 
 A tour of the C++ version, 0.4, which is not released yet. These are pictures the game itself drew on Linux; other systems use
