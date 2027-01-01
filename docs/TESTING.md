@@ -13,11 +13,12 @@ What has helped:
   that set out to lose data or leak a name.
 - **Saying what was not tested.** Simulated input is not a person holding a controller.
 
-The features below are for the next build. They are **not in this repository's code or any download yet**.
+The features below are for the next build. Their code is on a work branch. They are **not in the main branch
+or any download yet**.
 
 ## How to run the checks
 
-These work on the code that is in the repository today.
+These work on the code in the main branch today.
 
 Rules, saves and language files (no window needed):
 
