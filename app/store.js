@@ -307,7 +307,7 @@ class Store {
       }
       for (const entry of names.slice(0, SEARCH_ENTRIES - seenEntries)) {
         seenEntries += 1;
-        const at = folder + entry;
+        const at = path.join(folder, entry); // one kind of slash, on every system
         let kind;
         try {
           kind = fs.lstatSync(at); // a link is neither, so it is never followed

@@ -10,7 +10,7 @@ const assets = path.join(__dirname, '..', 'native', 'assets');
 const CODES = ['es', 'fr', 'de', 'pt', 'it'];
 
 function read(code) {
-  const lines = fs.readFileSync(path.join(assets, `lang-${code}.txt`), 'utf8').split('\n');
+  const lines = fs.readFileSync(path.join(assets, `lang-${code}.txt`), 'utf8').split(/\r?\n/); // Windows checks out with \r\n
   const words = new Map();
   for (const line of lines) {
     if (!line || line.startsWith('#') || line.startsWith('@name = ')) continue;
