@@ -43,6 +43,45 @@ the originals as they were. On Switch and PS4 it starts fresh: bring your cards 
 **Export all cards** in the old version or on your PC, then **Import cards** in the new one (cards
 only, not characters or town), or restore a backup made on your PC.
 
+## Built to outlast a shutdown
+
+Gacha games tend to vanish with their servers. This one is meant as a worked example of one that cannot:
+no account, no server, no expiry date, no pulls to buy. You make the content, back it up, and share it
+with friends.
+
+## In the next build (not released yet)
+
+These are written or being written. They are still in testing and are **not in this repository's code or any
+download yet**. Testing so far is scripted, on Linux.
+
+**Written**
+
+- **A visual novel editor** in the game: scenes, lines, choices, your own pictures, test play. Sudo Make
+  Art exports still import and play.
+- **Sharing without your characters.** Story games travel as script, dialogue and maps. Visual novels
+  travel as script, plus only the pictures and sounds you tick. Names become "Unknown character".
+- **Stand-ins** for anything a friend has not filled in, so skipping setup never blocks a story.
+- **Simpler editors** for beginners, with rarely used choices under **More**.
+- **Art is remembered, not copied**, for card and story pictures. A moved file shows a stand-in until you
+  point to it again. Art packed inside an imported file is still copied.
+- **Spanish, French, German, Brazilian Portuguese and Italian** in the C++ game (machine translated, not
+  checked by native speakers), under Settings > Language. The desktop screens are still English.
+- Fixes for controller cursor traps, accidental deletes and overwrites, large backups that would not
+  restore, and damaged files that could freeze or crash the game.
+
+**Being built**
+
+- **Eject cartridge:** play an imported story or visual novel from your own file, keep your progress, and
+  eject it so it takes no room in the game.
+- **Eject profile:** save a whole profile, cards included, to a file you keep, then remove it.
+- A **zip** option for ejects and backups (no password).
+
+**Known limits**
+
+- Check the export preview before sharing. The game cannot recognise nicknames it was not told about,
+  an edited copy of character art, or an unmarked voice clip.
+- Japanese and similar scripts show as boxes unless you add your own font file.
+
 ## See it before you download it
 
 A tour of the C++ version, 0.4, which is not released yet. These are pictures the game itself drew on Linux; other systems use
