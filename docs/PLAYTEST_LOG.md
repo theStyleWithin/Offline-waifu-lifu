@@ -50,7 +50,6 @@ no translation.
 | First | A damaged save could lose a profile; deleting followed linked folders; two identical imports shared one save; one screen showed an error |
 | Second | A player's picture in the game's folder could be deleted; a damaged character could vanish; a leftover file blocked ejecting; the screen error remained |
 | Third | Some of the player's files in the game's folders could still be deleted; the screen error remained |
-
 | Fourth | The deletion problems were fixed. A power cut at one exact moment can leave an extra "Recovered profile" behind |
 | Fifth | The extra profile was fixed. Deleting and ejecting by clicking through the screens left the player's files in place |
 
@@ -66,6 +65,7 @@ skipped a step that the game always takes. The tester found this on the fourth b
 | Full pass in German | Several questions and labels were still in English; fixed in all five languages |
 | Automatic checks on GitHub | Failed on Windows: line endings in the language files, and mixed slashes when finding moved pictures |
 | Desktop app test | Out of date with the new screens (choosing heroes, previewing a share, choosing zip); updated |
+| Last run on the candidate | Button mashing with pad and touch: no crash, lost data or blocked screen. Simulated, no sign-off |
 | Compiling | Linux, Windows, Switch and PS4 all build. Only the Linux build has been played, in a simulator |
 
 ## What we learned
