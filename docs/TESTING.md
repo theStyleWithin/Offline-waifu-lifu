@@ -58,13 +58,14 @@ All of it simulated on Linux. **No real Steam Deck, controller, touch screen or 
 | Visual novel editor | Passing in normal use |
 | Shared files leaving out your characters and names | Passing, with the limits below |
 | Zip backups, profile eject and return, cartridge eject and insert | Passing in normal use |
-| **Damaged or unusual situations around eject and delete** | **Failed three times; being fixed** |
+| **Damaged or unusual situations around eject and delete** | **Failed three times; deletion fixes held on the fourth try** |
 
 ## Open items (not yet safe for real saves)
 
-- The latest retest still found ways to delete a player's file kept in the game's own folders, and an error
-  when casting a story cartridge. Fixes are under way.
-- Until this passes, keep your own files out of the game's folders.
+- The latest retest found the file deletion problems fixed. It was checked by script, not by clicking
+  through the screens.
+- A power cut at one exact moment during saving can leave an extra "Recovered profile" after an eject.
+- As a precaution, keep your own files out of the game's folders.
 - On Windows and Switch the game cannot force a folder to disk, so a power cut during a profile eject
   still carries some risk there.
 - The swapped-cartridge check will not stop a deliberately forged file.
