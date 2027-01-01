@@ -51,13 +51,19 @@ no translation.
 | Second | A player's picture in the game's folder could be deleted; a damaged character could vanish; a leftover file blocked ejecting; the screen error remained |
 | Third | Some of the player's files in the game's folders could still be deleted; the screen error remained |
 
-The fourth attempt is in progress. Every one of these builds passed its automatic tests.
+| Fourth | The deletion problems were fixed. A power cut at one exact moment can leave an extra "Recovered profile" behind |
+
+Every one of these builds passed its automatic tests.
+
+The screen error reported in the first three builds turned out to be **the tester's mistake**: its test script
+skipped a step that the game always takes. The tester found this on the fourth build and said so.
 
 ## What we learned
 
 - **Passing tests is not the same as safe.** The worst problems above got past the automatic tests and were
   found by an agent whose job was to break things.
-- **Keep the tester separate from the fixer.** One screen error was reported fixed, and the tester still saw it.
+- **Check the tester too.** An error was reported three times that the game did not have. A test that skips a
+  step the real program takes can be as misleading as one that passes.
 - **State the rules in plain words.** "Never delete the player's files" and "a friend's characters never
   travel" gave the testers something exact to attack.
 - **Agents sharing one folder can trip each other.** One build failed to start because two changes were only
