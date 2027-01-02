@@ -276,8 +276,8 @@ bool App::chooser(const std::string& id, SDL_Rect r, const std::string& label, s
   std::string shown = value.empty() ? blank : value;
   if (!ui::button(id, r, label.empty() ? shown : label + ": " + shown, {true, false, true, 15, ""})) return false;
   if (!blank.empty()) options.insert(options.begin(), blank);
-  auto at = std::find(options.begin(), options.end(), shown);
   std::vector<std::string> copy = options;
+  auto at = std::find(copy.begin(), copy.end(), shown);
   pick(label.empty() ? blank : label, std::move(options), at == copy.end() ? 0 : static_cast<int>(at - copy.begin()),
        [copy, blank, done](int i) { done(!blank.empty() && i == 0 ? "" : copy[i]); });
   return true;
