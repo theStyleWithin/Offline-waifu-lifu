@@ -317,8 +317,6 @@ fn run() -> Result<(), String> {
                     keys_typed = false;
                 }
                 apply(&mut input, b);
-                let line = format!("button {} on {}", b as i32, app.ui.focused());
-                app.note(&line);
                 if !key && b.direction() {
                     down.retain(|&d| d != b);
                     down.push(b);

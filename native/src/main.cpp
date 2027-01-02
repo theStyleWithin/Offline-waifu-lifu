@@ -613,7 +613,6 @@ int main(int, char**) {
         // After moving round the drawn keyboard, Enter presses the key chosen there.
         if (b == Button::Up || b == Button::Down || b == Button::Left || b == Button::Right) keysTyped = false;
         apply(in, b);
-        app.note("button %d on %s", static_cast<int>(b), ui::focused().c_str());
         if (e.type != SDL_KEYDOWN && (b == Button::Up || b == Button::Down || b == Button::Left || b == Button::Right)) {
           down.erase(std::remove(down.begin(), down.end(), b), down.end());
           down.push_back(b);
