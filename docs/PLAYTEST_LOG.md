@@ -27,6 +27,10 @@ own notes and not to the board, so the last still does not count them.
 
 ![Board at the candidate build](screens/board-4-candidate.png)
 
+### 5. Export and eject everywhere, and a Windows pass
+
+![Board after the export and Windows round](screens/board-5-export-eject-windows.png)
+
 ## Round 1: five teams play the C++ version
 
 **Found:** delete confirmations that started on "Yes"; one button press doing two things; the cursor getting
@@ -84,6 +88,18 @@ skipped a step that the game always takes. The tester found this on the fourth b
 | Desktop app test | Out of date with the new screens (choosing heroes, previewing a share, choosing zip); updated |
 | Last run on the candidate | Button mashing with pad and touch: no crash, lost data or blocked screen. Simulated, no sign-off |
 | Compiling | Linux, Windows, Switch and PS4 all build. Only the Linux build has been played, in a simulator |
+
+## Export, import and eject, and Windows
+
+The author asked for all three on every story game and visual novel.
+
+| What was found | What happened |
+|---|---|
+| Imported games offered eject but no export | Export and eject added to every row |
+| Story games with your own pictures would not eject | Fixed; the pictures come back |
+| The installed Windows version saved ejected files in a hidden folder | Now saved where they can be found, and the full path is shown |
+| A finished story of your own came back locked | Fixed after the Steam Deck pass; checked by the automatic tests only |
+| Windows files flagged by a few scanners | Checked and run under Wine; installer made plainer and given publisher details. New files not yet scanned |
 
 ## What we learned
 

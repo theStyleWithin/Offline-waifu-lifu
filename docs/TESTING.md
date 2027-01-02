@@ -82,4 +82,5 @@ A rule for the next build: the game never deletes, moves or changes the player's
 ## Not tested at all
 
 - Most new screens in the desktop (Electron) window. Its automatic test passes.
-- The Switch, PS4 and Windows builds of the new features compile but have not been run on real hardware.
+- Nothing has run on real Windows, a Switch or a PS4. The Windows builds were run under Wine, a
+  compatibility layer on Linux.

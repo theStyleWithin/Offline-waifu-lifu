@@ -3,9 +3,21 @@
 Every file offered for download can be checked before you run it. These are the scans done so far, on
 [VirusTotal](https://www.virustotal.com), which runs a file past many antivirus engines at once.
 
-## Candidate for the next build (not released)
+## Newest build (not released, not scanned yet)
 
-These files are being tested and **cannot be downloaded from this project yet**. Scanned 2027-01-01 and 02 (UTC).
+Built 2027-01-02. **These files have not been scanned.** Results will be added here.
+
+| File | SHA-256 |
+|---|---|
+| `IV0000-OWLN00001_00-OFFLINEWAIFULIFE.pkg` | `4e5b0ec935424ab816a9bbd97a4ae3f232d37ab4596edb8c7b17ca1dcec771a2` |
+| `OfflineWaifuLife-0.4-x86_64.AppImage` | `e03a1a8d43893b2591b5e37a13f650f0d775f21c07efe3129aecc03b167128c3` |
+| `OfflineWaifuLife-native-0.4-portable-x64.exe` | `4ef297b6fc80985f654cbf9c4fa977d154e3244a8080634da372c4454193c99d` |
+| `OfflineWaifuLife-native-0.4-setup-x64.exe` | `97f36c8fe2f5fd2e782598b3bf35e854bb340f9fe710023544fa8f5b39c0c2fa` |
+| `OfflineWaifuLifeNative.nro` | `6401adb222054c0fdd2a567a2e8f9845580c23de101f07b8940a69c4c36ed423` |
+
+## Earlier candidate, replaced
+
+These files were replaced by the build above and cannot be downloaded from this project. Scanned 2027-01-01 and 02 (UTC).
 
 | File | For | Engines that flagged it | SHA-256 |
 |---|---|---|---|
