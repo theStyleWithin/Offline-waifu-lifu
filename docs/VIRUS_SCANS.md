@@ -3,17 +3,43 @@
 Every file offered for download can be checked before you run it. These are the scans done so far, on
 [VirusTotal](https://www.virustotal.com), which runs a file past many antivirus engines at once.
 
-## Newest build (not released, not scanned yet)
+## Newest build (not released)
 
-Built 2027-01-02. **These files have not been scanned.** Results will be added here.
+Built and scanned 2027-01-02 (UTC). **The three desktop files are flagged.** These files cannot be downloaded
+from this project yet.
 
-| File | SHA-256 |
-|---|---|
-| `IV0000-OWLN00001_00-OFFLINEWAIFULIFE.pkg` | `4e5b0ec935424ab816a9bbd97a4ae3f232d37ab4596edb8c7b17ca1dcec771a2` |
-| `OfflineWaifuLife-0.4-x86_64.AppImage` | `e03a1a8d43893b2591b5e37a13f650f0d775f21c07efe3129aecc03b167128c3` |
-| `OfflineWaifuLife-native-0.4-portable-x64.exe` | `4ef297b6fc80985f654cbf9c4fa977d154e3244a8080634da372c4454193c99d` |
-| `OfflineWaifuLife-native-0.4-setup-x64.exe` | `97f36c8fe2f5fd2e782598b3bf35e854bb340f9fe710023544fa8f5b39c0c2fa` |
-| `OfflineWaifuLifeNative.nro` | `6401adb222054c0fdd2a567a2e8f9845580c23de101f07b8940a69c4c36ed423` |
+| File | Engines that flagged it | SHA-256 |
+|---|---|---|
+| `OfflineWaifuLife-0.4-x86_64.AppImage` | **1 of 65** | [`e03a1a8d43893b2591b5e37a13f650f0d775f21c07efe3129aecc03b167128c3`](https://www.virustotal.com/gui/file/e03a1a8d43893b2591b5e37a13f650f0d775f21c07efe3129aecc03b167128c3) |
+| `OfflineWaifuLifeNative.nro` | 0 of 62 | [`6401adb222054c0fdd2a567a2e8f9845580c23de101f07b8940a69c4c36ed423`](https://www.virustotal.com/gui/file/6401adb222054c0fdd2a567a2e8f9845580c23de101f07b8940a69c4c36ed423) |
+| `IV0000-OWLN00001_00-OFFLINEWAIFULIFE.pkg` | 0 of 62 | [`4e5b0ec935424ab816a9bbd97a4ae3f232d37ab4596edb8c7b17ca1dcec771a2`](https://www.virustotal.com/gui/file/4e5b0ec935424ab816a9bbd97a4ae3f232d37ab4596edb8c7b17ca1dcec771a2) |
+| `OfflineWaifuLife-native-0.4-portable-x64.exe` | **2 of 67** | [`4ef297b6fc80985f654cbf9c4fa977d154e3244a8080634da372c4454193c99d`](https://www.virustotal.com/gui/file/4ef297b6fc80985f654cbf9c4fa977d154e3244a8080634da372c4454193c99d) |
+| `OfflineWaifuLife-native-0.4-setup-x64.exe` | **3 of 70** | [`97f36c8fe2f5fd2e782598b3bf35e854bb340f9fe710023544fa8f5b39c0c2fa`](https://www.virustotal.com/gui/file/97f36c8fe2f5fd2e782598b3bf35e854bb340f9fe710023544fa8f5b39c0c2fa) |
+| `1-linux-appimage.zip` | 0 of 66 (the zip holding the AppImage) | [`a0d4de1568da27239c51826fddebe0dce1027c872b00f5b37bc7d9509ec34179`](https://www.virustotal.com/gui/file/a0d4de1568da27239c51826fddebe0dce1027c872b00f5b37bc7d9509ec34179) |
+
+### The flags
+
+| File | Engine | What it reported |
+|---|---|---|
+| AppImage | Microsoft | `Trojan:Script/Wacatac.C!ml` |
+| Portable | Microsoft | `Trojan:Win32/Wacatac.B!ml` |
+| Portable | SecureAge | `Malicious` |
+| Installer | Microsoft | `Trojan:Win32/Wacatac.B!ml` |
+| Installer | SecureAge | `Malicious` |
+| Installer | Trapmine | `Malicious.high.ml.score` |
+
+Making the installer plainer and adding publisher details did not clear the Windows flags.
+
+What was checked afterwards:
+
+- **AppImage:** a fresh build from the source gave the same game program, byte for byte. The pictures and
+  bundled libraries are the ones from the build. The launcher matches the AppImage project's, apart from the
+  checksum field written into it. The game program itself calls nothing that opens a network connection or
+  starts another program.
+- **Windows installer:** unpacked, the game program and pictures inside are the build's own.
+
+`ml` means a machine-learning guess. A false alarm is the likely explanation, but it is **not confirmed**, and
+these checks cannot rule out a problem in the compiler or the libraries used.
 
 ## Earlier candidate, replaced
 
