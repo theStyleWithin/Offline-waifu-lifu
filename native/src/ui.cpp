@@ -1,5 +1,6 @@
 #include "ui.hpp"
 #include "pad.hpp"
+#include "i18n.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,7 @@
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_GIF
+#define STBI_MAX_DIMENSIONS 16384
 #include "stb_image.h"
 
 namespace ui {
@@ -21,6 +23,9 @@ namespace ui {
 static SDL_Renderer* ren;
 static std::vector<unsigned char> fontData[2];
 static stbtt_fontinfo fonts[2];
+static std::vector<unsigned char> extraData; // a player's own font, for other scripts
+static stbtt_fontinfo extra;
+static bool hasExtra = false;
 static std::string assets;
 static std::map<std::string, SDL_Texture*> sprites;
 static bool waiting = false, moved = false;
@@ -32,13 +37,16 @@ static std::map<std::pair<int, int>, Glyph> glyphs; // the sign of the size says
 
 struct Item { std::string id; SDL_Rect r; bool enabled; };
 static std::vector<Item> items, last;
-static std::string held, screenName;
+static std::string held, screenName, near; // near: what a tap just missed
 static SDL_Rect heldRect{0, 0, 0, 0};
+static bool waited = false; // a frame went by with only the side menu to choose from
 static Input in;
 
-struct Picture { std::string file; SDL_Texture* tex; int w, h; SDL_Texture* soft = nullptr; int sw = 0, sh = 0; };
+// `face`: kept tiny, for the little faces a town full of people is drawn with.
+struct Picture { std::string file; SDL_Texture* tex; int w, h; SDL_Texture* soft = nullptr; int sw = 0, sh = 0; bool face = false; Uint32 used = 0; };
 static std::list<Picture> pictures; // newest first
 static int loads = 0;
+static Uint32 frame = 0;
 
 static std::string title, typed;
 static int limit = 0;
@@ -49,7 +57,7 @@ SDL_Color rgb(unsigned hex, int alpha) {
 }
 
 static SDL_Color hsl(double h, double sat, double l) {
-  double c = (1 - std::abs(2 * l - 1)) * sat, x = c * (1 - std::abs(std::fmod(h / 60, 2) - 1)), m = l - c / 2;
+  double c = (1 - std::fabs(2 * l - 1)) * sat, x = c * (1 - std::fabs(std::fmod(h / 60, 2) - 1)), m = l - c / 2;
   double r = h < 60 ? c : h < 120 ? x : h < 240 ? 0 : h < 300 ? x : c;
   double g = h < 60 ? x : h < 180 ? c : h < 240 ? x : 0;
   double bl = h < 120 ? 0 : h < 180 ? x : h < 300 ? c : x;
@@ -97,6 +105,23 @@ bool init(SDL_Renderer* renderer, const std::string& folder) {
   return loadFont(0, folder + "DejaVuSans.ttf") && loadFont(1, folder + "DejaVuSans-Bold.ttf");
 }
 
+void playerFont(const std::string& file) {
+  FILE* f = fopen(file.c_str(), "rb");
+  if (!f) return;
+  fseek(f, 0, SEEK_END);
+  long size = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  if (size > 0 && size <= (64 << 20)) {
+    extraData.resize(size);
+    int at = fread(extraData.data(), 1, size, f) == static_cast<size_t>(size) ? stbtt_GetFontOffsetForIndex(extraData.data(), 0) : -1;
+    hasExtra = at >= 0 && stbtt_InitFont(&extra, extraData.data(), at) != 0;
+  }
+  fclose(f);
+}
+
+std::string own(const std::string& s) { return "\x01" + s; }
+const std::string& tr(const std::string& s) { return i18n::tr(s); }
+
 void fill(SDL_Rect r, SDL_Color c) {
   SDL_SetRenderDrawBlendMode(ren, c.a == 255 ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
   SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a);
@@ -129,7 +154,8 @@ static int nextCode(const std::string& s, size_t& i) {
 }
 
 static const Glyph& glyph(int code, int size, bool bold) {
-  const stbtt_fontinfo& font = fonts[bold];
+  const bool other = hasExtra && !stbtt_FindGlyphIndex(&fonts[bold], code) && stbtt_FindGlyphIndex(&extra, code);
+  const stbtt_fontinfo& font = other ? extra : fonts[bold];
   auto key = std::make_pair(code, bold ? -size : size);
   auto found = glyphs.find(key);
   if (found != glyphs.end()) return found->second;
@@ -170,7 +196,11 @@ static SDL_Texture* emoji(int code) {
   return known.emplace(code, load(assets + name, w, h)).first->second;
 }
 
-int textWidth(const std::string& s, int size, bool bold) {
+// Capitals under 9 pixels cannot be read on a 7 inch screen.
+static int legible(int size) { return std::max(size, 14); }
+
+static int rawWidth(const std::string& s, int size, bool bold) {
+  size = legible(size);
   int w = 0;
   for (size_t i = 0; i < s.size();) {
     int code = nextCode(s, i);
@@ -180,7 +210,8 @@ int textWidth(const std::string& s, int size, bool bold) {
   return w;
 }
 
-void text(const std::string& s, int x, int y, int size, SDL_Color c, int maxWidth, bool bold) {
+static void raw(const std::string& s, int x, int y, int size, SDL_Color c, int maxWidth, bool bold) {
+  size = legible(size);
   int at = x;
   for (size_t i = 0; i < s.size();) {
     int code = nextCode(s, i);
@@ -204,41 +235,103 @@ void text(const std::string& s, int x, int y, int size, SDL_Color c, int maxWidt
   }
 }
 
-void centered(const std::string& s, SDL_Rect r, int size, SDL_Color c, bool bold) {
-  int w = std::min(textWidth(s, size, bold), r.w - 6);
-  text(s, r.x + (r.w - w) / 2, r.y + (r.h - size) / 2, size, c, r.w - 6, bold);
+// A longer language gets smaller letters before it loses any, and "..." if even that
+// is not enough. English is drawn as it always was.
+static std::string fitted(const std::string& s, int& size, int room, bool bold) {
+  std::string shown = i18n::tr(s);
+  if (!room || !i18n::translated(s)) return shown;
+  while (size > 14 && rawWidth(shown, size, bold) > room) size--;
+  if (rawWidth(shown, size, bold) <= room) return shown;
+  i18n::report("clip", shown);
+  while (!shown.empty() && rawWidth(shown + "\xe2\x80\xa6", size, bold) > room) {
+    while (shown.size() > 1 && (static_cast<unsigned char>(shown.back()) & 0xc0) == 0x80) shown.pop_back();
+    shown.pop_back();
+  }
+  return shown + "\xe2\x80\xa6";
 }
 
+int textWidth(const std::string& s, int size, bool bold) { return rawWidth(i18n::tr(s), size, bold); }
+
+void text(const std::string& s, int x, int y, int size, SDL_Color c, int maxWidth, bool bold) {
+  size = legible(size);
+  const std::string shown = fitted(s, size, maxWidth, bold);
+  raw(shown, x, y, size, c, maxWidth, bold);
+}
+
+void centered(const std::string& s, SDL_Rect r, int size, SDL_Color c, bool bold) {
+  size = legible(size);
+  const std::string shown = fitted(s, size, r.w - 6, bold);
+  int w = std::min(rawWidth(shown, size, bold), r.w - 6);
+  raw(shown, r.x + (r.w - w) / 2, r.y + (r.h - size) / 2, size, c, r.w - 6, bold);
+}
+
+// Chinese, Japanese and Korean are written without spaces: a line may end at any of them.
+static bool anywhere(int code) { return (code >= 0x2e80 && code <= 0xd7ff) || (code >= 0xf900 && code <= 0xfaff) || (code >= 0xff00 && code <= 0xffef) || code >= 0x20000; }
+
 int wrapped(const std::string& s, int x, int y, int w, int size, SDL_Color c, bool bold) {
+  size = legible(size);
+  const std::string whole = i18n::tr(s);
   std::string line, word;
-  for (size_t i = 0; i <= s.size(); i++) {
-    if (i < s.size() && s[i] != ' ' && s[i] != '\n') {
-      word += s[i];
-      continue;
-    }
-    std::string longer = line.empty() ? word : line + " " + word;
-    if (!line.empty() && textWidth(longer, size, bold) > w) {
-      text(line, x, y, size, c, w, bold);
+  bool space = false; // between the line and the word
+  auto fit = [&] {
+    if (word.empty()) return;
+    std::string longer = line.empty() ? word : line + (space ? " " : "") + word;
+    if (!line.empty() && rawWidth(longer, size, bold) > w) {
+      raw(line, x, y, size, c, w, bold);
       y += size + 6;
       line = word;
     } else {
       line = longer;
     }
     word.clear();
-    if (i < s.size() && s[i] == '\n') {
-      text(line, x, y, size, c, w, bold);
+  };
+  for (size_t i = 0; i < whole.size();) {
+    const size_t from = i;
+    const int code = nextCode(whole, i);
+    if (code == ' ') {
+      fit();
+      space = true;
+    } else if (code == '\n') {
+      fit();
+      raw(line, x, y, size, c, w, bold);
       y += size + 6;
       line.clear();
+      space = false;
+    } else if (anywhere(code)) {
+      fit();
+      word = whole.substr(from, i - from);
+      fit();
+      space = false;
+    } else {
+      word += whole.substr(from, i - from);
     }
   }
+  fit();
   if (line.empty()) return y;
-  text(line, x, y, size, c, w, bold);
+  raw(line, x, y, size, c, w, bold);
   return y + size + 6;
 }
 
 void bar(SDL_Rect r, double part, SDL_Color c) {
   round(r, theme.line, r.h / 2);
   if (part > 0) round({r.x, r.y, std::max(r.h, static_cast<int>(r.w * std::min(part, 1.0))), r.h}, c, r.h / 2);
+}
+
+// Buttons that spend, sell, discard, remove or confirm at one press, and Quit. The
+// player can move onto any of them; the game never puts the cursor there by itself.
+// A new button of that sort belongs on this list.
+bool acts(const std::string& id) {
+  static const char* whole[] = {"discard", "sell", "release", "delete", "folder:delete", "free:reset", "yes", "key:ok", "key:del", "quit",
+                                "sellhome", "clear", "upgrade", "p:over", "giveup", "flee", "b:flee", "store:all", "farm:plant",
+                                "h:party", "move", "e:mapdel", "e:noart", "e:nodoor", "e:unlock",
+                                "b:mend", "b:power", "b:sweep", "skill"};
+  static const char* starts[] = {"buy", "spin:", "give:", "sell:", "feed:", "use:", "open:", "build:", "plant:", "out:", "x:", "hide:",
+                                 "pd:", "h:rm", "delete:", "s:del:", "s:over:", "e:nofoe"};
+  for (const char* w : whole)
+    if (id == w) return true;
+  for (const char* s : starts)
+    if (id.rfind(s, 0) == 0) return true;
+  return false;
 }
 
 static const Item* find(const std::vector<Item>& list, const std::string& id) {
@@ -249,17 +342,45 @@ static const Item* find(const std::vector<Item>& list, const std::string& id) {
 
 void focus(const std::string& id) { held = id; }
 std::string focused() { return held; }
+bool shown(const std::string& id) { return find(last, id) != nullptr; }
+
+// Only moving between pages forgives a near miss; everything else needs an exact tap.
+static bool navigation(const std::string& id) {
+  if (id != "nav:save" && id.rfind("nav:", 0) == 0) return true;
+  for (const char* whole : {"back", "set:back", "inside:back", "p:back", "pick:cancel", "pick:prev", "pick:next", "prev", "next", "rows:prev", "rows:next", "settings"})
+    if (id == whole) return true;
+  for (const char* start : {"tab:", "tt:", "sim:", "room:", "e:tab"})
+    if (id.rfind(start, 0) == 0) return true;
+  return false;
+}
 
 void begin(const Input& input, const std::string& screen) {
   in = input;
   items.clear();
   loads = 0;
+  frame++;
   waiting = moved = false;
   if (screen != screenName) {
     screenName = screen;
     held.clear();
     last.clear();
   }
+  // A finger that lands just outside a button still means that button.
+  near.clear();
+  if (!in.tapped) return;
+  int best = 9; // pixels
+  SDL_Point p{in.x, in.y};
+  for (const auto& i : last) {
+    if (SDL_PointInRect(&p, &i.r)) {
+      near.clear();
+      return;
+    }
+    int dx = std::max({i.r.x - p.x, p.x - (i.r.x + i.r.w - 1), 0}), dy = std::max({i.r.y - p.y, p.y - (i.r.y + i.r.h - 1), 0});
+    int d = std::max(dx, dy);
+    if (i.enabled && d < best) best = d, near = i.id;
+  }
+  // Dropped after the search, so a miss beside one is not handed to the next button.
+  if (!navigation(near)) near.clear();
 }
 
 bool area(const std::string& id, SDL_Rect r, bool enabled) {
@@ -267,7 +388,7 @@ bool area(const std::string& id, SDL_Rect r, bool enabled) {
   if (!enabled) return false;
   if (open_ && id.compare(0, 4, "key:") != 0) return false;
   SDL_Point p{in.x, in.y};
-  bool touched = in.tapped && SDL_PointInRect(&p, &r);
+  bool touched = in.tapped && (SDL_PointInRect(&p, &r) || id == near);
   if (touched) held = id;
   if (!touched && !(in.accept && held == id)) return false;
   // One press does one thing: nothing drawn later in this frame can be set off by it.
@@ -314,10 +435,14 @@ bool button(const std::string& id, SDL_Rect r, const std::string& label, Look lo
   }
   box(r, inside, border, 8, 1);
   int icon = look.icon.empty() ? 0 : look.size + 6;
-  int w = std::min(textWidth(label, look.size), r.w - 16 - icon);
+  // A centred label may run closer to the edges than a left one, so narrow buttons keep their whole word.
+  int room = r.w - (look.left || icon ? 14 : 6);
+  int size = legible(look.size);
+  const std::string shown = fitted(label, size, room - icon, false);
+  int w = std::min(rawWidth(shown, size, false), look.left || icon ? r.w - 16 - icon : room);
   int x = look.left ? r.x + 10 : r.x + (r.w - w - icon) / 2;
   if (icon) sprite(look.icon, {x, r.y + (r.h - look.size - 4) / 2, look.size + 4, look.size + 4}, look.enabled ? 255 : 110);
-  text(label, x + icon, r.y + (r.h - look.size) / 2, look.size, ink, r.w - 14 - icon);
+  raw(shown, x + icon, r.y + (r.h - size) / 2, size, ink, room - icon, false);
   return pressed;
 }
 
@@ -331,16 +456,27 @@ void end() {
     // What was chosen has gone: take the nearest thing to where it was.
     int best = 1 << 30;
     held.clear();
+    const bool keepOut = !waited && !(heldRect.w && heldRect.x < 184);
+    bool onlyMenu = false;
     for (const auto& i : last) {
-      if (!i.enabled) continue;
+      if (!i.enabled || acts(i.id)) continue;
+      // Not into the side menu, unless that is where the choice already was. A screen
+      // that is still changing over gets a frame to draw what it has first.
+      if (keepOut && i.id.compare(0, 4, "nav:") == 0) {
+        onlyMenu = true;
+        continue;
+      }
       int d = heldRect.w ? std::abs(i.r.x - heldRect.x) + std::abs(i.r.y - heldRect.y) : 0;
       if (d < best) best = d, held = i.id;
     }
+    waited = held.empty() && onlyMenu;
   } else if (!moved && (in.dx || in.dy)) {
     int x = from->r.x + from->r.w / 2, y = from->r.y + from->r.h / 2, best = 1 << 30;
     std::string to;
+    const bool upDown = !in.dx && from->r.x + from->r.w > 184;
     for (const auto& i : last) {
-      if (!i.enabled || i.id == held) continue;
+      // Up and down stay on the screen: the side menu is to the left.
+      if (!i.enabled || i.id == held || (upDown && i.r.x + i.r.w <= 184)) continue;
       int ax = i.r.x + i.r.w / 2 - x, ay = i.r.y + i.r.h / 2 - y;
       int ahead = ax * in.dx + ay * in.dy, aside = std::abs(ax * in.dy) + std::abs(ay * in.dx);
       if (ahead < 4) continue;
@@ -354,6 +490,16 @@ void end() {
 
 // ---- Pictures ----
 
+// A small file can claim an enormous picture, so the size is read before anything is unpacked.
+// Far past any card art or background, and room for 12000 x 9000 phone photos; the consoles have
+// less memory. A 16-bit picture takes over twice as much to unpack.
+#if defined(__SWITCH__) || defined(__ORBIS__)
+static const long long MOST_PIXELS = 64000000;
+#else
+static const long long MOST_PIXELS = 112000000;
+#endif
+static bool fits(int w, int h, long long most = MOST_PIXELS) { return w > 0 && h > 0 && w <= 16384 && h <= 16384 && static_cast<long long>(w) * h <= most; }
+
 static unsigned char* loadWebp(const std::string& file, int& w, int& h) {
   FILE* f = fopen(file.c_str(), "rb");
   if (!f) return nullptr;
@@ -362,12 +508,15 @@ static unsigned char* loadWebp(const std::string& file, int& w, int& h) {
   size_t got;
   while ((got = fread(chunk, 1, sizeof chunk, f)) > 0 && bytes.size() < (64u << 20)) bytes.insert(bytes.end(), chunk, chunk + got);
   fclose(f);
+  if (!WebPGetInfo(bytes.data(), bytes.size(), &w, &h) || !fits(w, h)) return nullptr;
   return WebPDecodeRGBA(bytes.data(), bytes.size(), &w, &h);
 }
 
 static SDL_Texture* load(const std::string& file, int& w, int& h, int largest) {
   int sw, sh, n;
-  unsigned char* px = stbi_load(file.c_str(), &sw, &sh, &n, 4);
+  unsigned char* px = nullptr;
+  if (stbi_info(file.c_str(), &sw, &sh, &n) && fits(sw, sh, stbi_is_16_bit(file.c_str()) ? 32000000 : MOST_PIXELS))
+    px = stbi_load(file.c_str(), &sw, &sh, &n, 4);
   bool webp = false;
   if (!px) px = loadWebp(file, sw, sh), webp = px != nullptr;
   if (!px) return nullptr;
@@ -410,8 +559,9 @@ bool pictureSize(const std::string& file, int& w, int& h) {
 }
 
 void picture(const std::string& file, SDL_Rect r, bool cover, bool blur, int shade) {
+  const bool face = std::max(r.w, r.h) <= 96;
   auto it = pictures.begin();
-  while (it != pictures.end() && it->file != file) ++it;
+  while (it != pictures.end() && (it->file != file || (it->face && !face))) ++it;
   if (it == pictures.end()) {
     // One new picture a frame, so a page of them never stops the buttons working.
     if (loads++) {
@@ -420,17 +570,27 @@ void picture(const std::string& file, SDL_Rect r, bool cover, bool blur, int sha
       return;
     }
     Picture p{file, nullptr, 0, 0};
-    p.tex = load(file, p.w, p.h, std::max(r.w, r.h) > 600 ? 1280 : 512);
+    p.face = face;
+    p.used = frame;
+    p.tex = load(file, p.w, p.h, face ? 96 : std::max(r.w, r.h) > 600 ? 1280 : 512);
     pictures.push_front(p);
-    if (pictures.size() > 40) {
-      if (pictures.back().tex) SDL_DestroyTexture(pictures.back().tex);
-      if (pictures.back().soft) SDL_DestroyTexture(pictures.back().soft);
-      pictures.pop_back();
+    // 40 large ones and 256 faces are kept. Never dropped: one that was on the screen just
+    // now, or a screen with more than that would read them all from disk again for ever.
+    int large = 0, faces = 0;
+    for (auto old = pictures.begin(); old != pictures.end();) {
+      if ((old->face ? ++faces > 256 : ++large > 40) && frame - old->used > 1) {
+        if (old->tex) SDL_DestroyTexture(old->tex);
+        if (old->soft) SDL_DestroyTexture(old->soft);
+        old = pictures.erase(old);
+      } else {
+        ++old;
+      }
     }
     it = pictures.begin();
   } else {
     pictures.splice(pictures.begin(), pictures, it);
     it = pictures.begin();
+    it->used = frame;
   }
   if (!it->tex) {
     centered("No preview", r, 16, theme.muted);
@@ -529,7 +689,7 @@ bool keyboard(const Input& input, std::string& out) {
   box({140, 90, 1000, 540}, theme.panel, theme.border, 14);
   text(title, 170, 110, 26, theme.text, 0, true);
   box({170, 156, 940, 52}, theme.bg, theme.border);
-  text(typed + "_", 184, 166, 28, theme.text, 912);
+  text(own(typed + "_"), 184, 166, 28, theme.text, 912);
   static const char* rows[] = {"1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm,.'"};
   for (int y = 0; y < 4; y++)
     for (int x = 0; rows[y][x]; x++) {

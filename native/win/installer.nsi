@@ -4,10 +4,18 @@ Unicode true
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OfflineWaifuLifeNative"
 Name "Offline Waifu Life Native"
 OutFile "${OUT}"
+; What Windows shows under Properties, Details.
+VIProductVersion "${VERSION}.0.0"
+VIAddVersionKey "CompanyName" "theStyleWithin"
+VIAddVersionKey "ProductName" "Offline Waifu Life Native"
+VIAddVersionKey "FileDescription" "Offline Waifu Life Native setup"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "REE Open Source License 2.0"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\OfflineWaifuLifeNative"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"
-SetCompressor /SOLID lzma
+SetCompressor zlib ; a plainer installer, which scanners can look inside
 !define MUI_ICON "owl.ico"
 !define MUI_UNICON "owl.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\offline-waifu-life.exe"
@@ -28,6 +36,7 @@ Section
   CreateShortcut "$SMPROGRAMS\Offline Waifu Life Native.lnk" "$INSTDIR\offline-waifu-life.exe"
   CreateShortcut "$DESKTOP\Offline Waifu Life Native.lnk" "$INSTDIR\offline-waifu-life.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Offline Waifu Life Native"
+  WriteRegStr HKCU "${KEY}" "Publisher" "theStyleWithin"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\offline-waifu-life.exe"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"

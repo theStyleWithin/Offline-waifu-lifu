@@ -7,6 +7,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { Store } = require('./store');
 const core = require('../src/core');
+const Safe = require('./safe-delete');
 
 const ID = /^[0-9a-f-]{36}$/;
 
@@ -18,11 +19,26 @@ function cleanName(value) {
 
 class Profiles {
   constructor(root, options = {}) {
+    this.base = root;
     this.root = path.join(root, 'profiles');
     this.options = options;
     this.now = options.now || Date.now;
     fs.mkdirSync(this.root, { recursive: true });
     this.adoptOldSave(root);
+    this.clearLeftovers();
+  }
+
+  // After a crash, what was unpacked to play a story is removed, whoever was playing.
+  clearLeftovers() {
+    const folders = fs.readdirSync(this.root).filter((id) => ID.test(id)).map((id) => path.join(this.root, id));
+    try {
+      folders.push(...fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('owl-guest-')).map((n) => path.join(os.tmpdir(), n)));
+    } catch {
+      // No temporary folder yet.
+    }
+    for (const folder of folders) {
+      if (Safe.realFolder(folder)) Safe.dropScratch(path.join(folder, 'vn-cache'));
+    }
   }
 
   // Before profiles there was one game, kept directly in the data folder.
@@ -30,9 +46,25 @@ class Profiles {
     const found = ['save.json', 'save.json.bak'].filter((f) => fs.existsSync(path.join(root, f)));
     if (!found.length || this.list().length) return;
     const dir = this.dir(this.create('Player 1'));
-    for (const name of [...found, 'art']) {
-      if (fs.existsSync(path.join(root, name))) fs.renameSync(path.join(root, name), path.join(dir, name));
+    for (const name of found) fs.renameSync(path.join(root, name), path.join(dir, name));
+    // Only the pictures the game made move with it; anything else there stays where it is.
+    const old = path.join(root, 'art');
+    let pictures = [];
+    try {
+      pictures = Safe.namedBy(core.normalize(JSON.parse(fs.readFileSync(path.join(dir, found[0]), 'utf8'))));
+    } catch {
+      Safe.record(dir, found);
+      return; // a save that cannot be read: its pictures are left where they are
     }
+    fs.mkdirSync(path.join(dir, 'art'), { recursive: true });
+    for (const name of pictures.filter((n) => n.startsWith('art/'))) {
+      const from = path.join(root, name);
+      if (!fs.existsSync(from)) continue;
+      // Through a linked folder they are only copied.
+      if (Safe.realFolder(old)) fs.renameSync(from, path.join(dir, name));
+      else fs.copyFileSync(from, path.join(dir, name));
+    }
+    Safe.record(dir, [...found, ...pictures]);
   }
 
   dir(id) {
@@ -50,7 +82,8 @@ class Profiles {
   }
 
   write(id, info) {
-    fs.writeFileSync(path.join(this.dir(id), 'profile.json'), JSON.stringify({ name: info.name, lastPlayed: info.lastPlayed, hidden: !!info.hidden, blurred: !!info.blurred }));
+    Safe.seed(this.dir(id));
+    Safe.write(this.dir(id), 'profile.json', JSON.stringify({ name: info.name, lastPlayed: info.lastPlayed, hidden: !!info.hidden, blurred: !!info.blurred }));
   }
 
   // Most recently played first.
@@ -95,7 +128,20 @@ class Profiles {
       const to = structuredClone(other.state);
       core.sendCard(from, to, cardId, move);
       const kept = to.cards.find((c) => c.id === cardId);
-      if (kept.art === card.art) fs.copyFileSync(source.artPath(card.art), other.artPath(card.art));
+      if (kept.art === card.art) {
+        const own = path.join(source.artDir, card.art);
+        const there = path.join(other.artDir, card.art);
+        if (fs.existsSync(own)) {
+          if (!fs.existsSync(there)) {
+            fs.copyFileSync(own, there);
+            Safe.record(other.dir, [`art/${card.art}`]);
+          }
+        } else if (source.links[card.art]) {
+          // The other profile is pointed at the same file of the player's.
+          other.links[card.art] = source.links[card.art];
+          other.writeLinks();
+        }
+      }
       // The other profile is saved first, so a failure cannot lose the card.
       other.state = to;
       other.write();
@@ -129,7 +175,7 @@ class Profiles {
   }
 
   remove(id) {
-    fs.rmSync(this.dir(id), { recursive: true, force: true });
+    Safe.removeProfile(this.dir(id));
   }
 
   guest() {
@@ -139,7 +185,7 @@ class Profiles {
   }
 
   discard(store) {
-    if (store && store.profile.guest) fs.rmSync(store.dir, { recursive: true, force: true });
+    if (store && store.profile.guest) Safe.removeProfile(store.dir);
   }
 
   // Turns the guest game into a new profile.
@@ -152,5 +198,7 @@ class Profiles {
     return this.open(id);
   }
 }
+
+Object.assign(Profiles.prototype, require('./eject-profile').methods);
 
 module.exports = { Profiles };

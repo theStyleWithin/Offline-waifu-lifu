@@ -1,4 +1,4 @@
-/* global bar, Story, state, act, el, button, select, render, say, cardById, artClass, game, view */
+/* global insertCartridgeButton, ejectCartridgeButton, ejectedRows, bar, Story, state, act, el, button, select, render, say, cardById, artClass, game, view */
 // The Story screen: building the table of cards, and walking it.
 
 // `brush` is a card kind, '' to erase, 'move' or 'start', or null to just select.
@@ -64,19 +64,106 @@ function storyCast() {
   return [
     el('h2', { textContent: `Cast of ${story.title}` }),
     el('p', { textContent: 'Pick who plays each role; it fills every card that role is on. Auto-fill matches the gender and age set on your cards.' }),
+    el('p', { textContent: 'Unknown characters still play, shown as ?. A role with an age only lists cards of a fitting age.' }),
     el('div', { className: 'filters' }, button('◀ Back', () => { openStory(story.done ? null : story.id, 'edit'); render(); }),
       button('Auto-fill roles', () => act('storyAutoCast', { id: story.id }), 'primary')),
     ...Story.rolesIn(story).map((role) => {
       const picker = el('select', { ariaLabel: `Who plays role ${role.key.slice(1)}` }, el('option', { value: '', textContent: UNKNOWN.name }),
-        ...state.cards.map((c) => el('option', { value: c.id, textContent: c.name })));
+        ...state.cards.filter((c) => Story.fits(role, c)).map((c) => el('option', { value: c.id, textContent: c.name })));
       picker.value = role.cardId;
       picker.onchange = () => act('storyCast', { id: story.id, role: role.key, cardId: picker.value });
-      const where = `${role.count} ${role.count === 1 ? 'place' : 'places'}`;
+      const typed = el('input', { value: role.called || '', maxLength: 40, placeholder: 'or type a name', ariaLabel: `Name for role ${role.key.slice(1)}` });
+      typed.onchange = () => act('storyName', { id: story.id, role: role.key, name: typed.value });
+      const where = role.count ? `${role.count} ${role.count === 1 ? 'place' : 'places'}` : 'named in the story';
       return el('article', { className: 'game' },
         el('div', {}, el('strong', { textContent: roleTitle(role) }),
           el('small', { textContent: role.line ? `${where} · says “${role.line}”` : where })),
-        picker);
+        picker, typed);
     }),
+  ];
+}
+
+// What is being shared: its names are shown, and more can be added, before the file is written.
+const sharing = { kind: null, id: null, extra: [], preview: null };
+
+async function openShare(kind, id) {
+  try {
+    say('');
+    Object.assign(sharing, { kind, id, extra: [], preview: await game.sharePreview(kind, id, []) });
+    render();
+  } catch (error) {
+    say(error.message);
+  }
+}
+
+// The page may show a picture from its own memory, not from a data address.
+const thumbUrl = (src) => {
+  const comma = src.indexOf(',');
+  const bytes = Uint8Array.from(atob(src.slice(comma + 1)), (c) => c.charCodeAt(0));
+  return URL.createObjectURL(new Blob([bytes], { type: src.slice(5, src.indexOf(';')) }));
+};
+
+function sharePanel() {
+  const { kind, id, extra, preview } = sharing;
+  const close = () => { sharing.kind = null; render(); };
+  const tick = async (marks, off) => {
+    for (const mark of marks) {
+      if (off) extra.splice(extra.indexOf(mark), 1);
+      else if (!extra.includes(mark)) extra.push(mark);
+    }
+    try {
+      sharing.preview = await game.sharePreview(kind, id, extra);
+      render();
+    } catch (error) {
+      say(error.message);
+    }
+  };
+  const more = el('input', { maxLength: 60, placeholder: 'A nickname or a name that was missed', ariaLabel: 'A name to hide' });
+  const add = el('form', { className: 'filters' }, more, el('button', { textContent: '+ Add' }));
+  add.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!more.value.trim()) return;
+    extra.push(more.value.trim());
+    try {
+      sharing.preview = await game.sharePreview(kind, id, extra);
+      render();
+    } catch (error) {
+      say(error.message);
+    }
+  };
+  return [
+    el('h2', { textContent: 'Share' }),
+    el('p', { textContent: kind === 'vn' ? 'Character pictures, voices and names stay home. No picture or sound goes unless you include it: check it shows nobody and holds no voice. Your own copy does not change.'
+      : 'These names are swapped for [Unknown character] in the file. Your own copy does not change. Nicknames and misspellings are not found: add them here.' }),
+    el('ul', {}, ...(preview.rows.length ? preview.rows.map((row) => el('li', {},
+      `${row.name}${row.count ? ` → ${row.as} (${row.count})` : ''}${row.kept ? `  ${row.kept} left${row.suggest ? ': part of a name?' : ' as an everyday word'} ` : ''}`,
+      ...(row.kept ? [button('Replace too', async () => {
+        extra.push(row.name);
+        try {
+          sharing.preview = await game.sharePreview(kind, id, extra);
+          render();
+        } catch (error) {
+          say(error.message);
+        }
+      })] : [])))
+      : [el('li', { textContent: 'No names were found.' })])),
+    el('ul', {}, ...(preview.media || []).map((one) => el('li', {},
+      ...(one.thumb ? [el('img', { src: thumbUrl(one.thumb), alt: '', height: 48 }), ' '] : []),
+      one.blocked ? `Stays: ${one.label}, ${one.blocked}` : `${one.on ? 'Goes' : 'Stays'}: ${one.label} `,
+      ...(one.blocked ? [] : [button(one.on ? 'Remove' : 'Include', () => tick([`keep:${one.id}`], one.on))])))),
+    ...(kind === 'vn' ? [button('Include all backgrounds', () => tick(preview.media.filter((one) => one.bg && !one.blocked).map((one) => `keep:${one.id}`)))] : []),
+    add,
+    el('div', { className: 'filters' }, button('◀ Back', close), button('Export', async () => {
+      try {
+        say('');
+        if (await (kind === 'vn' ? game.vnExport(id, extra) : game.exportStory(id, extra))) {
+          close();
+          say('Exported.');
+        }
+      } catch (error) {
+        say(error.message);
+      }
+    }, 'primary')),
   ];
 }
 
@@ -85,7 +172,7 @@ function cardFace(tile) {
   const info = Story.KINDS[tile.kind];
   const who = whoIs(tile);
   return [
-    tile.art ? picture(tile.art, 'land') : el('span', { className: 'icon', textContent: info.icon }),
+    tile.art ? picture(tile.art, 'land') : el('span', { className: 'icon', textContent: tile.wantsPicture ? `${info.icon}🖼` : info.icon }),
     who ? portrait(who, 'who') : null,
     !who && (tile.lines || tile.text) ? el('span', { className: 'note', textContent: '✎' }) : null,
     tile.foes ? el('span', { className: 'swords', textContent: '⚔' }) : null,
@@ -95,7 +182,7 @@ function cardFace(tile) {
 
 function cardLabel(tile) {
   const who = whoIs(tile);
-  const marks = [[tile.foes, 'fight'], [tile.door !== undefined, 'door'], [tile.chest, 'treasure'], [tile.needs, 'locked'], [tile.ending, 'ending']]
+  const marks = [[tile.foes, 'fight'], [tile.door !== undefined, 'door'], [tile.chest, 'treasure'], [tile.needs, 'locked'], [tile.ending, 'ending'], [tile.wantsPicture, 'needs a picture']]
     .filter(([on]) => on).map(([, word]) => `, ${word}`).join('');
   return `${Story.KINDS[tile.kind].name}${who ? ` with ${who.name}` : ''}${marks}`;
 }
@@ -184,7 +271,7 @@ function cardEditor(story, index) {
   narration.onchange = () => storyQuiet('storyEdit', save({ text: narration.value }));
   const who = el('select', { ariaLabel: 'Character on this card' }, el('option', { value: '', textContent: 'Nobody' }),
     ...(tile.unknown ? [el('option', { value: 'unknown', textContent: UNKNOWN.name })] : []),
-    ...state.cards.map((c) => el('option', { value: c.id, textContent: c.name })));
+    ...state.cards.filter((c) => Story.fits(story.roles[tile.role], c)).map((c) => el('option', { value: c.id, textContent: c.name })));
   who.value = tile.unknown ? 'unknown' : tile.cardId || '';
   who.onchange = () => act('storyEdit', save({ cardId: who.value }));
   const talk = el('textarea', { value: (tile.lines || []).join('\n'), rows: 5, ariaLabel: 'Dialogue', placeholder: 'What they say, one line per row' });
@@ -193,14 +280,14 @@ function cardEditor(story, index) {
   blocks.onchange = () => act('storyEdit', save({ blocks: blocks.checked }));
   const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', ariaLabel: 'Your own picture for this card' });
   file.onchange = async () => {
-    if (file.files[0]) act('storyArt', { id: story.id, index, bytes: new Uint8Array(await file.files[0].arrayBuffer()) });
+    if (file.files[0]) act('storyArt', { id: story.id, index }, file.files[0]);
   };
   const enemies = Array.from({ length: Story.MAX_FOES }, (_, i) => {
     const foe = (tile.foes || [])[i];
     const label = `Enemy ${i + 1}`;
     const card = el('select', { ariaLabel: `${label} card` }, el('option', { value: '', textContent: 'No card' }),
       ...(foe && foe.unknown ? [el('option', { value: 'unknown', textContent: UNKNOWN.name })] : []),
-      ...state.cards.map((c) => el('option', { value: c.id, textContent: c.name })));
+      ...state.cards.filter((c) => Story.fits(story.roles[foe && foe.role], c)).map((c) => el('option', { value: c.id, textContent: c.name })));
     card.value = foe ? (foe.unknown ? 'unknown' : foe.cardId || '') : '';
     const named = el('input', { value: foe ? foe.name : '', maxLength: 60, placeholder: 'Name (optional)', ariaLabel: `${label} name` });
     const strength = el('select', { ariaLabel: `${label} strength` }, el('option', { value: '0', textContent: 'No enemy' }),
@@ -238,6 +325,7 @@ function cardEditor(story, index) {
     el('label', { textContent: 'Dialogue' }), talk,
     el('label', { className: 'tick' }, blocks, 'Blocks the way'),
     el('label', { textContent: 'Own picture' }), file,
+    ...(tile.wantsPicture ? [el('small', { textContent: 'This shared story had a picture here. Choose one of your own.' })] : []),
     ...(tile.art ? [button('Remove picture', () => act('storyEdit', save({ art: '' })))] : []),
     el('h3', { textContent: 'Fight' }), el('small', { textContent: 'Landing on this card starts a battle with these.' }),
     ...enemies.flatMap((e) => [el('div', { className: 'foe-row' }, e.card, e.strength, e.named)]),
@@ -247,14 +335,11 @@ function cardEditor(story, index) {
 
 function playStory(id, restart) {
   const story = state.stories.find((s) => s.id === id);
-  if (Story.hasFights(story) && !story.party.length) {
-    openStory(id, 'heroes');
-    render();
-    say('This game has fights. Choose your heroes, then play.');
-    return;
-  }
+  const none = Story.hasFights(story) && !story.party.length;
   openStory(id, 'play');
-  act('storyPlay', { id, restart });
+  Promise.resolve(act('storyPlay', { id, restart })).then((ok) => {
+    if (ok && none) say('No heroes chosen: an Unknown character fights for you. Pick your own under Heroes.');
+  });
 }
 
 function showHeroes(id) {
@@ -281,7 +366,7 @@ function storyHeroes() {
       el('div', { className: 'resident' }, portrait(cardById(hero.cardId), 'face'),
         el('div', {}, el('strong', { textContent: heroName(hero) }), el('small', { textContent: `Level ${hero.level}` }))),
       button(`Remove ${heroName(hero)}`, () => act('storyHeroRemove', { id: story.id, slot }))))
-      : [el('p', { textContent: 'No heroes yet.' })]),
+      : [el('p', { textContent: 'No heroes yet: an Unknown character fights for you.' })]),
   ];
 }
 
@@ -305,27 +390,22 @@ function storyLibrary() {
     const actions = story.done
       ? [button(story.play ? '▶ Continue' : '▶ Play', () => playStory(story.id, false), 'primary'),
         ...(story.play ? [button('Start over', () => { if (confirm(`Lose your progress in ${story.title}?`)) playStory(story.id, true); })] : []),
-        button('Back to development', () => act('storyDone', { id: story.id, done: false }))]
+        ...(story.cart ? [] : [button('Back to development', () => act('storyDone', { id: story.id, done: false }))])]
       : [button('✎ Build', () => { openStory(story.id, 'edit'); render(); }, 'primary'),
         button('Playtest', () => playStory(story.id, true)),
         button('Mark finished', () => act('storyDone', { id: story.id, done: true }))];
     if (!story.done) for (const node of actions.slice(1)) node.disabled = !Story.playable(story);
+    if (story.cart && !story.done) actions.splice(0, actions.length, actions[1]);
     actions.push(button('Heroes', () => showHeroes(story.id)));
     if (Story.rolesIn(story).length) actions.push(button('Cast', () => { openStory(story.id, 'cast'); render(); }));
-    actions.push(button('Export', async () => {
-      try {
-        say('');
-        if (await game.exportStory(story.id)) say(`Exported ${story.title}. Share the file with anyone who has the game.`);
-      } catch (error) {
-        say(error.message);
-      }
-    }));
+    actions.push(button('Export', () => openShare('story', story.id)),
+      ejectCartridgeButton('story', story.id, story.title, !!story.cart));
     return el('article', { className: 'game' },
       el('div', {}, el('strong', { textContent: story.title }),
         el('small', { textContent: `${story.done ? 'Finished' : 'In development'} · ${cards} ${cards === 1 ? 'card' : 'cards'}` })),
-      el('div', { className: 'filters' }, ...actions, button('Delete', () => {
+      el('div', { className: 'filters' }, ...actions, ...(story.cart ? [] : [button('Delete', () => {
         if (confirm(`Delete ${story.title} and everything in it?`)) act('storyDelete', { id: story.id });
-      })));
+      })])));
   });
   return [
     el('h2', { textContent: 'Story' }),
@@ -345,8 +425,9 @@ function storyLibrary() {
       } catch (error) {
         say(error.message);
       }
-    })),
+    }), insertCartridgeButton()),
     ...(rows.length ? rows : [el('p', { textContent: 'No games yet. Name one to get a blank table.' })]),
+    ejectedRows('story'),
   ];
 }
 
@@ -412,7 +493,9 @@ function walk(i) {
 // What the card under the piece has to say: the narrator, then the dialogue.
 function storyTalk(tile) {
   const who = whoIs(tile);
-  const said = [...(tile.text ? [['', tile.text]] : []), ...(tile.lines || []).map((line) => [who ? who.name : '', line])];
+  const filled = (line) => Story.fill(line, storyNow(), state.cards);
+  const speaker = who && tile.unknown && tile.role ? filled(`[Unknown character ${tile.role.slice(1)}]`).replace(/^\[|\]$/g, '') : who ? who.name : '';
+  const said = [...(tile.text ? [['', filled(tile.text)]] : []), ...(tile.lines || []).map((line) => [speaker, filled(line)])];
   const box = el('div', { className: 'talk' });
   if (who) box.append(portrait(who, 'face'));
   if (!said.length) {
@@ -487,7 +570,7 @@ function storyPlay() {
         ...cardFace({ ...tile, foes: beaten.includes(i) ? undefined : tile.foes, needs: undefined, ending: false, chest: opened.includes(i) ? '' : tile.chest }), at === i ? el('span', { className: 'piece', textContent: '♟' }) : null);
     }),
     storyTalk(story.tiles[at]),
-    ...(items.length ? [el('p', { textContent: `Carrying: ${items.join(', ')}` })] : []),
+    ...(items.length ? [el('p', { textContent: `Carrying: ${items.map((one) => Story.fill(one, story, state.cards)).join(', ')}` })] : []),
     ended ? el('div', { className: 'ending' }, el('h2', { textContent: 'The End' }))
       : el('p', { className: 'hint', textContent: 'Click a card next to your piece, or use the arrow keys.' }),
   ];
@@ -499,6 +582,7 @@ function storyPlay() {
 
 // eslint-disable-next-line no-unused-vars
 function storyView() {
+  if (sharing.kind === 'story') return sharePanel();
   const story = storyNow();
   if (!story) return storyLibrary();
   if (storyUi.mode === 'play' && runOf(story)) return storyPlay();

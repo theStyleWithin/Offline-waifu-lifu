@@ -11,6 +11,11 @@ constexpr int W = 1280, H = 720;
 struct Input { int dx = 0, dy = 0; bool alt = false, extra = false, pause = false; bool accept = false, back = false, prev = false, next = false, tapped = false; int x = 0, y = 0; };
 
 bool init(SDL_Renderer* renderer, const std::string& assets); // the folder of fonts and pictures
+void playerFont(const std::string& file); // used for letters the game's fonts lack
+// Text is shown in the chosen language (see i18n.hpp). own() marks words the player
+// wrote, which are drawn as they are; tr() is for cutting a label short by hand.
+std::string own(const std::string& s);
+const std::string& tr(const std::string& s);
 void begin(const Input& input, const std::string& screen); // screen: changes when what is shown changes
 void end();
 bool loading(); // a picture is still waiting to be read
@@ -48,6 +53,8 @@ bool area(const std::string& id, SDL_Rect r, bool enabled = true);
 void outline(const std::string& id, SDL_Rect r); // the ring round the chosen thing, drawn on top
 void focus(const std::string& id);
 std::string focused();
+bool shown(const std::string& id); // drawn on the last frame
+bool acts(const std::string& id); // not to be chosen unless the player moves there
 
 void picture(const std::string& file, SDL_Rect r, bool cover = false, bool blur = false, int shade = 255); // a player's picture
 bool pictureSize(const std::string& file, int& w, int& h); // false until it has been read

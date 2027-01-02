@@ -49,6 +49,7 @@ struct App {
   ui::Input in;
   Uint32 messageUntil = 0;
   int page = 0;
+  std::string settingsFrom = "swiper"; // where Back leaves Settings for
   bool running = true;
 
   // ---- Questions drawn over the screen ----
@@ -77,10 +78,13 @@ struct App {
     attempt([&] { got = js::callWith(name, packed); });
     return answers.emplace(key, std::move(got)).first->second;
   }
-  void changed() { answers.clear(); }
+  void changed() { answers.clear(), namesStale = true; }
+  bool namesStale = true; // the player's own names, which are never translated
   void enter(const json& snapshot);
   void leave();
   void show(const std::string& name);
+  std::string overlayFocus; // where the choice starts on the next question or list
+  std::string returnFocus;  // where it goes on the next frame of a screen
   void sure(const std::string& question, std::function<void()> then);
   void type(const std::string& title, const std::string& start, int limit, std::function<void(const std::string&)> done);
   void pick(const std::string& title, std::vector<std::string> options, int current, std::function<void(int)> done);
@@ -89,13 +93,14 @@ struct App {
   const json* card(const std::string& id) const;
   const json* character(const std::string& id) const;
   const json* item(const std::string& id) const;
-  std::string artPath(const std::string& art) const { return folder + "/art/" + art; }
+  std::string artPath(const std::string& art); // empty if the player's file has moved or gone
   unsigned rarityColor(const std::string& rarity) const;
   bool blurred(const std::string& art) const; // a blurred card stays blurred wherever its picture shows
   int owned(const std::string& itemId) const;
 
   // ---- Pieces screens are made of ----
   bool back() const; // B, when nothing is over the screen
+  mutable bool backUsed = false; // the screen has answered this B
   bool heading(const std::string& title, bool hasBack = false);
   void pager(int total, int perPage, int y = 670);
   void art(const std::string& art, SDL_Rect r, bool cover = true);
@@ -136,15 +141,24 @@ struct App {
   void vn();
   void vnStop(); // closes the visual novel being played
   bool vnPlaying() const;
+  void vnTest(const std::string& id); // plays a story from its editor
+  // Writing a visual novel of the player's own (vnedit.cpp)
+  void vnEdit(const std::string& id);
+  void vnEditor();
+  void vnEditReset();
+  bool vnEditing() const;
 
   // Lists of the player's files, to pick one from.
   std::string fileTitle, fileFrom;
   std::vector<std::string> fileEndings;
   std::function<void(const std::string&)> fileDone;
-  void chooseFile(const std::string& title, std::vector<std::string> endings, std::function<void(const std::string&)> done);
+  // `deep` also lists what is in folders inside the usual ones.
+  void chooseFile(const std::string& title, std::vector<std::string> endings, std::function<void(const std::string&)> done, bool deep = false);
+  std::vector<std::string> fileFound;
+  bool fileDeep = false;
 
   // Card Maker
-  json draft = json::object();
+  json draft = json::object(), draftOpened; // the card as typed, and as it was opened
   std::string draftPicture, search, series, cardFolder;
   std::set<std::string> ticked;
   bool choosing = false; // choosing cards to export
@@ -170,13 +184,15 @@ struct App {
   Uint32 spinStart = 0;
   // Town, farm, Free Build and the insides of homes.
   std::string sim = "town", townTab = "map", freeMap = "town", brush = "look", crop = "lemon", piece = "bed";
+  int backTo = -1; // the plot to choose again, out of a home
   int plot = -1, inside = -1, room = 0, phase = 1, freeDay = 1, panelPage = 0;
   bool watching = false, walking = false, wantPanel = false;
   Uint32 watchedAt = 0;
   struct Walker { SDL_Point from, to; Uint32 since; };
   std::map<std::string, Walker> walkers;
   void resetTown();
-  bool moving_things() const { return !spinning.empty() || walking || watching || (!stackPaused && view == "games") || vnPlaying(); }
+  bool moving_things() const { return !spinning.empty() || walking || (watching && SDL_GetTicks() - watchedAt > 3500) || (!stackPaused && view == "games") || vnMoving(); }
+  bool vnMoving() const; // the story on screen is changing by itself
 
   // Mini games
   std::string opponent;

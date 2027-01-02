@@ -3,6 +3,7 @@
 'use strict';
 const fs = require('node:fs');
 const zlib = require('node:zlib');
+const Zip = require('./zip');
 
 const MAX_FILE = 600 * 1024 * 1024;
 const MAX_PAGE = 210 * 1024 * 1024;
@@ -83,17 +84,21 @@ async function fromProgram(file, start) {
   throw refuse();
 }
 
-// Returns the story as the text of its JSON.
-async function storyText(file) {
+// The text of the story's JSON, or, for the Linux program, where its archive starts.
+function textOrStart(file) {
   const { size } = fs.statSync(file);
   if (size > MAX_FILE) throw new Error('That file is too big.');
   const fd = fs.openSync(file, 'r');
   try {
     const head = read(fd, 0, Math.min(size, 4096));
-    if (head.length >= 4 && head.readUInt32LE(0) === 0x04034b50) return storyFromPage(fromZip(fd, size));
+    if (head.length >= 4 && head.readUInt32LE(0) === 0x04034b50) {
+      // One file of ours, packed by the zip choice; otherwise the Windows program.
+      const one = Zip.inside(file);
+      return one ? Zip.readZip(file, one, MAX_PAGE).toString('utf8') : storyFromPage(fromZip(fd, size));
+    }
     const text = head.toString('latin1');
     const offset = text.startsWith('#!/bin/sh') && /tail -c \+(\d+) /.exec(text);
-    if (offset) return storyFromPage(await fromProgram(file, Number(offset[1]) - 1));
+    if (offset) return Number(offset[1]) - 1;
     if (size > MAX_PAGE) throw refuse();
     const all = fs.readFileSync(fd, 'utf8');
     return all.trimStart().startsWith('<') ? storyFromPage(all) : all;
@@ -105,4 +110,22 @@ async function storyText(file) {
   }
 }
 
-module.exports = { storyText };
+// Returns the story as the text of its JSON.
+async function storyText(file) {
+  const found = textOrStart(file);
+  if (typeof found === 'string') return found;
+  try {
+    return storyFromPage(await fromProgram(file, found));
+  } catch (error) {
+    if (error.code === 'Z_DATA_ERROR' || error.code === 'Z_BUF_ERROR') throw refuse();
+    throw error;
+  }
+}
+
+// The same at once, for everything but the Linux program, which is read as it unpacks.
+function storyTextNow(file) {
+  const found = textOrStart(file);
+  return typeof found === 'string' ? found : null;
+}
+
+module.exports = { storyText, storyTextNow, MAX_PAGE };

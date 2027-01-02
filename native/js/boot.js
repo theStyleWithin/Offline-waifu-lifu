@@ -49,6 +49,16 @@
       return this[at] + this[at + 1] * 256;
     }
 
+    writeUInt16LE(v, at) {
+      this[at] = v & 255;
+      this[at + 1] = (v >>> 8) & 255;
+    }
+
+    writeUInt32LE(v, at) {
+      this.writeUInt16LE(v & 65535, at);
+      this.writeUInt16LE(v >>> 16, at + 2);
+    }
+
     readUInt32LE(at) {
       return this.readUInt16LE(at) + this.readUInt16LE(at + 2) * 65536;
     }
@@ -62,18 +72,29 @@
 
   const fs = {
     existsSync: (p) => host.exists(p),
+    flushSync: (p) => host.flush(p),
     mkdirSync: (p) => host.mkdir(p),
     readFileSync(p, encoding) {
       const data = new Buffer(host.readFile(typeof p === 'number' ? fs.fdPaths[p] : p));
       return encoding ? data.toString(encoding) : data;
     },
-    writeFileSync: (p, data) => write(p, data, false),
+    writeFileSync(p, data, options) {
+      // 'wx': only a new file, made in one step.
+      if (options && options.flag === 'wx') host.create(p);
+      write(p, data, false);
+    },
+    rmdirSync: (p) => host.rmdir(p),
     appendFileSync: (p, data) => write(p, data, true),
     renameSync: (a, b) => host.rename(a, b),
     copyFileSync: (a, b) => host.copy(a, b),
     rmSync: (p) => host.remove(p),
     readdirSync: (p) => host.readdir(p),
     statSync: (p) => ({ size: host.size(p) }),
+    lstatSync(p) {
+      const kind = host.kind(p);
+      if (!kind) throw new Error(`Nothing at ${p}`);
+      return { isDirectory: () => kind === 1, isFile: () => kind === 2, isSymbolicLink: () => kind === 3 };
+    },
     cpSync(a, b) {
       if (!host.isDir(a)) return host.copy(a, b);
       host.mkdir(b);
@@ -100,9 +121,9 @@
     },
     createReadStream(p, options) {
       return {
-        pipe: () => ({
+        pipe: (unpack) => ({
           async *[Symbol.asyncIterator]() {
-            const handle = host.gzipOpen(p, (options && options.start) || 0);
+            const handle = host.gzipOpen(p, (options && options.start) || 0, unpack === 'raw');
             try {
               for (;;) {
                 const chunk = host.gzipRead(handle);
@@ -143,6 +164,9 @@
     'node:crypto': g.crypto,
     'node:zlib': {
       createGunzip: () => null,
+      createInflateRaw: () => 'raw',
+      deflateRawSync: (data) => new Buffer(host.deflateRaw(data.buffer, data.byteOffset, data.length)),
+      crc32: (data, seed = 0) => host.crc32(data.buffer, data.byteOffset, data.length, seed),
       inflateRawSync: (data) => new Buffer(host.inflateRaw(data.buffer, data.byteOffset, data.length)),
     },
   };

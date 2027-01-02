@@ -1,4 +1,4 @@
-/* global settingsScreen, stackStop, keepFocus, gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
+/* global KEEP_PUT, settingsScreen, stackStop, keepFocus, gamesView, vnView, vnStop, traitInputs, storyView, storyUi, Town, Core, Items, townView, battleView, questView, wheelView, startScreen, saveGame, townUi, stopWatching, battleUi, wheelUi, game */
 'use strict';
 
 let state = null;
@@ -39,10 +39,10 @@ function select(name, options, value, blank) {
   return node;
 }
 
-async function act(action, args) {
+async function act(action, args, file) {
   try {
     say('');
-    const reply = await game.act(action, args);
+    const reply = await game.act(action, args, file);
     ({ state, day } = reply);
     render();
     say(reply.result);
@@ -585,10 +585,7 @@ const views = {
       submit.disabled = true;
       const previous = editing;
       editing = null;
-      const saved = await act('saveCard', {
-        card: { ...values, ...who.read(), id: card.id, art: card.art },
-        bytes: file ? new Uint8Array(await file.arrayBuffer()) : null,
-      });
+      const saved = await act('saveCard', { card: { ...values, ...who.read(), id: card.id, art: card.art } }, file);
       if (saved) say(`Saved ${values.name}.`);
       else { editing = previous; submit.disabled = false; }
     };
@@ -646,11 +643,24 @@ const views = {
   backup() {
     return [
       el('h2', { textContent: 'Backup' }),
-      el('p', { textContent: 'Your game stays on this computer. A backup is one file with your progress and pictures.' }),
+      el('p', { textContent: 'Your game stays on this computer. A backup is one file with your progress and pictures. Cartridge files are not inside it.' }),
+      el('p', { className: 'warn', textContent: KEEP_PUT }),
       el('div', { className: 'filters' },
         button('Save a backup', async () => {
-          try { if (await game.backup()) say('Backup saved.'); } catch (error) { say(error.message); }
+          try {
+            const done = await game.backup();
+            if (done) say(done.away.length ? `Backup saved, without pictures that were not found: ${done.away.join(', ')}` : 'Backup saved.');
+          } catch (error) { say(error.message); }
         }, 'primary'),
+        button('Find missing pictures', async () => {
+          try {
+            const away = await game.missingArt();
+            if (!away.length) return say('No pictures are missing.');
+            say(`Choose ${away[0]} where it is now.`);
+            const got = await game.findArt();
+            if (got) { render(); say(`Found ${got.found}. Still missing: ${got.left}.`); }
+          } catch (error) { say(error.message); }
+        }),
         button('Restore a backup', async () => {
           if (!confirm('Replace your current game with a backup?')) return;
           try {
@@ -765,6 +775,13 @@ $('#switch').onclick = async () => {
 };
 
 for (const node of document.querySelectorAll('nav button[data-view]')) node.onclick = () => show(node.dataset.view);
+
+// A picture that has moved or gone leaves a stand-in, not a broken image.
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || !img.src.startsWith('art:')) return;
+  img.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 260"><rect width="200" height="260" fill="#333"/><text x="100" y="135" fill="#ccc" font-size="16" text-anchor="middle">Picture not found</text></svg>')}`;
+}, true);
 
 document.addEventListener('keydown', (e) => {
   if (!session || view !== 'swiper' || e.repeat || !state.encounter) return;

@@ -92,6 +92,7 @@
     delete card.gender;
     delete card.series;
     Object.assign(card, fields);
+    Story.prune(state.stories, state.cards);
   }
 
   function setTraits(state, id, input) {
@@ -100,6 +101,7 @@
     delete card.age;
     delete card.gender;
     Object.assign(card, Story.traits(input));
+    Story.prune(state.stories, state.cards);
   }
 
   // Hides one card's art in the Card Maker until it is turned off again.
@@ -399,10 +401,10 @@
       const run = story.done ? 'play' : 'test';
       if (args.restart || !story[run]) Story.begin(story, run);
     }
-    else if (action === 'storyStep') return Story.step(story, args.index, story.done ? 'play' : 'test');
+    else if (action === 'storyStep') return Story.fill(Story.step(story, args.index, story.done ? 'play' : 'test'), story, state.cards);
     else if (action === 'storyFlee') Story.flee(story, story.done ? 'play' : 'test');
     else if (action === 'storyFight') {
-      const names = (one) => one.name || (one.unknown ? 'Unknown character' : (findCard(state, one.cardId) || { name: 'Someone' }).name);
+      const names = (one) => one.name || (one.unknown ? (one.role ? Story.fill(`[Unknown character ${one.role.slice(1)}]`, story, state.cards).replace(/^\[|\]$/g, '') : 'Unknown character') : (findCard(state, one.cardId) || { name: 'Someone' }).name);
       return Story.fight(story, story.done ? 'play' : 'test', args.move, args.target, rng, names);
     }
     // Heroes are the player's choice, so they can change in a finished game too.
@@ -410,9 +412,17 @@
     else if (action === 'storyHeroRemove') Story.removeHero(story, args.slot);
     else if (action === 'storyBringParty') Story.bringParty(story, state.party, state.characters);
     else if (action === 'storyCast') Story.assign(story, args.role, args.cardId, state.cards);
+    else if (action === 'storyName') Story.call(story, args.role, args.name);
     else if (action === 'storyAutoCast') {
       const { filled, open } = Story.autoCast(story, state.cards);
-      return `Filled ${filled} of ${open} empty ${open === 1 ? 'role' : 'roles'}.`;
+      // Say what each role still empty is waiting for.
+      const left = Story.rolesIn(story).filter((role) => !role.cardId).map((role) => {
+        const wants = [role.age === undefined ? '' : role.age < 18 ? 'an age under 18' : 'an age of 18 or more', role.gender && `gender ${role.gender}`]
+          .filter(Boolean).join(' and ');
+        return `Role ${role.key.slice(1)}${wants ? ` needs a card with ${wants}` : ': pick it yourself'}.`;
+      });
+      const more = left.length > 3 ? ` And ${left.length - 3} more.` : '';
+      return [`Filled ${filled} of ${open} empty ${open === 1 ? 'role' : 'roles'}.`, ...left.slice(0, 3)].join(' ') + more;
     }
     else if (action === 'storyPaint') { building(); Story.paint(story, args.index, args.kind); }
     else if (action === 'storyMove') { building(); Story.move(story, args.from, args.to); }
@@ -424,6 +434,9 @@
     else throw new Error('Unknown action.');
     return '';
   }
+
+  // A cartridge is known by its file's size and a sum over it.
+  const CART = /^[0-9]{1,12}-[0-9a-f]{1,8}$/;
 
   // Visual novels: the story itself is a file beside the save; this is its slot.
   const MAX_VNS = 100;
@@ -438,6 +451,15 @@
     else if (action === 'vnKeep') {
       if (!SAVE_KEY.test(args.key) || typeof args.value !== 'string' || args.value.length > MAX_SAVE) throw new Error('That could not be saved.');
       vn.saves[args.key] = args.value;
+    } else if (action === 'vnName') {
+      // The importer's own name for one of the story's placeholders.
+      const n = String(args.n);
+      const chosen = String(args.name || '').trim().slice(0, 40);
+      if (!/^[0-9]{1,4}$/.test(n)) throw new Error('No such character.');
+      const names = { ...vn.names };
+      if (chosen) names[n] = chosen;
+      else delete names[n];
+      vn.names = names;
     } else throw new Error('Unknown action.');
   }
 
@@ -930,8 +952,16 @@
       if (!vn || !ID.test(vn.id || '') || state.vns.some((v) => v.id === vn.id)) continue;
       const saves = Object.fromEntries(Object.entries(vn.saves || {})
         .filter(([key, value]) => SAVE_KEY.test(key) && typeof value === 'string' && value.length <= MAX_SAVE));
-      state.vns.push({ id: vn.id, name: String(vn.name || 'Visual novel').slice(0, 120), saves });
+      const names = Object.fromEntries(Object.entries(vn.names || {})
+        .filter(([n, value]) => /^[0-9]{1,4}$/.test(n) && typeof value === 'string' && value && value.length <= 40));
+      const cart = CART.test(vn.cart || '') && { cart: vn.cart };
+      state.vns.push({ id: vn.id, name: String(vn.name || 'Visual novel').slice(0, 120), saves, ...(Object.keys(names).length && { names }), ...cart });
     }
+    // Cartridges: what was kept for each. The rules check a story's part again when it is put in.
+    const carts = (Array.isArray(raw.carts) ? raw.carts.slice(0, 500) : []).filter((r) => r && CART.test(r.key || '') && (r.kind === 'vn' || r.kind === 'story'))
+      .map((r) => ({ key: r.key, kind: r.kind, title: String(r.title || '').slice(0, 120), ...(r.in === true && { in: true }),
+        ...(r.data && typeof r.data === 'object' && JSON.stringify(r.data).length < 4e6 && { data: r.data }) }));
+    if (carts.length) state.carts = carts;
     state.battle = Battle.normalize(raw.battle);
     const loadMatch = (from) => {
       const match = Games.normalize(from);
@@ -963,7 +993,8 @@
     const story = state.stories.find((s) => s.id === id);
     if (!story) throw new Error('That game is gone.');
     const { title, done, start } = story;
-    return structuredClone({ title, done, start, ...Story.shared(story, state.cards) });
+    const { title: heading, ...script } = Story.shared(story, state.cards);
+    return structuredClone({ title: heading || title, done, start, ...script });
   }
 
   // An imported game gets a slot of its own and never touches the player's cards.

@@ -87,6 +87,16 @@ async function startScreen() {
       startScreen();
     }, 'quiet')), [
     ['Open', open(() => game.openProfile(p.id))],
+    ['Eject profile', async () => {
+      try {
+        const done = await game.ejectProfile(p.id);
+        if (!done) return;
+        await startScreen();
+        say(`Ejected to ${done.file}. Keep that file.${done.kept ? ' The damaged save was kept beside it.' : ''}`);
+      } catch (error) {
+        say(error.message);
+      }
+    }],
     ['Hide', async () => {
       try {
         await game.setHidden(p.id, true);
@@ -107,6 +117,16 @@ async function startScreen() {
   document.querySelector('#view').replaceChildren(cog, el('div', { className: 'start' },
     el('h2', { textContent: 'Who is playing?' }), ...rows, form,
     button('Play as guest', open(() => game.guest()), 'guest'),
+    button('Bring back a profile', async () => {
+      try {
+        const back = await game.bringBackProfile();
+        if (!back) return;
+        await startScreen();
+        say(`Brought back ${back}.`);
+      } catch (error) {
+        say(error.message);
+      }
+    }),
     el('small', { textContent: 'A guest game is thrown away when you leave, unless you save it as a profile.' })));
 }
 

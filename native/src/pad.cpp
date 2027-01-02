@@ -19,14 +19,23 @@ Style current = Style::Keyboard;
 #endif
 bool circleConfirms = false;
 int stick[2] = {0, 0};
+SDL_JoystickID stickOwner[2] = {-1, -1}; // the pad holding each axis
 
 // A stick pushed past most of the way counts as a direction, once.
-Button tilt(int axis, int value, Button& released) {
+Button tilt(SDL_JoystickID who, int axis, int value, Button& released) {
   if (axis > 1) return Button::None;
-  const int dir = value > 20000 ? 1 : value < -20000 ? -1 : 0;
+  int dir = value > 20000 ? 1 : value < -20000 ? -1 : 0;
+  // Another pad resting or drifting does not let go for the one holding the stick.
+  if (stick[axis] && who != stickOwner[axis] && !dir) return Button::None;
+  // Once held, it stays held until well back, so a wobble is not a second press.
+  if (stick[axis] * value > 14000) dir = stick[axis];
+  if (dir == stick[axis]) return Button::None;
+  // A diagonal is one direction: whichever was pushed first.
+  if (dir && stick[1 - axis]) dir = 0;
   if (dir == stick[axis]) return Button::None;
   if (stick[axis]) released = axis ? (stick[axis] > 0 ? Button::Down : Button::Up) : (stick[axis] > 0 ? Button::Right : Button::Left);
   stick[axis] = dir;
+  stickOwner[axis] = who;
   if (!dir) return Button::None;
   return axis ? (dir > 0 ? Button::Down : Button::Up) : (dir > 0 ? Button::Right : Button::Left);
 }
@@ -121,9 +130,12 @@ void init() {
 
 Button event(const SDL_Event& e, Button& released) {
   Button b = Button::None;
+  if (e.type == SDL_JOYDEVICEREMOVED) stick[0] = stick[1] = 0; // an unplugged stick is not held
 #if !defined(__SWITCH__) && !defined(__ORBIS__)
   switch (e.type) {
-    case SDL_CONTROLLERDEVICEADDED: SDL_GameControllerOpen(e.cdevice.which); return b;
+    case SDL_CONTROLLERDEVICEADDED: // hints name its buttons before one is pressed
+      if (SDL_GameController* c = SDL_GameControllerOpen(e.cdevice.which)) held(SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(c)));
+      return b;
     case SDL_CONTROLLERDEVICEREMOVED:
       if (SDL_GameController* c = SDL_GameControllerFromInstanceID(e.cdevice.which)) SDL_GameControllerClose(c);
       stick[0] = stick[1] = 0;
@@ -135,7 +147,7 @@ Button event(const SDL_Event& e, Button& released) {
       if (direction(standard(e.cbutton.button))) released = standard(e.cbutton.button);
       return b;
     case SDL_CONTROLLERAXISMOTION:
-      b = tilt(e.caxis.axis, e.caxis.value, released);
+      b = tilt(e.caxis.which, e.caxis.axis, e.caxis.value, released);
       if (b != Button::None) held(e.caxis.which);
       return b;
   }
@@ -162,7 +174,7 @@ Button event(const SDL_Event& e, Button& released) {
   }
 #ifndef __SWITCH__ // there the sticks already arrive as buttons
   else if (e.type == SDL_JOYAXISMOTION)
-    b = tilt(e.jaxis.axis, e.jaxis.value, released);
+    b = tilt(e.jaxis.which, e.jaxis.axis, e.jaxis.value, released);
 #endif
 #if !defined(__SWITCH__) && !defined(__ORBIS__)
   if (b != Button::None) current = Style::Xbox;

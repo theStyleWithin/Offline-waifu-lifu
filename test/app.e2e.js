@@ -386,7 +386,7 @@ async function open(errors) {
   await page.getByLabel('Enemy 1 card').selectOption({ label: 'Mira' });
   await page.getByRole('button', { name: 'Card 3,3: Grass, fight' }).waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, 'fight-edit.png') });
-  await page.getByRole('button', { name: '▶ Playtest' }).click();
+  await page.getByRole('button', { name: 'Heroes (0)' }).click(); // unchosen, a stand-in would fight
   await page.getByRole('button', { name: 'Add hero' }).click();
   await page.getByRole('button', { name: 'Remove Mira' }).waitFor();
   await page.getByRole('button', { name: '▶ Play', exact: true }).click();
@@ -410,7 +410,10 @@ async function open(errors) {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
   }, shared);
   await page.getByRole('button', { name: 'Export' }).first().click();
-  await page.getByText('Exported The First Quest.').waitFor();
+  // The preview says which names are swapped out before anything is written.
+  await page.getByRole('heading', { name: 'Share' }).waitFor();
+  await page.getByRole('button', { name: 'Export' }).last().click();
+  await page.getByText('Exported.').waitFor();
   await page.getByRole('button', { name: 'Import a game' }).click();
   // It opens on the cast, ready to be filled.
   await page.getByText('Imported The First Quest. Choose who plays its roles.').waitFor();
@@ -583,6 +586,7 @@ async function open(errors) {
   await app.evaluate(({ dialog }, file) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file, file] });
+    dialog.showMessageBox = async () => ({ response: 0 }); // "Save as": a normal file, not a zip
   }, cardFile);
   await page.getByRole('button', { name: 'Card Maker', exact: true }).click();
   await page.getByRole('button', { name: 'Choose cards to export' }).click();

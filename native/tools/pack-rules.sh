@@ -3,7 +3,7 @@
 # usage: tools/pack-rules.sh out-file   (run from native/)
 {
   cat js/boot.js
-  for f in ../src/*.js ../app/store.js ../app/profiles.js ../app/vnimport.js ../app/settings.js; do
+  for f in ../src/*.js ../app/store.js ../app/profiles.js ../app/safe-delete.js ../app/vnimport.js ../app/zip.js ../app/carts.js ../app/eject-profile.js ../app/settings.js; do
     name=${f#../}
     printf '\n__define("%s", function (module, exports, require) {\n' "$name"
     cat "$f"

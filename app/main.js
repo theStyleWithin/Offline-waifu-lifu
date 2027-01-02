@@ -1,5 +1,6 @@
 'use strict';
 const { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Profiles } = require('./profiles');
@@ -79,6 +80,9 @@ app.whenReady().then(() => {
   profiles = new Profiles(app.getPath('userData'));
   // The game is offline: refuse every request that would leave this computer.
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_details, done) => done({ cancel: true }));
+  // Electron fetches a spelling dictionary from Google at start, even with the checker off, and that
+  // request is not stopped by the filter above. Point it at a place on this computer that holds nothing.
+  session.defaultSession.setSpellCheckerDictionaryDownloadURL('file:///nowhere/');
   session.defaultSession.setSpellCheckerEnabled(false);
 
   protocol.handle('art', (request) => {
@@ -145,24 +149,56 @@ app.whenReady().then(() => {
     const state = current().act(action, args);
     return { state, result: store.result, day: store.today() };
   });
+  // The plain choice asked before any backup or eject writes a file; null if cancelled.
+  async function saveAs(name, ending, title) {
+    const format = await dialog.showMessageBox(window, { message: 'Save as', buttons: ['Normal file', 'Zip file (smaller)', 'Cancel'], defaultId: 0, cancelId: 2 });
+    if (format.response === 2) return null;
+    const end = format.response === 1 ? 'zip' : ending;
+    const pick = await dialog.showSaveDialog(window, { title, defaultPath: `${name}.${end}`, filters: [{ name: format.response === 1 ? 'Zip file' : 'Normal file', extensions: [end] }] });
+    if (pick.canceled) return null;
+    // The ending decides how it is written, so it is put on if the dialog left it off.
+    return format.response === 1 && !/\.zip$/i.test(pick.filePath) ? `${pick.filePath}.zip` : pick.filePath;
+  }
   handle('backup', async () => {
     const source = current();
-    const pick = await dialog.showSaveDialog(window, { defaultPath: 'waifu-life-backup.json', filters: [{ name: 'Backup', extensions: ['json'] }] });
-    if (pick.canceled) return false;
-    source.backup(pick.filePath);
-    return true;
+    const file = await saveAs('waifu-life-backup', 'json', 'Save a backup');
+    return file ? { away: source.backup(file) } : false;
+  });
+  handle('ejectProfile', async (id) => {
+    if (store && store.profile.id === id) throw new Error('Leave that profile first.');
+    const info = profiles.info(id);
+    if (!info) throw new Error('No such profile.');
+    const sure = await dialog.showMessageBox(window, { type: 'question', message: `Eject the profile "${info.name}"?`,
+      detail: 'All of it, cards and pictures too, is saved to one file of yours and then leaves the game. Cartridge files are not inside it.\nKeep your art and story folders where they are. Moving or renaming them after you back up or eject can interrupt your game.', buttons: ['No', 'Yes'], defaultId: 0, cancelId: 0 });
+    if (sure.response !== 1) return null;
+    const file = await saveAs(info.name.replace(/[^\p{L}\p{N} _-]/gu, '') || 'profile', 'owlprofile', 'Eject profile');
+    if (!file) return null;
+    // The save dialog has already asked about writing over a file; an eject never does.
+    if (fs.existsSync(file)) throw new Error('Choose a new file. Nothing was removed.');
+    const kept = await profiles.ejectProfile(id, file);
+    return { file, kept };
+  });
+  handle('bringBackProfile', async () => {
+    const pick = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'Profile', extensions: ['owlprofile', 'zip'] }] });
+    return pick.canceled ? null : profiles.bringBackProfile(pick.filePaths[0]);
+  });
+  handle('missingArt', () => current().missingArt());
+  handle('findArt', async () => {
+    const target = current();
+    const pick = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'Picture', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }] });
+    return pick.canceled ? null : target.findArt(pick.filePaths[0]);
   });
   handle('restore', async () => {
     const target = current();
-    const pick = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'Backup', extensions: ['json'] }] });
-    return pick.canceled ? null : target.restore(pick.filePaths[0]);
+    const pick = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'Backup', extensions: ['json', 'zip'] }] });
+    return pick.canceled ? null : target.fromZip(pick.filePaths[0], (file) => target.restore(file));
   });
 
-  const cardFiles = [{ name: 'Cards', extensions: ['owlcards'] }];
+  const cardFiles = [{ name: 'Cards', extensions: ['owlcards', 'zip'] }];
   handle('exportCards', async (ids) => {
     const source = current();
-    const pick = await dialog.showSaveDialog(window, { defaultPath: 'my-cards.owlcards', filters: cardFiles });
-    return pick.canceled ? null : source.exportCards(pick.filePath, Array.isArray(ids) ? ids : null);
+    const file = await saveAs('my-cards', 'owlcards', 'Export cards');
+    return file ? source.exportCards(file, Array.isArray(ids) ? ids : null) : null;
   });
   // Several files can be picked at once. One that cannot be read does not stop the rest.
   handle('importCards', async () => {
@@ -172,7 +208,7 @@ app.whenReady().then(() => {
     const total = { added: 0, skipped: 0, failed: [] };
     for (const file of pick.filePaths) {
       try {
-        const { added, skipped } = target.importCards(file);
+        const { added, skipped } = await target.fromZip(file, (plain) => target.importCards(plain));
         total.added += added;
         total.skipped += skipped;
       } catch (error) {
@@ -183,13 +219,25 @@ app.whenReady().then(() => {
   });
 
   const gameFiles = [{ name: 'Story game', extensions: ['owlstory'] }];
-  handle('exportStory', async (id) => {
+  handle('sharePreview', async (kind, id, extra) => {
     const source = current();
-    const story = source.state.stories.find((s) => s.id === id);
-    const file = `${(story ? story.title : 'game').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'game'}.owlstory`;
+    if (kind === 'vn') await source.shareLoad(id);
+    const preview = source.sharePreview(kind, id, extra);
+    source.cartText = null;
+    return preview;
+  });
+  handle('vnSlots', async (id) => {
+    const source = current();
+    await source.vnLoad(id);
+    return source.vnSlots(id);
+  });
+  handle('exportStory', async (id, extra) => {
+    const source = current();
+    // The suggested file name has the names taken out too.
+    const file = `${source.sharePreview('story', id, extra).title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'game'}.owlstory`;
     const pick = await dialog.showSaveDialog(window, { defaultPath: file, filters: gameFiles });
     if (pick.canceled) return false;
-    source.exportStory(id, pick.filePath);
+    source.exportStory(id, pick.filePath, extra);
     return true;
   });
   handle('importStory', async () => {
@@ -208,14 +256,56 @@ app.whenReady().then(() => {
     const name = await target.importVn(pick.filePaths[0], replace);
     return { name, state: target.state };
   });
-  handle('vnStory', (id) => current().vnStory(id));
-  handle('vnExport', async (id) => {
+  handle('vnStory', async (id) => {
     const source = current();
-    const vn = source.state.vns.find((v) => v.id === id);
-    const file = `${(vn ? vn.name : '').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'visual-novel'}.json`;
+    await source.vnLoad(id);
+    const story = source.vnStory(id);
+    source.cartText = null;
+    return story;
+  });
+  handle('cartList', () => current().cartList());
+  handle('insertCart', async () => {
+    const target = current();
+    const pick = await dialog.showOpenDialog(window, { properties: ['openFile'],
+      filters: [{ name: 'Cartridge', extensions: ['owlstory', 'run', 'zip', 'html', 'json'] }, { name: 'All files', extensions: ['*'] }] });
+    if (pick.canceled) return null;
+    const got = await target.insertCart(pick.filePaths[0]);
+    return { ...got, state: target.state };
+  });
+  handle('ejectCart', async (kind, id) => {
+    const target = current();
+    if (!target.ejectNeedsFile(kind, id)) return { state: target.ejectCart(kind, id) };
+    const file = await saveAs(kind === 'vn' ? 'visual-novel' : 'game', kind === 'vn' ? 'json' : 'owlstory', 'Eject cartridge to a file');
+    return file ? { state: target.ejectCart(kind, id, file), file } : null;
+  });
+  handle('forgetCart', (key) => ({ state: current().forgetCart(key) }));
+  handle('vnMade', () => current().vnMade());
+  handle('vnOutline', (id) => current().vnOutline(id));
+  handle('vnNew', (title) => {
+    const target = current();
+    const id = target.vnNew(title);
+    return { id, state: target.state };
+  });
+  handle('vnEdit', async (id, action, args = {}) => {
+    const target = current();
+    // The window never names a file or hands over bytes: a picture is picked here.
+    const { pick, bytes, file, ...given } = args;
+    if (pick) {
+      const chosen = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'Picture', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }] });
+      if (chosen.canceled) return null;
+      given.bytes = fs.readFileSync(chosen.filePaths[0]);
+    }
+    return { result: target.vnEdit(id, action, given), state: target.state };
+  });
+  handle('vnExport', async (id, extra) => {
+    const source = current();
+    await source.shareLoad(id);
+    const file = `${source.sharePreview('vn', id, extra).title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'visual-novel'}.json`;
     const pick = await dialog.showSaveDialog(window, { defaultPath: file, filters: [{ name: 'Visual novel story', extensions: ['json'] }] });
     if (pick.canceled) return false;
-    source.exportVn(id, pick.filePath);
+    await source.shareLoad(id); // again, as anything may have happened while the dialog was open
+    source.exportVn(id, pick.filePath, extra);
+    source.cartText = null;
     return true;
   });
 

@@ -7,6 +7,8 @@
 #include <ctime>
 
 #include "app.hpp"
+#include "carts.hpp"
+#include "i18n.hpp"
 #include "pad.hpp"
 #include "portable.hpp"
 
@@ -74,7 +76,10 @@ void App::sidebar() {
     else leave();
     return;
   }
-  if (ui::button("nav:settings", {10, 682, 164, 30}, "Settings", {true, view == "settings", true, 15, ""})) show("settings");
+  if (ui::button("nav:settings", {10, 682, 164, 30}, "Settings", {true, view == "settings", true, 15, ""})) {
+    if (view != "settings") settingsFrom = section(*this);
+    show("settings");
+  }
 }
 
 void App::turn(int by) {
@@ -82,7 +87,9 @@ void App::turn(int by) {
   for (size_t i = 0; i < order.size(); i++)
     if (section(*this) == order[i].view) {
       std::string to = order[(i + by + order.size()) % order.size()].view;
-      return show(to);
+      show(to);
+      ui::focus("nav:" + to);
+      return;
     }
 }
 
@@ -97,20 +104,20 @@ void App::start() {
   for (int i = page * 5; i < static_cast<int>(shown.size()) && i < page * 5 + 5; i++, y += 76) {
     const std::string id = str(shown[i], "id"), name = str(shown[i], "name");
     ui::round({280, y, 720, 66}, ui::theme.card, 12);
-    ui::text(name, 298, y + 12, 19, ui::theme.text, 300, true);
+    ui::text(name, 298, y + 12, 19, ui::theme.text, 225, true);
     long long when = 0;
     if (shown[i].contains("lastPlayed") && shown[i]["lastPlayed"].is_number()) when = shown[i]["lastPlayed"].get<long long>() / 1000;
     if (when) {
       char text[64] = "";
       time_t t = static_cast<time_t>(when);
       if (tm* local = localtime(&t)) strftime(text, sizeof text, "Last played %Y-%m-%d %H:%M", local);
-      ui::text(text, 298, y + 40, 13, ui::theme.muted, 300);
+      ui::text(text, 298, y + 40, 13, ui::theme.muted, 225);
     }
-    if (ui::button("p:" + id, {620, y + 14, 150, 38}, "Continue", {true, i == 0, false, 17, ""})) {
+    if (ui::button("p:" + id, {534, y + 14, 134, 38}, "Continue", {true, i == 0, false, 17, ""})) {
       attempt([this, id] { enter(js::call("openProfile", id)); });
       return;
     }
-    if (ui::button("h:" + id, {782, y + 14, 90, 38}, "Hide", {true, false, false, 15, ""})) {
+    if (ui::button("hide:" + id, {674, y + 14, 74, 38}, "Hide", {true, false, false, 15, ""})) {
       attempt([this, id, name] {
         js::call("setHidden", id, true);
         changed();
@@ -118,7 +125,18 @@ void App::start() {
       });
       return;
     }
-    if (ui::button("x:" + id, {884, y + 14, 90, 38}, "Delete", {true, false, false, 15, ""}))
+    if (ui::button("away:" + id, {754, y + 14, 140, 38}, "Eject profile", {true, false, false, 15, ""}))
+      sure("Eject the profile \"" + name + "\"? All of it, cards and pictures too, is saved to one file of yours and then leaves the game. Cartridge files are not inside it.\n" + std::string(KEEP_PUT), [this, id, name] {
+        chooseFormat(*this, [this, id, name](bool zip) {
+          attempt([&] {
+            const std::string file = files::fresh(name, zip ? ".zip" : ".owlprofile");
+            const bool kept = js::call("ejectProfile", id, file).get<int>() > 0;
+            say("Ejected to " + file + ". Keep that file." + (kept ? "\nThe damaged save was kept beside it." : ""));
+          });
+          changed();
+        });
+      });
+    if (ui::button("x:" + id, {900, y + 14, 76, 38}, "Delete", {true, false, false, 15, ""}))
       sure("Delete the profile \"" + name + "\" with all its cards, pictures and progress? This cannot be undone.", [this, id] {
         js::call("deleteProfile", id);
         changed();
@@ -132,6 +150,30 @@ void App::start() {
     return;
   }
   ui::centered("A guest game is thrown away when you leave, unless you save it as a profile.", {280, y + 102, 720, 24}, 14, ui::theme.muted);
+  if (ui::button("bring", {390, 660, 250, 40}, "Bring back a profile"))
+    return chooseFile("Bring back a profile", {".owlprofile", ".zip"}, [this](const std::string& file) {
+      attempt([&] {
+        const json name = js::call("bringBackProfile", file);
+        changed();
+        say("Brought back " + name.get<std::string>() + ".");
+      });
+    });
+  if (ui::button("restore", {170, 660, 210, 40}, "Restore a backup"))
+    return chooseFile("Restore a backup", {".json", ".zip"}, [this](const std::string& file) {
+      type("Name the profile for this backup", "", 30, [this, file](const std::string& name) {
+        enter(js::call("createProfile", name));
+        const std::string made = str(profile, "id");
+        if (attempt([&] { state = js::call("restore", file)["state"]; })) {
+          changed();
+          ui::forgetPictures();
+          say("Backup restored.");
+        } else {
+          leave();
+          attempt([&] { js::call("deleteProfile", made); });
+          changed();
+        }
+      });
+    });
 #ifdef __ORBIS__
   // An app that ends itself shows as a crash on the PS4, so the console closes it.
   ui::text("Close with the PS button.", 30, 680, 15, ui::theme.muted);
@@ -142,7 +184,20 @@ void App::start() {
   if (ui::button("settings", {1130, 20, 130, 40}, "Settings")) show("settings");
 }
 
-static void applySettings(const json& s) { ui::setTheme(str(s, "color", "purple"), str(s, "mode") == "light"); }
+// Steam's full screen interface (Game Mode on a Deck) has no use for a window.
+static bool gameMode() {
+  const char* v = std::getenv("SteamGamepadUI");
+  return v && std::string(v) == "1";
+}
+
+static SDL_Window* window;
+
+static void applySettings(const json& s) {
+  ui::setTheme(str(s, "color", "purple"), str(s, "mode") == "light");
+#if !defined(__SWITCH__) && !defined(__ORBIS__)
+  SDL_SetWindowFullscreen(window, flag(s, "fullscreen") || gameMode() ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+#endif
+}
 
 void App::settings() {
   const int x = playing ? 204 : 240;
@@ -177,12 +232,22 @@ void App::settings() {
     change(next);
   }
 #if !defined(__SWITCH__) && !defined(__ORBIS__)
-  if (ui::button("set:full", {x + 262, y, 250, 40}, std::string("Full screen: ") + (flag(now, "fullscreen") ? "Yes" : "No"), {true, false, true, 16, ""})) {
+  if (ui::button("set:full", {x + 262, y, 250, 40}, std::string("Full screen: ") + (flag(now, "fullscreen") || gameMode() ? "Yes" : "No"), {!gameMode(), false, true, 16, ""})) {
     json next = now;
     next["fullscreen"] = !flag(now, "fullscreen");
     change(next);
   }
 #endif
+  std::vector<std::string> codes, names;
+  std::string language;
+  for (const auto& [code, name] : i18n::languages()) {
+    codes.push_back(code), names.push_back(name);
+    if (code == i18n::current()) language = name;
+  }
+  if (ui::button("set:lang", {x + 524, y - 52, 300, 40}, "Language: " + language, {true, false, true, 16, ""}))
+    pick("Language", names, static_cast<int>(std::find(names.begin(), names.end(), language) - names.begin()), [codes](int i) {
+      if (i >= 0 && i < static_cast<int>(codes.size())) i18n::choose(codes[i]);
+    });
   y += 62;
   if (playing) {
     ui::text("Menu order: press an entry to move it up.", x, y, 16, ui::theme.muted);
@@ -233,21 +298,33 @@ void App::settings() {
   if (!hidden) ui::text("Nobody is hidden. Use Hide on the first screen.", x, y, 15, ui::theme.muted);
   ui::text(std::string("Offline Waifu Life ") + VERSION + " (native) · REE Open Source License 2.0", x, 660, 14, ui::theme.muted);
   ui::text("Your profiles are kept in " + files::data, x, 682, 14, ui::theme.muted, 900);
-  if (ui::button("set:back", {1140, 660, 120, 40}, "Back", {true, true, false, 18, ""}) || back()) show(playing ? "swiper" : "start");
+  if (ui::button("set:back", {1140, 660, 120, 40}, "Back", {true, true, false, 18, ""}) || back()) show(playing ? settingsFrom : "start");
 }
 
 void App::draw() {
+  if (namesStale) {
+    const json& profiles = query("profiles");
+    i18n::forget();
+    i18n::protect(state);
+    i18n::protect(profiles);
+    namesStale = false;
+  }
   ui::fill({0, 0, ui::W, ui::H}, ui::theme.bg);
   bool modal = !confirmText.empty() || ui::typing() || !pickOptions.empty();
   // While a question, a list or the keyboard is up, the screen behind it is not drawn,
   // so nothing on it can be pressed.
   ui::begin(in, view + (modal ? "?" + pickTitle + confirmText : ""));
+  if (!modal && !returnFocus.empty()) {
+    ui::focus(returnFocus);
+    returnFocus.clear();
+  }
   // A visual novel has the whole screen to itself.
   const bool immersed = view == "vn" && vnPlaying();
   if (modal) {
     overlay();
   } else {
     const std::string now = view;
+    backUsed = false;
     if (now == "start") start();
     else if (now == "settings") settings();
     else if (now == "cards") cards();
@@ -270,10 +347,17 @@ void App::draw() {
     else if (now == "vn") vn();
     if (playing && view != "start" && !immersed && !vnPlaying()) {
       // B on a main screen goes to the menu.
-      if (in.back && back() && view == now && view == section(*this)) ui::focus("nav:" + view);
+      if (!backUsed && back() && view == now && view == section(*this)) ui::focus("nav:" + view);
       sidebar();
       // While a game is being played the pad stays with it.
-      if ((in.prev || in.next) && !(view == "games" && inMatch())) turn(in.next ? 1 : -1);
+      // Turning the page must not throw away a card that has not been saved.
+      const bool onCard = view == "edit" || (view == "files" && fileFrom == "edit");
+      if (in.prev || in.next) {
+        if (onCard && (draft != draftOpened || !draftPicture.empty()))
+          say("This card is not saved. Save it, or press " + std::string(pad::name(pad::Button::Back)) + " to leave it, before changing page.");
+        else if (!(view == "games" && inMatch()))
+          turn(in.next ? 1 : -1);
+      }
     }
   }
   if (!message.empty() && SDL_GetTicks() < messageUntil) {
@@ -290,6 +374,13 @@ void setFolders(const std::string& data, const std::string& base) {
   files::data = data;
   files::folders = {base + "/card-art", base + "/Downloads"};
   files::exports = base + "/Downloads";
+}
+
+// Where the player can find what they take out of the game. Files are still looked for in the
+// game's own Downloads, where earlier copies wrote them.
+void exportTo(const std::string& dir) {
+  files::exports = dir;
+  files::folders.push_back(dir);
 }
 }
 
@@ -322,6 +413,14 @@ std::string setPaths() {
 #endif
   std::replace(base.begin(), base.end(), '\\', '/');
   setFolders(base, base);
+  if (!env) {
+#ifdef OWL_PORTABLE
+    exportTo(beside + "OfflineWaifuLife-files");
+#else
+    const std::string documents = files::documents();
+    if (!documents.empty()) exportTo(documents + "/Offline Waifu Life");
+#endif
+  }
   if (const char* assets = std::getenv("OWL_ASSETS")) return std::string(assets) + "/";
 #ifdef OWL_PORTABLE
   files::makeDirs(base);
@@ -335,6 +434,8 @@ std::string setPaths() {
   std::string home = std::getenv("HOME") ? std::getenv("HOME") : ".";
   std::string base = env ? env : home + "/.local/share/offline-waifu-life-native";
   setFolders(base, base);
+  const std::string documents = env ? "" : files::documents();
+  if (!documents.empty()) exportTo(documents + "/Offline Waifu Life");
   if (const char* assets = std::getenv("OWL_ASSETS")) return std::string(assets) + "/";
   char* here = SDL_GetBasePath();
   std::string assets = std::string(here ? here : "./") + "assets/";
@@ -370,6 +471,9 @@ int main(int, char**) {
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
   files::makeDirs(files::data + "/profiles");
   for (const auto& dir : files::folders) files::makeDirs(dir);
+#if !defined(__SWITCH__) && !defined(__ORBIS__) && !defined(_WIN32)
+  files::addPlayerFolders(); // after makeDirs: nothing is created in these
+#endif
   App app;
   app.logFile = fopen((files::data + "/owl-log.txt").c_str(), "w");
   app.note("start %s", VERSION);
@@ -380,13 +484,12 @@ int main(int, char**) {
     app.note("SDL: %s", SDL_GetError());
     return 1;
   }
-  SDL_Window* window;
   SDL_Renderer* renderer;
 #ifdef __ORBIS__
   window = SDL_CreateWindow("Offline Waifu Life", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 1920, 1080, 0);
   renderer = window ? SDL_CreateSoftwareRenderer(SDL_GetWindowSurface(window)) : nullptr;
 #else
-  window = SDL_CreateWindow("Offline Waifu Life", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ui::W, ui::H, SDL_WINDOW_SHOWN);
+  window = SDL_CreateWindow("Offline Waifu Life", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ui::W, ui::H, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
   renderer = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : nullptr;
   if (window && !renderer) renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
 #endif
@@ -403,6 +506,8 @@ int main(int, char**) {
     app.note("no fonts in %s", assets.c_str());
     return 1;
   }
+  ui::playerFont(files::data + "/font.ttf");
+  i18n::init(assets, files::data);
   pad::init();
 
   std::string fatal;
@@ -445,8 +550,10 @@ int main(int, char**) {
     app.say(fatal);
   }
   Button heldButton = Button::None;
+  std::vector<Button> down; // directions still pressed, newest last
   Uint32 repeatAt = 0;
   bool firstFrame = true;
+  bool keysTyped = false; // the name is being typed on a real keyboard
   int redraw = 3;
   Uint32 drawnAt = 0;
   // A test can play the game from a script, one input a line.
@@ -460,13 +567,26 @@ int main(int, char**) {
     ui::Input in;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-      redraw = 3; // anything that happens is shown
+      // Anything that happens is shown, but a resting stick's wobble is nothing: a real push lands in `in` below.
+      if (e.type != SDL_CONTROLLERAXISMOTION && e.type != SDL_JOYAXISMOTION) redraw = 3;
       Button released = Button::None;
       Button b = pad::event(e, released);
-      if (released != Button::None) heldButton = Button::None;
+      // A centred hat lets go of every direction.
+      if (e.type == SDL_JOYDEVICEREMOVED || (released != Button::None && e.type == SDL_JOYHATMOTION)) {
+        down.clear();
+        heldButton = Button::None;
+      } else if (released != Button::None) {
+        down.erase(std::remove(down.begin(), down.end(), released), down.end());
+        if (released == heldButton) { // go back to one still held
+          heldButton = down.empty() ? Button::None : down.back();
+          repeatAt = SDL_GetTicks() + 400;
+        }
+      }
       if (e.type == SDL_QUIT) app.running = false;
+      // An overlay or another window has the player's eyes: the blocks wait.
+      else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) app.stackPaused = true;
       else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.which != SDL_TOUCH_MOUSEID) {
-        pad::usingKeyboard();
+        // The on-screen names stay as they are: a Steam Deck trackpad is a mouse too.
         in.tapped = true;
         in.x = e.button.x;
         in.y = e.button.y;
@@ -476,10 +596,15 @@ int main(int, char**) {
         in.y = static_cast<int>(e.tfinger.y * ui::H);
       } else if (e.type == SDL_TEXTINPUT && ui::typing()) {
         ui::typeChar(e.text.text);
+        keysTyped = true;
       } else if (e.type == SDL_KEYDOWN) {
         SDL_Keycode k = e.key.keysym.sym;
         pad::usingKeyboard();
-        if (ui::typing() && k == SDLK_BACKSPACE) ui::eraseChar();
+        // A key held down does not press the same action again.
+        const bool again = e.key.repeat && k != SDLK_UP && k != SDLK_DOWN && k != SDLK_LEFT && k != SDLK_RIGHT && k != SDLK_BACKSPACE;
+        if (again) {
+        } else if (ui::typing() && k == SDLK_BACKSPACE) ui::eraseChar(), keysTyped = true;
+        else if (ui::typing() && keysTyped && (k == SDLK_RETURN || k == SDLK_KP_ENTER)) in.pause = true; // OK
         else if (!ui::typing() && k == SDLK_SPACE) in.alt = true;
         else if (!ui::typing() && k == SDLK_p) in.pause = true;
         else if (!ui::typing() && k == SDLK_TAB) in.extra = true;
@@ -488,9 +613,13 @@ int main(int, char**) {
                  : k == SDLK_PAGEDOWN ? Button::Next : Button::None;
       }
       if (b != Button::None) {
+        // After moving round the drawn keyboard, Enter presses the key chosen there.
+        if (b == Button::Up || b == Button::Down || b == Button::Left || b == Button::Right) keysTyped = false;
         apply(in, b);
         app.note("button %d on %s", static_cast<int>(b), ui::focused().c_str());
         if (e.type != SDL_KEYDOWN && (b == Button::Up || b == Button::Down || b == Button::Left || b == Button::Right)) {
+          down.erase(std::remove(down.begin(), down.end(), b), down.end());
+          down.push_back(b);
           heldButton = b;
           repeatAt = SDL_GetTicks() + 400;
         }
@@ -510,6 +639,7 @@ int main(int, char**) {
         sscanf(s.c_str() + 4, "%d %d", &in.x, &in.y);
       } else if (s.rfind("type ", 0) == 0) {
         ui::typeChar(s.c_str() + 5);
+        keysTyped = true;
       } else if (s.rfind("shot ", 0) == 0) {
         SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, ui::W, ui::H, 32, SDL_PIXELFORMAT_ARGB8888);
         app.in = in;
@@ -528,6 +658,8 @@ int main(int, char**) {
           if (s == names[i]) apply(in, static_cast<Button>(i));
       }
     }
+    // Enter confirms only straight after typing: Steam's desktop layout sends it for pad A.
+    if (!ui::typing() || in.tapped) keysTyped = false;
     // Nothing is drawn while nothing changes, which spares the battery and the processor.
     if (in.dx || in.dy || in.extra || in.alt || in.pause || in.accept || in.back || in.prev || in.next || in.tapped || ui::loading() || app.moving_things() || script) redraw = 3;
     if (redraw <= 0 && SDL_GetTicks() - drawnAt < 500) {

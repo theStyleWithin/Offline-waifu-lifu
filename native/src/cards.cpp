@@ -3,6 +3,7 @@
 #include <cstdlib>
 
 #include "app.hpp"
+#include "carts.hpp"
 
 static std::vector<std::string> names(const json& list, const char* key = "name") {
   std::vector<std::string> out;
@@ -46,7 +47,7 @@ void App::folderBar(const std::string& area, std::string& open, int y) {
 }
 
 void App::importCards() {
-  chooseFile("Import cards", {".owlcards"}, [this](const std::string& file) {
+  chooseFile("Import cards", {".owlcards", ".zip"}, [this](const std::string& file) {
     attempt([&] {
       json got = js::call("importCards", file);
       state = got["state"];
@@ -61,12 +62,14 @@ void App::importCards() {
 }
 
 void App::exportCards(const json& ids) {
-  attempt([&] {
-    std::string file = files::fresh("my-cards", ".owlcards");
-    json sent = js::call("exportCards", file, ids);
-    choosing = false;
-    ticked.clear();
-    say("Exported " + sent.dump() + " cards to " + file);
+  chooseFormat(*this, [this, ids](bool zip) {
+    attempt([&] {
+      std::string file = files::fresh("my-cards", zip ? ".zip" : ".owlcards");
+      json sent = js::call("exportCards", file, ids);
+      choosing = false;
+      ticked.clear();
+      say("Exported " + sent.dump() + " cards to " + file + ". Copy it to a stick or card to share.");
+    });
   });
 }
 
@@ -91,12 +94,14 @@ void App::send(const std::string& cardId, bool move) {
          if (i) return go({{"id", ids[i]}});
          type("Name the new profile", "", 30, [go](const std::string& v) { go({{"name", v}}); });
        });
+  overlayFocus = "pick:cancel"; // the first profile would take the card at one press
 }
 
 void App::cards() {
   heading("Card Maker");
   if (ui::button("add", {204, 56, 150, 38}, "Create card", {true, true, false, 17, ""})) {
     draft = {{"name", ""}, {"artist", ""}, {"rarity", "Common"}, {"element", "None"}, {"trait", "Strong"}, {"nature", "Bashful"}, {"tags", ""}, {"series", ""}};
+    draftOpened = draft;
     draftPicture.clear();
     return show("edit");
   }
@@ -153,7 +158,7 @@ void App::cards() {
         moving.clear();
       }
     } else {
-      draft = *c;
+      draft = draftOpened = *c;
       draftPicture.clear();
       return show("edit");
     }
@@ -172,7 +177,10 @@ void App::edit() {
   else if (!str(draft, "art").empty()) ui::picture(artPath(str(draft, "art")), inside, true, soft);
   else ui::centered("No picture yet", frame, 18, ui::theme.muted);
   if (ui::button("pic", {204, 470, 300, 38}, "Choose picture"))
-    return chooseFile("Choose a picture", {".png", ".jpg", ".jpeg", ".gif", ".webp"}, [this](const std::string& file) { draftPicture = file; });
+    return chooseFile("Choose a picture", {".png", ".jpg", ".jpeg", ".gif", ".webp"}, [this](const std::string& file) {
+      draftPicture = file;
+      returnFocus = str(draft, "name").empty() ? "f:name" : "pic";
+    });
 
   int y = 62;
   auto label = [&](const char* text) { ui::text(text, 526, y + 8, 16, ui::theme.text); };
@@ -260,7 +268,7 @@ void App::edit() {
 
 void App::files() {
   if (heading(fileTitle, true)) return show(fileFrom);
-  auto found = files::list(fileEndings);
+  auto found = fileDeep ? fileFound : files::list(fileEndings); // the deep look is done once
   const bool pictures = !fileEndings.empty() && fileEndings.front() == ".png";
   const int per = pictures ? 10 : 10, total = static_cast<int>(found.size());
   pager(total, per);
@@ -270,6 +278,7 @@ void App::files() {
     ui::text("Nothing found. Put your files (" + endings.substr(1) + ") in:", 204, 70, 18, ui::theme.muted);
     int y = 100;
     for (const auto& f : files::folders) ui::text(f, 204, y, 18, ui::theme.gold), y += 26;
+    ui::text("Copy a file into one of these and it appears here. On a Steam Deck, use Desktop Mode to copy it.", 204, y + 10, 16, ui::theme.muted, 1060);
   }
   for (int i = page * per; i < total && i < page * per + per; i++) {
     int k = i - page * per;
@@ -281,7 +290,7 @@ void App::files() {
       if (ui::focused() == id) ui::round({r.x - 4, r.y - 4, r.w + 8, r.h + 8}, ui::rgb(0xffd978), 17);
       ui::box(r, ui::theme.card, ui::theme.border, 14, 2);
       ui::picture(found[i], {r.x + 3, r.y + 3, r.w - 6, 252}, true);
-      ui::text(files::baseName(found[i]), r.x + 10, r.y + 262, 14, ui::theme.text, r.w - 20);
+      ui::text(fileDeep ? files::shortName(found[i]) : files::baseName(found[i]), r.x + 10, r.y + 262, 14, ui::theme.text, r.w - 20);
     } else {
       hit = ui::button("f:" + found[i], {204, 62 + k * 54, 900, 44}, files::baseName(found[i]), {true, false, true, 17, ""});
     }
@@ -298,15 +307,29 @@ void App::files() {
 
 void App::backup() {
   heading("Backup");
-  int y = ui::wrapped("Your game stays on this device. A backup is one file with your progress and pictures.", 204, 60, 900, 17, ui::theme.muted) + 8;
+  int y = ui::wrapped("Your game stays on this device. A backup is one file with your progress and pictures. Cartridge files are not inside it.", 204, 60, 900, 17, ui::theme.muted) + 4;
+  y = ui::wrapped(KEEP_PUT, 204, y, 900, 15, ui::theme.gold) + 8;
   if (ui::button("b:save", {204, y, 230, 42}, "Save a backup", {true, true, false, 17, ""}))
-    attempt([this] {
-      std::string file = files::fresh("waifu-life-backup", ".json");
-      js::call("backup", file);
-      say("Backup saved to " + file);
+    chooseFormat(*this, [this](bool zip) {
+      attempt([&] {
+        std::string file = files::fresh("waifu-life-backup", zip ? ".zip" : ".json");
+        const json away = js::call("backup", file);
+        say("Backup saved to " + file + (away.empty() ? "" : ". Not in it, as their pictures were not found: " + std::to_string(away.size())));
+      });
     });
+  const json& away = query("missingArt");
+  if (!away.empty() && ui::button("b:find", {688, y, 330, 42}, "Find missing pictures (" + std::to_string(away.size()) + ")"))
+    return chooseFile("Find " + away[0].get<std::string>(), {".png", ".jpg", ".jpeg", ".gif", ".webp"}, [this](const std::string& file) {
+      attempt([&] {
+        const json got = js::call("findArt", file);
+        state = got["state"];
+        changed();
+        ui::forgetPictures();
+        say("Found " + std::to_string(num(got, "found")) + ". Still missing: " + std::to_string(num(got, "left")) + ".");
+      });
+    }, true);
   if (ui::button("b:restore", {446, y, 230, 42}, "Restore a backup"))
-    return chooseFile("Restore a backup", {".json"}, [this](const std::string& file) {
+    return chooseFile("Restore a backup", {".json", ".zip"}, [this](const std::string& file) {
       sure("Replace your current game with this backup?", [this, file] {
         json got = js::call("restore", file);
         state = got["state"];

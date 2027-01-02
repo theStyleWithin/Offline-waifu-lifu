@@ -1,4 +1,5 @@
 #include "js.hpp"
+#include "links.hpp"
 #include "compat.hpp"
 #include <dirent.h>
 #include <unistd.h>
@@ -8,6 +9,7 @@
 #include <ctime>
 #include <map>
 #include <memory>
+#include <new>
 #include <random>
 #include <stdexcept>
 #include <vector>
@@ -74,6 +76,8 @@ HOST(hIsDir) {
   struct stat s;
   return JS_NewBool(ctx, stat(textOf(argv[0]).c_str(), &s) == 0 && S_ISDIR(s.st_mode));
 }
+// 0 nothing there, 1 a folder, 2 a file, 3 a link.
+HOST(hKind) { return JS_NewInt32(ctx, static_cast<int>(kindOf(textOf(argv[0])))); }
 HOST(hSize) {
   struct stat s;
   std::string p = textOf(argv[0]);
@@ -93,6 +97,12 @@ HOST(hReadFile) {
   fseek(f, 0, SEEK_END);
   long n = ftell(f);
   fseek(f, 0, SEEK_SET);
+  // Whole files read here are saves, backups and visual novels. The engine cannot hold a text of
+  // 1 GiB or more anyway, so nothing that could have been used is turned away.
+  if (n >= 1l << 30) {
+    fclose(f);
+    return fail("That file is too big to be used.");
+  }
   std::vector<unsigned char> data(n > 0 ? n : 0);
   bool ok = data.empty() || fread(data.data(), 1, data.size(), f) == data.size();
   fclose(f);
@@ -134,20 +144,20 @@ HOST(hCopy) {
   ok = fclose(out) == 0 && ok;
   return ok ? JS_UNDEFINED : fileError(to);
 }
-static void removeAll(const std::string& p) {
-  if (DIR* d = opendir(p.c_str())) {
-    std::vector<std::string> names;
-    while (dirent* e = readdir(d))
-      if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..")) names.push_back(e->d_name);
-    closedir(d);
-    for (const auto& n : names) removeAll(p + "/" + n);
-    rmdir(p.c_str());
-  } else {
-    std::remove(p.c_str());
-  }
+HOST(hFlush) {
+  const std::string p = textOf(argv[0]);
+  return flushToDisk(p) ? JS_UNDEFINED : fileError(p);
+}
+HOST(hCreate) {
+  const std::string p = textOf(argv[0]);
+  return createNew(p) ? JS_UNDEFINED : fileError(p);
+}
+HOST(hRmdir) {
+  const std::string p = textOf(argv[0]);
+  return removeEmpty(p) ? JS_UNDEFINED : fileError(p);
 }
 HOST(hRemove) {
-  removeAll(textOf(argv[0]));
+  removeTree(textOf(argv[0]));
   return JS_UNDEFINED;
 }
 HOST(hReaddir) {
@@ -237,8 +247,10 @@ HOST(hGzipOpen) {
   gz->file = fopen(p.c_str(), "rb");
   if (!gz->file) return fileError(p);
   fseek(gz->file, static_cast<long>(numberOf(argv[1])), SEEK_SET);
-  unsigned char head[10];
-  if (fread(head, 1, 10, gz->file) != 10 || head[0] != 0x1f || head[1] != 0x8b || head[2] != 8) return fail("No visual novel was found in that file.");
+  unsigned char head[10] = {0x1f, 0x8b, 8, 0};
+  // Raw: the packed data of a zip entry, with no gzip header.
+  if (!(argc > 2 && JS_ToBool(ctx, argv[2])) && fread(head, 1, 10, gz->file) != 10) return fail("No visual novel was found in that file.");
+  if ( head[0] != 0x1f || head[1] != 0x8b || head[2] != 8) return fail("No visual novel was found in that file.");
   if (head[3] & 4) {
     int lo = fgetc(gz->file), hi = fgetc(gz->file);
     fseek(gz->file, lo + hi * 256, SEEK_CUR);
@@ -280,17 +292,46 @@ HOST(hGzipClose) {
   gzips.erase(static_cast<int>(numberOf(argv[0])));
   return JS_UNDEFINED;
 }
-HOST(hInflateRaw) {
-  size_t n = 0, got = 0;
-  unsigned char* data = bytesOf(argv, n);
-  void* out = tinfl_decompress_mem_to_heap(data, n, &got, 0);
-  if (!out || got > 210u * 1024 * 1024) {
-    mz_free(out);
-    return fail("No visual novel was found in that file.");
+// Unpacks in 32 KiB pieces and gives up at the cap, so a zip bomb is never unpacked whole.
+static int keepInflated(const void* piece, int length, void* into) {
+  auto& out = *static_cast<std::vector<unsigned char>*>(into);
+  if (out.size() + length > 210u * 1024 * 1024) return 0;
+  try {
+    out.insert(out.end(), static_cast<const unsigned char*>(piece), static_cast<const unsigned char*>(piece) + length);
+  } catch (const std::bad_alloc&) {
+    return 0; // an exception must not pass through the C code that calls this
   }
-  JSValue result = buffer(out, got);
-  mz_free(out);
-  return result;
+  return 1;
+}
+HOST(hInflateRaw) {
+  size_t n = 0;
+  unsigned char* data = bytesOf(argv, n);
+  std::vector<unsigned char> out;
+  if (!data || !tinfl_decompress_mem_to_callback(data, &n, keepInflated, &out, 0)) return fail("No visual novel was found in that file.");
+  return buffer(out.data(), out.size());
+}
+// Packs one piece, ending on a full flush, so that pieces can be written one after another.
+HOST(hDeflateRaw) {
+  size_t n = 0;
+  unsigned char* data = bytesOf(argv, n);
+  mz_stream s{};
+  if (!data || mz_deflateInit2(&s, 6, MZ_DEFLATED, -MZ_DEFAULT_WINDOW_BITS, 9, MZ_DEFAULT_STRATEGY) != MZ_OK) return fail("Out of memory.");
+  std::vector<unsigned char> out(mz_deflateBound(&s, n) + 64);
+  s.next_in = data;
+  s.avail_in = static_cast<unsigned>(n);
+  s.next_out = out.data();
+  s.avail_out = static_cast<unsigned>(out.size());
+  const int r = mz_deflate(&s, MZ_FULL_FLUSH);
+  const size_t made = out.size() - s.avail_out;
+  mz_deflateEnd(&s);
+  if (r != MZ_OK || s.avail_in) return fail("Could not pack the file.");
+  return buffer(out.data(), made);
+}
+HOST(hCrc32) {
+  size_t n = 0;
+  unsigned char* data = bytesOf(argv, n);
+  const auto seed = static_cast<mz_ulong>(numberOf(argv[3]));
+  return JS_NewInt64(ctx, static_cast<int64_t>(data && n ? mz_crc32(seed, data, n) : seed));
 }
 
 static std::string exceptionText() {
@@ -309,11 +350,11 @@ void start(const std::string& rules, const std::string& tmpDir) {
   JS_SetMaxStackSize(runtime, 512 * 1024);
   ctx = JS_NewContext(runtime);
   static const struct { const char* name; JSCFunction* fn; int args; } functions[] = {
-      {"exists", hExists, 1}, {"isDir", hIsDir, 1}, {"size", hSize, 1}, {"mkdir", hMkdir, 1}, {"readFile", hReadFile, 1},
+      {"exists", hExists, 1}, {"isDir", hIsDir, 1}, {"kind", hKind, 1}, {"flush", hFlush, 1}, {"create", hCreate, 1}, {"rmdir", hRmdir, 1}, {"size", hSize, 1}, {"mkdir", hMkdir, 1}, {"readFile", hReadFile, 1},
       {"writeFile", hWriteFile, 5}, {"rename", hRename, 2}, {"copy", hCopy, 2}, {"remove", hRemove, 1}, {"readdir", hReaddir, 1},
       {"open", hOpen, 1}, {"read", hRead, 5}, {"close", hClose, 1}, {"decode", hDecode, 3}, {"encode", hEncode, 1},
       {"toBase64", hToBase64, 3}, {"fromBase64", hFromBase64, 1}, {"random", hRandom, 1}, {"tmpdir", hTmpdir, 0},
-      {"gzipOpen", hGzipOpen, 2}, {"gzipRead", hGzipRead, 1}, {"gzipClose", hGzipClose, 1}, {"inflateRaw", hInflateRaw, 3}};
+      {"gzipOpen", hGzipOpen, 3}, {"deflateRaw", hDeflateRaw, 3}, {"crc32", hCrc32, 4}, {"gzipRead", hGzipRead, 1}, {"gzipClose", hGzipClose, 1}, {"inflateRaw", hInflateRaw, 3}};
   JSValue global = JS_GetGlobalObject(ctx), host = JS_NewObject(ctx);
   for (const auto& f : functions) JS_SetPropertyStr(ctx, host, f.name, JS_NewCFunction(ctx, f.fn, f.name, f.args));
   JS_SetPropertyStr(ctx, global, "__host", host);

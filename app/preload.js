@@ -1,5 +1,5 @@
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 async function call(channel, ...args) {
   const reply = await ipcRenderer.invoke(channel, ...args);
@@ -22,14 +22,32 @@ contextBridge.exposeInMainWorld('game', {
   setBlurred: (id, blurred) => call('setBlurred', id, blurred),
   save: () => call('save'),
   sendCard: (cardId, target, move) => call('sendCard', cardId, target, move),
-  act: (action, args) => call('act', action, args),
+  // `file` is one the player chose. Only here is it turned into a path; the page cannot name one.
+  act: (action, args, file) => {
+    const { picked, ...given } = args || {};
+    return call('act', action, file ? { ...given, picked: webUtils.getPathForFile(file) } : given);
+  },
+  missingArt: () => call('missingArt'),
+  findArt: () => call('findArt'),
   backup: () => call('backup'),
+  ejectProfile: (id) => call('ejectProfile', id),
+  bringBackProfile: () => call('bringBackProfile'),
   restore: () => call('restore'),
   exportCards: (ids) => call('exportCards', ids),
   importCards: () => call('importCards'),
-  exportStory: (id) => call('exportStory', id),
+  exportStory: (id, extra) => call('exportStory', id, extra),
+  sharePreview: (kind, id, extra) => call('sharePreview', kind, id, extra),
+  vnSlots: (id) => call('vnSlots', id),
   importStory: () => call('importStory'),
   vnImport: (replace) => call('vnImport', replace),
   vnStory: (id) => call('vnStory', id),
-  vnExport: (id) => call('vnExport', id),
+  cartList: () => call('cartList'),
+  insertCart: () => call('insertCart'),
+  ejectCart: (kind, id) => call('ejectCart', kind, id),
+  forgetCart: (key) => call('forgetCart', key),
+  vnExport: (id, extra) => call('vnExport', id, extra),
+  vnMade: () => call('vnMade'),
+  vnNew: (title) => call('vnNew', title),
+  vnOutline: (id) => call('vnOutline', id),
+  vnEdit: (id, action, args) => call('vnEdit', id, action, args),
 });

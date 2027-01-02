@@ -22,8 +22,10 @@ void App::games() {
     act("gameStart", {{"kind", kind}, {"characterId", who}});
   };
 
+  static std::string seated; // the board the cursor has been put on
   // ---- Choosing who to play with, and what ----
   if (!match.is_object()) {
+    seated.clear();
     heading("Games");
     const json ids = query("collection", json{{"sort", "bond"}});
     if (ids.empty()) {
@@ -89,7 +91,10 @@ void App::games() {
       if (!c) continue;
       SDL_Rect r{204 + (k % 6) * 178, y + (k / 6) * 232, 168, 222};
       moving = opponent;
-      if (tile("opp:" + id, r, *c, str(*c, "name") + " · " + std::to_string(num(*ch, "bond")) + " \xe2\x99\xa5")) opponent = id, page = 0;
+      if (tile("opp:" + id, r, *c, str(*c, "name") + " · " + std::to_string(num(*ch, "bond")) + " \xe2\x99\xa5")) {
+        opponent = id, page = 0;
+        if (!kinds.empty()) returnFocus = "play:" + str(kinds[0], "id");
+      }
       moving.clear();
     }
     return;
@@ -162,11 +167,22 @@ void App::games() {
   }
 
   const json moves = query("gameMoves");
+  // A new board of checkers starts the cursor on a piece of yours that can move.
+  if (!over.empty()) seated.clear();
+  else if ((kind == "checkers" || kind == "chinese") && !moves.empty() && (seated != kind + who || ui::focused().empty())) {
+    seated = kind + who;
+    ui::focus((kind == "checkers" ? "s:" : "h:") + std::to_string(num(moves[0], "from")));
+  }
   auto move = [this](const json& m) {
     held = nullptr;
     act("gameMove", {{"move", m}});
   };
-  if (over.empty() && back() && !held.is_null()) held = nullptr;
+  if (over.empty() && !held.is_null() && back()) held = nullptr;
+  // A new board takes the choice from the button that opened it.
+  if ((kind == "chess" || kind == "checkers") && over.empty() && moves.is_array() && !moves.empty()) {
+    const std::string at = ui::focused();
+    if (at.empty() || at == "again" || at.compare(0, 5, "play:") == 0) ui::focus("s:" + std::to_string(num(moves[0], "from")));
+  }
   const json& last = list(match, "last");
   auto moved = [&](int i) { return std::find(last.begin(), last.end(), i) != last.end(); };
 
@@ -382,7 +398,8 @@ void App::games() {
         return;
       }
     }
-    ui::text("Press a card, then where it goes. Press it twice for its foundation. You win once every card is face up.", left, 694, 14, ui::theme.muted, 770);
+    ui::text("Press a card, then where it goes. Press it twice for its foundation. You win once every card is face up. " +
+                 std::string(pad::name(pad::Button::Alt)) + " draws.", left, 694, 14, ui::theme.muted, 770);
     return;
   }
 
@@ -397,7 +414,10 @@ void App::games() {
     if (in.dy < 0 || in.accept) does("turn");
     if (in.dy > 0) does("down");
     if (in.alt) does("drop");
-    if (in.back || in.pause) stackPaused = true;
+    if (back() || in.pause) {
+      stackPaused = true;
+      ui::focus("stock"); // so that A resumes
+    }
     ui::take();
     const Uint32 now = SDL_GetTicks();
     const int passed = std::min<Uint32>(100, now - stackAt);
@@ -463,8 +483,9 @@ void App::games() {
       attempt([&] { stack = js::call("stackDo", presses[i][0]); });
     }
   const std::string help = pad::style() == pad::Style::Keyboard
-                               ? "Arrows move, up turns, Space drops, P pauses."
+                               ? "Arrows move, up turns, Space drops, P pauses and resumes."
                                : "Left and right move, " + std::string(pad::name(pad::Button::Accept)) + " or up turns, " + pad::name(pad::Button::Alt) +
-                                     " drops, " + pad::name(pad::Button::Back) + " pauses.";
+                                     " drops, " + pad::name(pad::Button::Back) + " or " + pad::name(pad::Button::Start) +
+                                     " pauses, " + pad::name(pad::Button::Alt) + " or " + pad::name(pad::Button::Start) + " resumes.";
   ui::wrapped(help + " Rows with hearts score more.", 204, 640, 236, 12, ui::theme.muted);
 }
