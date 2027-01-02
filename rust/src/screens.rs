@@ -13,7 +13,6 @@ const MENU: [(&str, &str); 15] = [
     ("trader", "Trader"),
     ("town", "Town"),
     ("story", "Story"),
-    ("vn", "Visual Novel"),
     ("hotel", "Hotel"),
     ("games", "Games"),
     ("battle", "Battle"),
