@@ -3,11 +3,41 @@
 Every file offered for download can be checked before you run it. These are the scans done so far, on
 [VirusTotal](https://www.virustotal.com), which runs a file past many antivirus engines at once.
 
-## The next build
+## Candidate for the next build (not released)
 
-Code is being changed for the next build: a visual novel editor, ejecting, zip backups, languages and fixes.
-**None of it has been scanned.** The results below are only for the exact files listed, by SHA-256. New files
-will be scanned and added here.
+These files are being tested and **cannot be downloaded from this project yet**. Scanned 2027-01-01 and 02 (UTC).
+
+| File | For | Engines that flagged it | SHA-256 |
+|---|---|---|---|
+| `OfflineWaifuLife-0.4-candidate-x86_64.AppImage` | Linux | 0 of 63 | [`f6f37e3a8560ea838c2804d52c5dfcce84c301592749789c69275719a333417a`](https://www.virustotal.com/gui/file/f6f37e3a8560ea838c2804d52c5dfcce84c301592749789c69275719a333417a) |
+| `OfflineWaifuLifeNative.nro` | Switch | 0 of 62 | [`9de78cb0c4856b487a5da7a3b9f881d5be7d60a7abc30347f56a8c7ec609329e`](https://www.virustotal.com/gui/file/9de78cb0c4856b487a5da7a3b9f881d5be7d60a7abc30347f56a8c7ec609329e) |
+| `ps4-candidate.zip` | PS4 | 0 of 64 | [`9c7da87a55a6ef3dab7e0c4cb5443e14f037e143dfe6d3266763b52d755052ea`](https://www.virustotal.com/gui/file/9c7da87a55a6ef3dab7e0c4cb5443e14f037e143dfe6d3266763b52d755052ea) |
+| `OfflineWaifuLife-native-0.4-portable-x64.exe` | Windows, portable | **1 of 70** | [`78742b7aee6c6aa50b389183008ad05100bbc400b2e7c52a4d480f0ad2040880`](https://www.virustotal.com/gui/file/78742b7aee6c6aa50b389183008ad05100bbc400b2e7c52a4d480f0ad2040880) |
+| `OfflineWaifuLife-native-0.4-setup-x64.exe` | Windows, installer | **3 of 69** | [`8ef1a6f27dd5be6af06451d68c912bd5995096c9cc38eda47af10db0407fd8bd`](https://www.virustotal.com/gui/file/8ef1a6f27dd5be6af06451d68c912bd5995096c9cc38eda47af10db0407fd8bd) |
+
+The PS4 zip holds `IV0000-OWLN00001_00-OFFLINEWAIFULIFE.pkg`
+(`e9b7815dc5d2d2731808b5e891a8a63e215fb2780704b10b619838ac09484462`), which was not scanned on its own.
+
+### The Windows flags
+
+| File | Engine | What it reported |
+|---|---|---|
+| Installer | Microsoft | `Trojan:Win32/Wacatac.C!ml` |
+| Installer | Trapmine | `Malicious.high.ml.score` |
+| Installer | SecureAge | `Malicious` |
+| Portable | SecureAge | `Malicious` |
+
+What was checked afterwards:
+
+- The installer was unpacked. The program and pictures inside are the same as the build's.
+- A fresh build from the same source gave Windows programs that differ from the scanned ones only in the
+  build time and the file checksum that depends on it.
+- The programs link to no networking library, and the game's own code does not open a connection or start
+  another program.
+
+`ml` means a machine-learning guess, and new programs without a signature are often flagged by one. A false
+alarm is the likely explanation, but it is **not confirmed**, and the checks above cannot rule out a problem
+in the compiler or the libraries used.
 
 ## Scan results: C++ 0.4
 
