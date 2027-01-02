@@ -7,8 +7,7 @@ Every file offered for download can be checked before you run it. These are the 
 
 Scanned 2027-01-02. These are the builds for [release 0.4.1](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/v0.4.1), which adds a resizable window and a pick
 list fix. **Every desktop file is flagged.** Microsoft's flags are `Wacatac.B!ml`, a
-machine-learning guess. False alarms are likely, but this is **not confirmed**. Ideas for fixing this are in
-[CLEANLINESS.md](CLEANLINESS.md).
+machine-learning guess. False alarms are likely, but this is **not confirmed**.
 
 | File | Flagged by | SHA-256 |
 |---|---|---|
