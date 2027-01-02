@@ -13,12 +13,14 @@ const sources = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: t
 });
 const LOG = /\b(note|console\.\w+|SDL_Log\w*)\b!?\s*\(|owl-log|writeln!\(\s*log|fprintf\(\s*logFile/;
 const INPUT = /button|\bkey|focus|typed|keycode|scancode|\btap|mouse|finger/i;
+// A message built somewhere else cannot be checked here, so note() is given it in place.
+const HIDDEN = /\bnote\(\s*&?[a-z_.]+\s*\)/;
 
 test('nothing the player presses is written to a log', () => {
   const found = [];
   for (const file of ['native/src', 'native/js', 'rust/src', 'app', 'ui', 'src'].flatMap(sources)) {
     fs.readFileSync(path.join(root, file), 'utf8').split('\n').forEach((line, i) => {
-      if (LOG.test(line) && INPUT.test(line)) found.push(`${file}:${i + 1}: ${line.trim()}`);
+      if (HIDDEN.test(line) || (LOG.test(line) && INPUT.test(line))) found.push(`${file}:${i + 1}: ${line.trim()}`);
     });
   }
   assert.deepStrictEqual(found, []);
