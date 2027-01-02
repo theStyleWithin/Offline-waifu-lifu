@@ -22,6 +22,23 @@ machine-learning guess. False alarms are likely, but this is **not confirmed**.
 
 The Rust AppImage had no flags before this rebuild and one after it.
 
+## Narrowing tests: which part draws the flag?
+
+2027-01-02. Pieces of the Rust 0.4.1 Linux build scanned on their own, and an empty window built and packaged the
+same way with no game in it. The flag on both pieces is Microsoft's `Trojan:Script/Wacatac.B!ml`.
+
+| What was scanned | Flagged by | SHA-256 |
+|---|---|---|
+| Empty window, Windows `.exe` | 0 of 70 | [`5b688373a1b405cef564fdbf4c56dfe89b3b308c9766aa64385885f85d4e1f23`](https://www.virustotal.com/gui/file/5b688373a1b405cef564fdbf4c56dfe89b3b308c9766aa64385885f85d4e1f23) |
+| Empty window, AppImage | 0 of 65 | [`b1b7294618516eb004d175101290007803f1ed74e7f380556975f56aa5b4f1ea`](https://www.virustotal.com/gui/file/b1b7294618516eb004d175101290007803f1ed74e7f380556975f56aa5b4f1ea) |
+| Rust game program alone (Linux) | **1 of 65** (Microsoft) | [`811fc8bbded1f4be99082b6c4f4e09c026fc42d312266be1172c51cd622162b9`](https://www.virustotal.com/gui/file/811fc8bbded1f4be99082b6c4f4e09c026fc42d312266be1172c51cd622162b9) |
+| `rules.js` alone, the whole script | **1 of 62** (Microsoft) | [`625933a62fd6addadabdf497af6d779625845003213bc6627e91ab758d56952f`](https://www.virustotal.com/gui/file/625933a62fd6addadabdf497af6d779625845003213bc6627e91ab758d56952f) |
+| `rules.js`, first half | 0 of 62 | [`61ffe77aa0d875b2efc08439d6c05b2c1ca20b63c4c35c8f20e8787ef92c8ef7`](https://www.virustotal.com/gui/file/61ffe77aa0d875b2efc08439d6c05b2c1ca20b63c4c35c8f20e8787ef92c8ef7) |
+| `rules.js`, second half | 0 of 62 | [`0c07230b46cf84de866d15f7b63e513397a6cf1505a2aa86438b64822d3dea61`](https://www.virustotal.com/gui/file/0c07230b46cf84de866d15f7b63e513397a6cf1505a2aa86438b64822d3dea61) |
+
+What this shows: the empty window was not flagged, while the game program and the script were each flagged on
+their own. Neither half of the script was flagged, so these tests did **not** find one part that sets it off.
+
 ## Rust 0.4 builds (experimental)
 
 Scanned 2027-01-02. The same game rebuilt in Rust. These files are on [the release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0).
