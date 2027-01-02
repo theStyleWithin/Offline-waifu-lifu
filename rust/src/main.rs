@@ -4,16 +4,24 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
+mod audio;
 mod cards;
+mod carts;
 mod files;
+mod games;
 mod i18n;
 mod js;
 mod pad;
 mod people;
+mod play;
 mod screens;
+mod story;
 #[cfg(test)]
 mod tests;
+mod town;
 mod ui;
+mod vn;
+mod vnedit;
 
 use app::{App, VERSION};
 use files::Places;
@@ -232,7 +240,7 @@ fn run() -> Result<(), String> {
             let mut key = false;
             match e {
                 Event::Quit { .. } => app.running = false,
-                Event::Window { win_event: WindowEvent::FocusLost, .. } => {}
+                Event::Window { win_event: WindowEvent::FocusLost, .. } => app.games.paused = true,
                 // The on-screen names stay as they are: a Steam Deck trackpad is a mouse too.
                 Event::MouseButtonDown { which, x, y, .. } if which != u32::MAX => {
                     input.tapped = true;
@@ -353,7 +361,7 @@ fn run() -> Result<(), String> {
             || input.prev
             || input.next
             || input.tapped;
-        if acted || app.ui.loading() || script.is_some() {
+        if acted || app.ui.loading() || app.moving_things() || script.is_some() {
             redraw = 3;
         }
         if redraw <= 0 && app.ticks() - drawn_at < 500 {
@@ -371,6 +379,8 @@ fn run() -> Result<(), String> {
         }
     }
     app.note("quit");
+    app.stack_stop();
+    app.vn_stop();
     if app.playing {
         app.leave();
     }

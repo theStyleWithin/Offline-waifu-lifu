@@ -242,8 +242,8 @@ pub struct Ui {
     extra: Option<FontVec>,              // a player's own font, for other scripts
     glyphs: HashMap<(char, i32), Glyph>, // the sign of the size says bold
     emoji: HashMap<char, Option<Texture>>,
-    #[allow(dead_code)] // the town and homes draw with these; not ported yet
     sprites: HashMap<String, Option<Texture>>,
+    wheels: HashMap<String, (String, Texture)>, // what each was made from
     pub theme: Theme,
     pub i18n: I18n,
     pub pads: Pads,
@@ -394,6 +394,7 @@ impl Ui {
             glyphs: HashMap::new(),
             emoji: HashMap::new(),
             sprites: HashMap::new(),
+            wheels: HashMap::new(),
             theme: Theme::new("purple", false),
             i18n,
             pads,
@@ -561,6 +562,11 @@ impl Ui {
         self.raw_width(&shown, size, false)
     }
 
+    pub fn width_of(&mut self, s: &str, size: i32, bold: bool) -> i32 {
+        let shown = self.i18n.tr(s);
+        self.raw_width(&shown, size, bold)
+    }
+
     /// `max` is the room there is, or 0 for any.
     pub fn text(&mut self, s: &str, x: i32, y: i32, size: i32, c: Color, max: i32) {
         self.text_as(s, x, y, size, c, max, false);
@@ -583,7 +589,15 @@ impl Ui {
     }
 
     /// Words wrapped to a width; answers with where the next line would go.
-    pub fn wrapped(&mut self, s: &str, x: i32, mut y: i32, w: i32, size: i32, c: Color) -> i32 {
+    pub fn wrapped(&mut self, s: &str, x: i32, y: i32, w: i32, size: i32, c: Color) -> i32 {
+        self.wrapped_as(s, x, y, w, size, c, false)
+    }
+    pub fn wrapped_bold(&mut self, s: &str, x: i32, y: i32, w: i32, size: i32, c: Color) -> i32 {
+        self.wrapped_as(s, x, y, w, size, c, true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn wrapped_as(&mut self, s: &str, x: i32, mut y: i32, w: i32, size: i32, c: Color, bold: bool) -> i32 {
         let size = legible(size);
         let whole = self.i18n.tr(s);
         let (mut line, mut word) = (String::new(), String::new());
@@ -592,8 +606,8 @@ impl Ui {
             () => {
                 if !word.is_empty() {
                     let longer = if line.is_empty() { word.clone() } else { format!("{line}{}{word}", if space { " " } else { "" }) };
-                    if !line.is_empty() && self.raw_width(&longer, size, false) > w {
-                        self.raw(&line, x, y, size, c, w, false);
+                    if !line.is_empty() && self.raw_width(&longer, size, bold) > w {
+                        self.raw(&line, x, y, size, c, w, bold);
                         y += size + 6;
                         line = word.clone();
                     } else {
@@ -609,7 +623,7 @@ impl Ui {
                 space = true;
             } else if ch == '\n' {
                 fit!();
-                self.raw(&line, x, y, size, c, w, false);
+                self.raw(&line, x, y, size, c, w, bold);
                 y += size + 6;
                 line.clear();
                 space = false;
@@ -626,7 +640,7 @@ impl Ui {
         if line.is_empty() {
             return y;
         }
-        self.raw(&line, x, y, size, c, w, false);
+        self.raw(&line, x, y, size, c, w, bold);
         y + size + 6
     }
 
@@ -638,6 +652,39 @@ impl Ui {
     pub fn focused(&self) -> &str {
         &self.held
     }
+    /// Drawn on the last frame.
+    pub fn shown(&self, id: &str) -> bool {
+        self.last.iter().any(|i| i.id == id)
+    }
+    /// The screen has moved the choice itself this frame.
+    pub fn stay(&mut self) {
+        self.moved = true;
+    }
+    /// The screen has used the pad itself: nothing else reacts to it.
+    pub fn take(&mut self) {
+        self.input.accept = false;
+        self.moved = true;
+    }
+    /// A tap inside `at`, for things that work out for themselves what was touched.
+    pub fn take_tap(&mut self, at: R) -> Option<(i32, i32)> {
+        if !self.input.tapped || self.keys.open || !at.has(self.input.x, self.input.y) {
+            return None;
+        }
+        self.input.tapped = false;
+        Some((self.input.x, self.input.y))
+    }
+    /// The ring round the chosen thing, drawn on top.
+    pub fn outline(&mut self, id: &str, at: R) {
+        if self.held != id {
+            return;
+        }
+        let ring = rgb(0xffd978);
+        self.fill(r(at.x - 4, at.y - 4, at.w + 8, 4), ring);
+        self.fill(r(at.x - 4, at.y + at.h, at.w + 8, 4), ring);
+        self.fill(r(at.x - 4, at.y, 4, at.h), ring);
+        self.fill(r(at.x + at.w, at.y, 4, at.h), ring);
+    }
+
     /// A picture is still waiting to be read.
     pub fn loading(&self) -> bool {
         self.waiting
@@ -703,6 +750,11 @@ impl Ui {
     /// A button, as the desktop game draws them. True on the frame it is chosen. `id` names it, so
     /// the choice stays put between frames.
     pub fn button(&mut self, id: &str, at: R, label: &str, style: Look) -> bool {
+        self.icon_button(id, at, label, style, "")
+    }
+
+    /// A button with one of the game's own pictures beside the words.
+    pub fn icon_button(&mut self, id: &str, at: R, label: &str, style: Look, icon: &str) -> bool {
         let pressed = self.area(id, at, style.enabled);
         if self.held == id && style.enabled {
             self.round(at.grow(3), rgb(0xffd978), 11);
@@ -725,12 +777,18 @@ impl Ui {
         }
         self.boxed(at, inside, border, 8, 1);
         // A centred label may run closer to the edges than a left one, so narrow buttons keep their whole word.
-        let room = at.w - if style.left { 14 } else { 6 };
+        let pic = if icon.is_empty() { 0 } else { style.size + 6 };
+        let beside = style.left || pic != 0;
+        let room = at.w - if beside { 14 } else { 6 };
         let mut size = legible(style.size);
-        let shown = self.fitted(label, &mut size, room, false);
-        let w = self.raw_width(&shown, size, false).min(if style.left { at.w - 16 } else { room });
-        let x = if style.left { at.x + 10 } else { at.x + (at.w - w) / 2 };
-        self.raw(&shown, x, at.y + (at.h - size) / 2, size, ink, room, false);
+        let shown = self.fitted(label, &mut size, room - pic, false);
+        let w = self.raw_width(&shown, size, false).min(if beside { at.w - 16 - pic } else { room });
+        let x = if style.left { at.x + 10 } else { at.x + (at.w - w - pic) / 2 };
+        if pic != 0 {
+            let side = style.size + 4;
+            self.sprite(icon, r(x, at.y + (at.h - side) / 2, side, side), if style.enabled { 255 } else { 110 });
+        }
+        self.raw(&shown, x + pic, at.y + (at.h - size) / 2, size, ink, room - pic, false);
         pressed
     }
 
@@ -802,6 +860,15 @@ impl Ui {
 
     /// A player's picture.
     pub fn picture(&mut self, file: &str, at: R, cover: bool, blur: bool) {
+        self.picture_shaded(file, at, cover, blur, 255);
+    }
+
+    /// None until it has been read.
+    pub fn picture_size(&self, file: &str) -> Option<(i32, i32)> {
+        self.pictures.iter().find(|p| p.file == file && p.tex.is_some()).map(|p| (p.w, p.h))
+    }
+
+    pub fn picture_shaded(&mut self, file: &str, at: R, cover: bool, blur: bool, shade: u8) {
         let face = at.w.max(at.h) <= 96;
         let found = self.pictures.iter().position(|p| p.file == file && (!p.face || face));
         match found {
@@ -870,7 +937,8 @@ impl Ui {
             }
             return;
         }
-        let tex = p.tex.as_ref().unwrap();
+        let tex = p.tex.as_mut().unwrap();
+        tex.set_color_mod(shade, shade, shade);
         let (wide, tall) = (at.w as f32 / p.w as f32, at.h as f32 / p.h as f32);
         let scale = if cover { wide.max(tall) } else { wide.min(tall) };
         if cover {
@@ -887,8 +955,51 @@ impl Ui {
         }
     }
 
+    /// A wheel of slices (in degrees, clockwise from the top), turned by `turn` degrees.
+    pub fn pie(&mut self, key: &str, at: R, widths: &[f64], colors: &[Color], turn: f64) {
+        let side = at.w.min(at.h);
+        if side <= 0 || widths.is_empty() || colors.is_empty() {
+            return;
+        }
+        let made = format!("{side}:{turn}:{widths:?}");
+        if self.wheels.get(key).is_none_or(|w| w.0 != made) {
+            let mut px = vec![0u8; (side * side * 4) as usize];
+            let half = side as f64 / 2.0;
+            for y in 0..side {
+                for x in 0..side {
+                    let (dx, dy) = (x as f64 + 0.5 - half, y as f64 + 0.5 - half);
+                    let far = (dx * dx + dy * dy).sqrt();
+                    if far > half {
+                        continue;
+                    }
+                    let angle = (dx.atan2(-dy).to_degrees() - turn).rem_euclid(360.0);
+                    let (mut i, mut end) = (0, 0.0);
+                    while i + 1 < widths.len() {
+                        end += widths[i];
+                        if angle < end {
+                            break;
+                        }
+                        i += 1;
+                    }
+                    let c = colors[i % colors.len()];
+                    let alpha = if far > half - 1.0 { ((half - far) * 255.0) as u32 } else { 255 };
+                    let v = alpha << 24 | (c.r as u32) << 16 | (c.g as u32) << 8 | c.b as u32;
+                    let from = ((y * side + x) * 4) as usize;
+                    px[from..from + 4].copy_from_slice(&v.to_ne_bytes());
+                }
+            }
+            if let Some((_, old)) = self.wheels.remove(key) {
+                destroy(Some(old));
+            }
+            let Some(tex) = texture(&self.maker, PixelFormatEnum::ARGB8888, side as u32, side as u32, &px) else { return };
+            self.wheels.insert(key.into(), (made, tex));
+        }
+        if let (Some((_, tex)), Some(to)) = (self.wheels.get(key), r(at.x, at.y, side, side).sdl()) {
+            let _ = self.canvas.copy(tex, None, to);
+        }
+    }
+
     /// One of the game's own pictures.
-    #[allow(dead_code)]
     pub fn sprite(&mut self, name: &str, at: R, alpha: u8) {
         if !self.sprites.contains_key(name) {
             let loaded = load(&self.maker, &format!("{}{name}.png", self.assets), 512).map(|t| t.0);

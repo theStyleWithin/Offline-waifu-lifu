@@ -38,12 +38,19 @@ pub fn flag(j: &Value, key: &str) -> bool {
 pub fn arr<'a>(j: &'a Value, key: &str) -> &'a [Value] {
     j.get(key).and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
+/// "+3", "-1".
+pub fn plus(n: i32) -> String {
+    format!("{}{n}", if n >= 0 { "+" } else { "" })
+}
 pub fn by_id<'a>(list: &'a [Value], id: &str) -> Option<&'a Value> {
     list.iter().find(|x| text_of(x, "id") == id)
 }
 /// "#rrggbb" as a number.
 pub fn hex_color(text: &str) -> u32 {
-    text.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok()).unwrap_or(0x9aa3ad)
+    hex_color_or(text, 0x9aa3ad)
+}
+pub fn hex_color_or(text: &str, otherwise: u32) -> u32 {
+    text.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok()).unwrap_or(otherwise)
 }
 
 pub struct App {
@@ -108,6 +115,15 @@ pub struct App {
     pub character_folder: String,
     pub tab: String,
 
+    // Screens with a good deal of their own to remember.
+    pub battle_stage: i32,
+    pub wheel: crate::play::Wheels,
+    pub town: crate::town::Town,
+    pub games: crate::games::Games,
+    pub story: crate::story::Story,
+    pub vn: crate::vn::Vn,
+    pub vn_edit: crate::vnedit::Edit,
+
     clock: Instant,
     pub log: Option<std::fs::File>,
 }
@@ -168,6 +184,13 @@ impl App {
             hotel_filters: no_filters("level"),
             character_folder: String::new(),
             tab: "food".into(),
+            battle_stage: 0,
+            wheel: Default::default(),
+            town: Default::default(),
+            games: Default::default(),
+            story: Default::default(),
+            vn: Default::default(),
+            vn_edit: Default::default(),
             clock,
             log: None,
         }
@@ -295,6 +318,11 @@ impl App {
         self.filters = no_filters("my order");
         self.hotel_filters = no_filters("level");
         self.tab = "food".into();
+        self.battle_stage = 0;
+        self.town = Default::default();
+        self.story = Default::default();
+        self.vn_edit = Default::default();
+        self.games = Default::default();
         let place = &self.state["place"];
         self.viewing = text_of(place, "viewing").into();
         self.view = place.get("view").and_then(Value::as_str).unwrap_or("swiper").into();
@@ -316,6 +344,9 @@ impl App {
     }
 
     pub fn leave(&mut self) {
+        self.stack_stop();
+        self.vn_stop();
+        self.games.held = Value::Null;
         self.attempt(|a| a.js.call("leave", json!([])).map(drop));
         self.playing = false;
         self.state = Rc::default();
@@ -326,6 +357,11 @@ impl App {
     }
 
     pub fn show(&mut self, name: &str) {
+        self.stack_stop();
+        self.vn_stop();
+        self.games.held = Value::Null;
+        self.town.watching = false;
+        self.town.walking = false;
         self.view = name.into();
         self.page = 0;
         self.message.clear();
@@ -403,6 +439,15 @@ impl App {
                 }
             },
         );
+    }
+
+    /// Something on screen is changing by itself, so it has to be drawn again.
+    pub fn moving_things(&self) -> bool {
+        !self.wheel.spinning.is_empty()
+            || self.town.walking
+            || (self.town.watching && self.ticks() - self.town.watched_at > 3500)
+            || (!self.games.paused && self.view == "games")
+            || self.vn_moving()
     }
 
     // ---- Looking things up ----

@@ -396,19 +396,17 @@ impl App {
                 "party" => self.party(),
                 "items" => self.items(),
                 "trader" => self.trader(),
-                _ => {
-                    self.heading("Not ported yet", false);
-                    self.ui.text(
-                        "This screen is not in the Rust version yet. The C++ version has it, and uses the same saves.",
-                        204,
-                        60,
-                        18,
-                        t.muted,
-                        0,
-                    );
-                }
+                "town" => self.town(),
+                "battle" => self.battle(),
+                "quests" => self.quests(),
+                "wheels" => self.wheels(),
+                "games" => self.games(),
+                "story" => self.story(),
+                "vn" => self.vn(),
+                _ => {}
             }
-            if self.playing && self.view != "start" {
+            // A story being read has the whole screen.
+            if self.playing && self.view != "start" && !self.vn_playing() {
                 // B on a main screen goes to the menu.
                 if !self.back_used && self.back() && self.view == now && self.view == self.section() {
                     let to = format!("nav:{}", self.view);
@@ -417,7 +415,8 @@ impl App {
                 self.sidebar();
                 // Turning the page must not throw away a card that has not been saved.
                 let on_card = self.view == "edit" || (self.view == "files" && self.file_from == "edit");
-                if self.ui.input.prev || self.ui.input.next {
+                // During a match the shoulder buttons are the game's.
+                if (self.ui.input.prev || self.ui.input.next) && !(self.view == "games" && self.in_match()) {
                     if on_card && (self.draft != self.draft_opened || !self.draft_picture.is_empty()) {
                         let back = self.ui.pads.name(crate::pad::Button::Back);
                         self.say(format!("This card is not saved. Save it, or press {back} to leave it, before changing page."));
