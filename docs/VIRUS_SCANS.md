@@ -3,6 +3,27 @@
 Every file offered for download can be checked before you run it. These are the scans done so far, on
 [VirusTotal](https://www.virustotal.com), which runs a file past many antivirus engines at once.
 
+## Rust 0.4 builds (not released)
+
+Scanned 2027-01-02. The same game rebuilt in Rust. These files cannot be downloaded from this project yet.
+
+| File | Engines that flagged it | SHA-256 |
+|---|---|---|
+| `OfflineWaifuLife-rust-0.4-x86_64.AppImage` | 0 of 64 | [`9e765ea51d4bb68149d39438a3840340d74373effb710fb980c58378bc10c922`](https://www.virustotal.com/gui/file/9e765ea51d4bb68149d39438a3840340d74373effb710fb980c58378bc10c922) |
+| `OfflineWaifuLife-rust-0.4-setup-x64.exe` | **1 of 69** | [`17de17078f69b77ed0b68730a67c164ae09c1c55f3b7031239e9d7f1a89f1920`](https://www.virustotal.com/gui/file/17de17078f69b77ed0b68730a67c164ae09c1c55f3b7031239e9d7f1a89f1920) |
+| `OfflineWaifuLife-rust-0.4-portable-x64.exe` | **3 of 70** | [`81a8f95ecce9bf8b594e5ef3e93ac1a8f66588e3c036be4a7b96dd27a3f4b391`](https://www.virustotal.com/gui/file/81a8f95ecce9bf8b594e5ef3e93ac1a8f66588e3c036be4a7b96dd27a3f4b391) |
+
+| File | Engine | What it reported |
+|---|---|---|
+| Installer | Trapmine | `Malicious.high.ml.score` |
+| Portable | Microsoft | `Trojan:Win32/Wacatac.B!ml` |
+| Portable | SecureAge | `Malicious` |
+| Portable | Skyhigh (SWG) | `BehavesLike.Win64.Dropper.rh` |
+
+The portable program carries its pictures, fonts and rules inside itself and writes them to a folder beside it
+when it starts. That may be what the "dropper" label means, but it has **not been tested**. A false alarm is
+likely for these flags, and it is not confirmed.
+
 ## C++ 0.4 as released
 
 Built and scanned 2027-01-02 (UTC). These are the files on [the release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0).
