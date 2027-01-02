@@ -4,20 +4,22 @@ The C++ version in `../native` rebuilt in Rust. The screens are Rust; the rules 
 the same JavaScript (`../src`, `../app`, `../native/js`), run unchanged by QuickJS, so saves and shared
 files work across versions. The data folder is the same as the C++ version's.
 
-Not a release. Linux only so far.
+Not a release. Linux and Windows; checked on Linux and under Wine, not on a real Windows PC.
 
     ./build.sh pc        # needs Rust and SDL2; the program is out/pc/offline-waifu-life
+    ./build.sh windows   # setup and portable .exe in out/windows; see build.sh for what it needs
     cargo test
     tests/compare.sh ../native/out/pc out/pc /tmp/owl-compare    # same script, both builds, screenshots compared
     VIEW=tour sh tests/compare.sh ...          # Town, Quests, Wheels, Battle, Story, Visual Novel, Games
     RICH=1 VIEW=tour2 sh tests/compare.sh ...  # fights, homes, cartridges, every game
     tests/exchange.sh ../native/out/pc out/pc /tmp/owl-exchange  # backups, card files and cartridges, both ways
 
-**Screens ported:** all of the C++ ones. **Not yet:** Windows, Switch and PS4 builds.
+**Screens ported:** all of the C++ ones. **Not yet:** Switch and PS4 builds.
+
+The Windows setup installs as "Offline Waifu Life Rust", beside the C++ one. Both use the same data
+folder, and the portable .exe the same folders beside itself, so saves carry over.
 
 Differences from the C++ build:
-- Pick lists highlight the current choice. The C++ `App::chooser` takes a position in a moved-from
-  list, so it can highlight the wrong row; that was not copied.
 - WAV sounds must be PCM or float; the C++ build also reads ADPCM, a-law and mu-law.
 - Sound has only been run against SDL's dummy driver.
 

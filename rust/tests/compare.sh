@@ -26,5 +26,5 @@ for side in cpp rust; do
   if [ $side = cpp ]; then P=$CPP; else P=$RUST; fi
   run "$P" "$W/data" "$W/view-$side.script" > "$W/$side.out"
 done
-diff "$W/cpp.out" "$W/rust.out" && echo "same screen, choice and message at every step"
+diff --strip-trailing-cr "$W/cpp.out" "$W/rust.out" && echo "same screen, choice and message at every step"
 python3 "$HERE/diff.py" "$W/cpp" "$W/rust" "$W/sheet"
