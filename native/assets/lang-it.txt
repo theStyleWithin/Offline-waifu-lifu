@@ -924,6 +924,7 @@ That choice is gone. = Quella scelta non c'è più.
 That character is gone. = Quel personaggio non c'è più.
 The editor does not know how to do that. = L'editor non sa farlo.
 No visual novel was found in that file. = Nessuna visual novel in quel file.
+That file could not be unpacked. = Impossibile decomprimere quel file.
 That file is too big. = Il file è troppo grande.
 This visual novel would be over {1}, the most that can be kept. Use fewer or smaller pictures and sounds. = La novel supererebbe {1}, il massimo. Usa meno immagini e suoni, o più piccoli.
 The copy would be over {1} and could not be imported. Leave some pictures or sounds out. = La copia supererebbe {1} e non si potrebbe importare. Escludi immagini o suoni.
