@@ -67,6 +67,8 @@ function keepFocus(draw) {
 // Puts down whatever is picked up, or closes the menu.
 function cancel() {
   closeMenu();
+  // From a plot's list, back to the map.
+  if (document.activeElement?.closest('#view .panel')) document.querySelector('#view .plot.chosen')?.focus();
   if (session && view === 'games' && gamesUi.picked.length) {
     gamesUi.picked = [];
     render();
@@ -133,7 +135,12 @@ function padPress() {
     node.selectedIndex = (node.selectedIndex + 1) % node.options.length;
     node.dispatchEvent(new Event('input', { bubbles: true }));
     node.dispatchEvent(new Event('change', { bubbles: true }));
-  } else node.click();
+  // Plots and room spots are drawings, which have no click() of their own.
+  } else {
+    node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    // What can be done with a plot is listed away from the map, too far to walk to.
+    if (node.classList.contains('plot')) document.querySelector('#view .panel :is(button, select):not(:disabled)')?.focus();
+  }
 }
 
 function padDo(name) {
@@ -165,6 +172,8 @@ let polling = false;
 function poll(now) {
   const pads = [...navigator.getGamepads()].filter(Boolean);
   if (!pads.length) { polling = false; due.clear(); return; }
+  // Asked for first, so that one press going wrong cannot stop the pad being read.
+  requestAnimationFrame(poll);
   const held = new Set(pads.flatMap((p) => [...padHeld(p)]));
   for (const name of [...due.keys()]) if (!held.has(name)) due.delete(name);
   for (const name of held) {
@@ -175,7 +184,6 @@ function poll(now) {
   // The right stick scrolls.
   const tilt = pads[0].mapping === 'standard' ? pads[0].axes[3] : 0;
   if (Math.abs(tilt) > 0.3) document.querySelector('main').scrollTop += tilt * 14;
-  requestAnimationFrame(poll);
 }
 
 window.addEventListener('gamepadconnected', () => {
