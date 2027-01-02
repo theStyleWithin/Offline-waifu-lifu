@@ -1,6 +1,6 @@
 # Offline Waifu Life
 
-**An offline gacha game with no money in it.** Make your own characters, collect them, build a town and battle.
+**An offline gacha alternative: collect your own character cards and keep their stories alive in a custom RPG.**
 
 A card collecting game that runs on your own computer. No account, no internet
 connection, no shop that takes money. It ships with no cards and no art: you
@@ -30,7 +30,7 @@ and the browser made it heavy to download and set up. The C++ version has no bro
 nothing has run on a real Windows computer, Switch, PS4 or Steam Deck, except that version 0.1 ran on a real
 Switch. Some antivirus scanners flag its Linux and Windows files; see
 [the scan results](docs/VIRUS_SCANS.md) before downloading. Version 3.1.0 remains the one to rely on.
-Video in visual novels does not play yet. The source for the 0.4 files is [here](https://github.com/theStyleWithin/Offline-waifu-lifu/tree/50e359166f26090f1e160cea7ff35e4b0089da54); the `native/` folder
+The visual novel has since been dropped from the C++ and Rust versions. The source for the 0.4 files is [here](https://github.com/theStyleWithin/Offline-waifu-lifu/tree/50e359166f26090f1e160cea7ff35e4b0089da54); the `native/` folder
 in the main branch still holds an earlier version.
 
 **Your game.** On Linux and Windows, the C++ version copies your profiles over the first time it starts and leaves
@@ -46,12 +46,10 @@ with friends.
 
 ## New in C++ 0.4
 
-- **A visual novel editor** in the game: scenes, lines, choices, your own pictures, test play. Sudo Make
-  Art exports still import and play.
-- **Export, import and eject** for story games and visual novels. Eject takes one out of the game into a file
+- **Export, import and eject** for story games. Eject takes one out of the game into a file
   of your own, with your progress kept.
-- **Sharing without your characters.** Story games travel as script, dialogue and maps. Visual novels
-  travel as script, plus only the pictures and sounds you tick. Names become "Unknown character".
+- **Sharing without your characters.** Story games travel as script, dialogue and maps. Names become
+  "Unknown character".
 - **Stand-ins** for anything a friend has not filled in, so skipping setup never blocks a story.
 - **Eject profile** and a **zip** option for ejects and backups (no password).
 - **Art is remembered, not copied**, for card and story pictures. A moved file shows a stand-in until you
@@ -62,8 +60,7 @@ with friends.
 
 **Known limits**
 
-- Check the export preview before sharing. The game cannot recognise nicknames it was not told about,
-  an edited copy of character art, or an unmarked voice clip.
+- Check the export preview before sharing. The game cannot recognise nicknames it was not told about.
 - Japanese and similar scripts show as boxes unless you add your own font file.
 
 **Helping with the antivirus flags:** if you want to dig into what is tripping them up,
@@ -74,7 +71,7 @@ How this is being tested, and how AI agents are used to make it: [`docs/TESTING.
 ## See it before you download it
 
 A tour of the C++ version, 0.4. These are pictures the game itself drew on Linux; other systems use
-the same screens, though button names follow your controller.
+the same screens, though button names follow your controller. Some close-ups leave out the side menu.
 
 ### Cards and collecting
 
@@ -97,15 +94,6 @@ Sample cards with a placeholder picture; in your game the art is your own.
 
 <table>
 <tr><td width="50%"><img src="docs/screenshots/story-editor.png" alt="Writing a map card"><br><sub>Writing a map card</sub></td><td width="50%"><img src="docs/screenshots/story-battle.png" alt="A story battle"><br><sub>A story battle</sub></td></tr>
-</table>
-
-### Visual novels
-
-A short test novel made with Sudo Make Visual Novel and imported into the game.
-
-<table>
-<tr><td width="50%"><img src="docs/screenshots/novel-title.png" alt="Title screen"><br><sub>Title screen</sub></td><td width="50%"><img src="docs/screenshots/novel-line.png" alt="A scene"><br><sub>A scene</sub></td></tr>
-<tr><td width="50%"><img src="docs/screenshots/novel-choice.png" alt="A choice"><br><sub>A choice</sub></td></tr>
 </table>
 
 ### Mini games
@@ -201,13 +189,6 @@ My Party.
 A story can have several maps joined by doors, treasure to pick up, cards that
 stay locked until you carry an item or have visited someone, and an ending.
 
-**Visual Novel** plays what you make with
-[Sudo Make Visual Novel](https://github.com/theStyleWithin/sudo-make-art).
-Import its Linux `.run` or Windows `.zip` export (nothing in it is run); each
-gets its own slot, saves as you read, and can be updated or exported again as
-one `.json` story file. The player is taken from Sudo Make Visual Novel, under
-its own licence, which is kept at the top of those files.
-
 In the Card Maker, the eye on a card blurs its art everywhere in the game.
 
 In the Swiper you can skip a card without deciding, and use the arrows to go
@@ -227,7 +208,7 @@ In the Card Maker, **Copy** puts a card in another profile and keeps it here.
   that place later. Play with the mouse (click or drag), the keyboard
   (arrows, Enter, Esc) or a game controller, which also works on every screen:
   direction pad to move, A to press, B to back out, shoulder buttons to change
-  screen. While a mini game, story or visual novel is being played, the
+  screen. While a mini game or story is being played, the
   pad stays with it until you leave.
 - **Menu**: drag the buttons down the side into any order you like. **Settings** sits
   at the bottom, and behind the cog wheel on the first screen.
