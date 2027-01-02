@@ -175,7 +175,8 @@ function keepScratch(folder, name, data) {
 }
 
 // The files a save speaks of. Art the game makes is always named this way.
-const OUR_ART = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(png|jpg|jpeg|gif|webp)$/;
+// A new picture's name, or one laid out from a story file (Store.placeArt).
+const OUR_ART = /^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|c-[0-9]+-[0-9a-f]+-[0-9]+)\.(png|jpg|jpeg|gif|webp)$/;
 function namedBy(state) {
   return [...core.artNames(state).filter((name) => OUR_ART.test(name)).map((name) => `art/${name}`),
     ...state.vns.filter((v) => !v.cart).flatMap((v) => [`vn/${v.id}.json`, `vn/${v.id}.json.bak`])];

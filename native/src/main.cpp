@@ -375,6 +375,13 @@ void setFolders(const std::string& data, const std::string& base) {
   files::folders = {base + "/card-art", base + "/Downloads"};
   files::exports = base + "/Downloads";
 }
+
+// Where the player can find what they take out of the game. Files are still looked for in the
+// game's own Downloads, where earlier copies wrote them.
+void exportTo(const std::string& dir) {
+  files::exports = dir;
+  files::folders.push_back(dir);
+}
 }
 
 namespace {
@@ -406,6 +413,14 @@ std::string setPaths() {
 #endif
   std::replace(base.begin(), base.end(), '\\', '/');
   setFolders(base, base);
+  if (!env) {
+#ifdef OWL_PORTABLE
+    exportTo(beside + "OfflineWaifuLife-files");
+#else
+    const std::string documents = files::documents();
+    if (!documents.empty()) exportTo(documents + "/Offline Waifu Life");
+#endif
+  }
   if (const char* assets = std::getenv("OWL_ASSETS")) return std::string(assets) + "/";
 #ifdef OWL_PORTABLE
   files::makeDirs(base);
@@ -419,6 +434,8 @@ std::string setPaths() {
   std::string home = std::getenv("HOME") ? std::getenv("HOME") : ".";
   std::string base = env ? env : home + "/.local/share/offline-waifu-life-native";
   setFolders(base, base);
+  const std::string documents = env ? "" : files::documents();
+  if (!documents.empty()) exportTo(documents + "/Offline Waifu Life");
   if (const char* assets = std::getenv("OWL_ASSETS")) return std::string(assets) + "/";
   char* here = SDL_GetBasePath();
   std::string assets = std::string(here ? here : "./") + "assets/";

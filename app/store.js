@@ -363,6 +363,29 @@ class Store {
     return name;
   }
 
+  // The pictures a cartridge carries, laid out under names that belong to that file. A tile
+  // whose picture is not in the file only says that it had one.
+  placeArt(game, art, key) {
+    const named = new Map();
+    const place = (old) => {
+      if (!named.has(old)) {
+        const data = Buffer.from(String(Object.hasOwn(art, old) ? art[old] : ''), 'base64');
+        const type = data.length <= MAX_ART_BYTES && imageType(data);
+        const name = type ? `c-${key}-${named.size}.${type}` : '';
+        if (name && !fs.existsSync(path.join(this.artDir, name))) Safe.write(this.dir, `art/${name}`, data);
+        named.set(old, name);
+      }
+      return named.get(old);
+    };
+    const tiles = game.tiles.map((tile) => {
+      if (!tile || !tile.art) return tile;
+      const { art: old, ...rest } = tile;
+      const name = place(String(old));
+      return name ? { ...rest, art: name } : { ...rest, wantsPicture: true };
+    });
+    return { ...game, tiles };
+  }
+
   // The file a picture is read from: our copy if there is one, else where the player keeps it.
   artPath(name) {
     if (!core.ART_NAME.test(name)) return null;
@@ -568,7 +591,11 @@ class Store {
       const file = card.art && this.artPath(card.art);
       if (file && fs.existsSync(file)) art.push(fs.readFileSync(file).toString('base64'));
     }
-    for (const { id } of this.state.vns) {
+    for (const { id, cart } of this.state.vns) {
+      if (cart && this.cartArt && this.cartArt.has(cart)) {
+        art.push(...this.cartArt.get(cart));
+        continue;
+      }
       let story;
       try {
         story = this.vnFileStory(id);

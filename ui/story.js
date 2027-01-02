@@ -398,8 +398,8 @@ function storyLibrary() {
     if (story.cart && !story.done) actions.splice(0, actions.length, actions[1]);
     actions.push(button('Heroes', () => showHeroes(story.id)));
     if (Story.rolesIn(story).length) actions.push(button('Cast', () => { openStory(story.id, 'cast'); render(); }));
-    if (!story.cart) actions.push(button('Export', () => openShare('story', story.id)));
-    if (story.cart || story.done) actions.push(ejectCartridgeButton('story', story.id, story.title, !!story.cart));
+    actions.push(button('Export', () => openShare('story', story.id)),
+      ejectCartridgeButton('story', story.id, story.title, !!story.cart));
     return el('article', { className: 'game' },
       el('div', {}, el('strong', { textContent: story.title }),
         el('small', { textContent: `${story.done ? 'Finished' : 'In development'} · ${cards} ${cards === 1 ? 'card' : 'cards'}` })),

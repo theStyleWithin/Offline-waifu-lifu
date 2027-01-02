@@ -2248,3 +2248,86 @@ test('power lost during a save leaves no half-removed profile behind', () => {
     assert.ok(!fs.existsSync(store.file) && !fs.existsSync(`${store.file}.bak`));
   }
 });
+
+test('Export and Eject work for cartridges and for stories written here', async () => {
+  const store = new Store(tmp());
+  const dir = tmp();
+  add(store, { name: 'Nova', age: 30 });
+
+  const mine = store.vnNew('Written');
+  store.vnEdit(mine, 'lineAdd', { scene: 0, text: 'Nova waves.' });
+  const out = path.join(dir, 'mine.json');
+  store.ejectCart('vn', mine, out);
+  assert.deepStrictEqual([store.state.vns, store.cartList().length], [[], 1]);
+  // Inserted again it is the writer's own once more, and can be built on.
+  await store.insertCart(out);
+  const slot = store.state.vns[0].id;
+  assert.deepStrictEqual([store.vnMade(), store.cartList()], [[slot], []]);
+  store.vnEdit(slot, 'lineAdd', { scene: 0, text: 'More.' });
+  await store.shareLoad(slot);
+  store.exportVn(slot, path.join(dir, 'shared.json'));
+  assert.ok(!fs.readFileSync(path.join(dir, 'shared.json'), 'utf8').includes('Nova'));
+  // The ejected file can still be imported to go on building.
+  await store.importVn(out);
+  assert.strictEqual(store.vnMade().length, 2);
+
+  // Another cartridge's character pictures are known before anything is shared.
+  const src = 'data:image/png;base64,iVBORw0KGgo=';
+  const novel = (name, chars) => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, JSON.stringify({ app: 'sudo-make-vn', kind: 'vn', v: 1, name, start: 's', chars, images: { i: { name: 'i', src } }, sounds: {}, vars: [],
+      scenes: [{ id: 's', name: 's', steps: [{ t: 'bg', img: 'i' }] }] }));
+    return file;
+  };
+  const theirs = await store.insertCart(novel('a.json', { c: { name: 'Zed', sprites: { d: 'i' } } }));
+  const plain = await store.insertCart(novel('b.json', {}));
+  await store.shareLoad(plain.id);
+  assert.match(store.sharePreview('vn', plain.id, ['keep:i:i']).media[0].blocked, /character/);
+  assert.ok(theirs.id);
+
+  const quest = path.join(dir, 'quest.owlstory');
+  fs.writeFileSync(quest, aGame());
+  const { id } = await store.insertCart(quest);
+  store.act('storyCast', { id, role: 'r1', cardId: store.state.cards[0].id });
+  store.exportStory(id, path.join(dir, 'shared.owlstory'));
+  assert.ok(!fs.readFileSync(path.join(dir, 'shared.owlstory'), 'utf8').includes('Nova'));
+});
+
+test('a story with its own pictures ejects, and comes back with them', async () => {
+  const store = new Store(tmp());
+  const dir = tmp();
+  const png = Buffer.from('89504e470d0a1a0a00000000', 'hex');
+  const picture = path.join(dir, 'mine.png');
+  fs.writeFileSync(picture, png);
+  const words = JSON.parse(aGame()).game;
+  words.done = false;
+  words.tiles[0].art = 'given.png';
+  const theirs = path.join(dir, 'given.owlstory');
+  fs.writeFileSync(theirs, JSON.stringify({ format: 'owl-story', version: 1, game: words, art: { 'given.png': png.toString('base64') } }));
+  store.importStory(theirs);
+  const { id } = store.state.stories[0];
+  store.act('storyArt', { id, index: 1, picked: picture }); // stays in the player's folder
+  const linked = store.state.stories[0].tiles[1].art;
+
+  for (const done of [false, true]) {
+    if (done) store.act('storyDone', { id: store.state.stories[0].id, done: true });
+    const out = path.join(dir, `${done}.owlstory`);
+    store.ejectCart('story', store.state.stories[0].id, out);
+    assert.deepStrictEqual([store.state.stories, fs.readdirSync(store.artDir)], [[], []]);
+    assert.ok(!fs.readFileSync(out, 'utf8').includes(dir));
+    assert.deepStrictEqual(fs.readFileSync(picture), png);
+    await store.insertCart(out);
+    const [back] = store.state.stories;
+    assert.strictEqual(!!back.cart, done); // unfinished comes back to be built on
+    assert.strictEqual(back.tiles[1].art, linked);
+    assert.deepStrictEqual(fs.readFileSync(store.artPath(back.tiles[0].art)), png);
+    assert.strictEqual(fs.readdirSync(store.artDir).length, 1); // the linked one is not copied
+  }
+  // Closing and opening again, and ejecting the cartridge once more, keeps both.
+  const again = new Store(store.dir);
+  assert.strictEqual(again.state.stories[0].tiles[1].art, linked);
+  again.ejectCart('story', again.state.stories[0].id);
+  assert.deepStrictEqual(fs.readdirSync(again.artDir), []);
+  await again.insertCart(path.join(dir, 'true.owlstory'));
+  assert.strictEqual(again.state.stories[0].tiles[1].art, linked);
+});

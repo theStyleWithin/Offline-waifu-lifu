@@ -219,7 +219,13 @@ app.whenReady().then(() => {
   });
 
   const gameFiles = [{ name: 'Story game', extensions: ['owlstory'] }];
-  handle('sharePreview', (kind, id, extra) => current().sharePreview(kind, id, extra));
+  handle('sharePreview', async (kind, id, extra) => {
+    const source = current();
+    if (kind === 'vn') await source.shareLoad(id);
+    const preview = source.sharePreview(kind, id, extra);
+    source.cartText = null;
+    return preview;
+  });
   handle('vnSlots', async (id) => {
     const source = current();
     await source.vnLoad(id);
@@ -293,10 +299,13 @@ app.whenReady().then(() => {
   });
   handle('vnExport', async (id, extra) => {
     const source = current();
+    await source.shareLoad(id);
     const file = `${source.sharePreview('vn', id, extra).title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'visual-novel'}.json`;
     const pick = await dialog.showSaveDialog(window, { defaultPath: file, filters: [{ name: 'Visual novel story', extensions: ['json'] }] });
     if (pick.canceled) return false;
+    await source.shareLoad(id); // again, as anything may have happened while the dialog was open
     source.exportVn(id, pick.filePath, extra);
+    source.cartText = null;
     return true;
   });
 

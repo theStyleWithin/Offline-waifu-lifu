@@ -279,7 +279,7 @@ static void library(App& app) {
     }
     if (item("s:heroes", "Heroes", 100)) return openStory(id, "heroes");
     if (num(g, "roles") && item("s:cast", "Cast", 80)) return openStory(id, "cast");
-    if (!cartridge && item("s:export", "Export", 90)) {
+    if (item("s:export", "Export", 90)) {
       app.attempt([&] {
         json preview = js::call("sharePreview", "story", id, std::vector<std::string>(), app.folder + "/vn-cache/share");
         openStory(id, "share");
@@ -288,7 +288,7 @@ static void library(App& app) {
       });
       return;
     }
-    if ((done || cartridge) && item("cart:eject", "Eject cartridge", 160)) return ejectCartridge(app, "story", id, title);
+    if (item("cart:eject", "Eject cartridge", 160)) return ejectCartridge(app, "story", id, title);
     if (!cartridge && item("s:del", "Delete", 90))
       return app.sure("Delete " + title + " and everything in it?", [&app, id] { app.act("storyDelete", {{"id", id}}); });
   }

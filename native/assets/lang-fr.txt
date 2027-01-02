@@ -1247,8 +1247,6 @@ Your game stays on this device. A backup is one file with your progress and pict
 The file for this cartridge has moved or changed. Insert it again. = Le fichier de cette cartouche a bougé ou changé. Réinsérez-la.
 Eject this cartridge and insert the newer file. = Éjectez cette cartouche et insérez le nouveau fichier.
 This story is on a cartridge: it can be played, not changed. = Cette histoire est sur cartouche : jouable, non modifiable.
-This story has pictures of its own. Use Import for it instead. = Cette histoire a ses images. Utilisez Importer.
-This story has pictures of its own, so it stays in the game. = Cette histoire a ses images, elle reste dans le jeu.
 Choose a new file to eject to. = Choisissez un nouveau fichier pour l'éjection.
 Choose a new file of your own. = Choisissez un nouveau fichier à vous.
 A story written here is not a cartridge. = Une histoire écrite ici n'est pas une cartouche.

@@ -10,6 +10,10 @@
 #include <cstdio>
 #include <cstdlib>
 
+#ifdef _WIN32
+#include <shlobj.h> // asked of Windows, as Documents is often moved (to OneDrive, say)
+#endif
+
 namespace files {
 
 std::string data, exports;
@@ -47,6 +51,9 @@ void addPlayerFolders() {
     add(root + "/Pictures");
   };
   if (const char* home = std::getenv("HOME")) addBoth(home);
+#ifdef _WIN32
+  if (const char* user = std::getenv("USERPROFILE")) addBoth(user);
+#endif
   // Where SteamOS and other Linux desktops mount cards.
   std::vector<std::string> cards = {"/run/media/mmcblk0p1"};
   if (const char* user = std::getenv("USER"))
@@ -92,6 +99,23 @@ std::string shortName(const std::string& file) {
 }
 
 std::string baseName(const std::string& file) { return file.substr(file.find_last_of('/') + 1); }
+
+std::string documents() {
+  std::string dir;
+#ifdef _WIN32
+  char at[MAX_PATH] = "";
+  if (SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, at) == S_OK) dir = at;
+  for (auto& c : dir)
+    if (c == '\\') c = '/';
+#else
+  if (const char* home = std::getenv("HOME")) {
+    struct stat s;
+    dir = std::string(home) + "/Documents";
+    if (stat(dir.c_str(), &s) != 0 || !S_ISDIR(s.st_mode)) dir = home; // not every system has one
+  }
+#endif
+  return dir;
+}
 
 std::string fresh(const std::string& name, const std::string& ending) {
   std::string safe;

@@ -96,7 +96,7 @@ const SOURCES = [
 // for developers, and pieces of a line that is listed whole.
 const ALLOWED = new Set([
   'use strict', 'OggS', 'KQkq', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',
-  'Offline Waifu Life', 'Offline Waifu Life ', '/Offline Waifu Life', '/Downloads', '/Pictures', '/OfflineWaifuLife-data',
+  'Offline Waifu Life', 'Offline Waifu Life ', '/Offline Waifu Life', '/Downloads', '/Pictures', '/Documents', '/OfflineWaifuLife-data', 'OfflineWaifuLife-files',
   'OfflineWaifuLife-native-data', 'SteamGamepadUI', 'DejaVuSans.ttf', 'DejaVuSans-Bold.ttf', 'Last played %Y-%m-%d %H:%M',
   'no screen: %s', 'no fonts in %s', 'start failed: %s', 'first picture shown',
   'Party 1', 'Player 1', 'Player', 'Guest', 'Recovered profile', 'New Town', 'Dream Town', 'My story', 'Untitled story',

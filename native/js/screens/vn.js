@@ -13,13 +13,17 @@
   Object.assign(g.__api, {
     // The pictures offered for sharing are laid out as files, to be shown small.
     sharePreview(kind, id, extra, dir) {
+      const lay = (out) => {
+        clear(dir);
+        out.media.forEach((one, n) => {
+          if (!one.thumb) return;
+          one.thumb = Safe.keepScratch(dir, `t${n}`, Buffer.from(one.thumb.slice(one.thumb.indexOf(',') + 1), 'base64'));
+        });
+        return out;
+      };
       const out = preview(kind, id, extra);
-      clear(dir);
-      out.media.forEach((one, n) => {
-        if (!one.thumb) return;
-        one.thumb = Safe.keepScratch(dir, `t${n}`, Buffer.from(one.thumb.slice(one.thumb.indexOf(',') + 1), 'base64'));
-      });
-      return out;
+      // A visual novel's cartridges are read first, so that answer comes later.
+      return out.then ? out.then(lay) : lay(out);
     },
     async vnOpen(id, dir) {
       const story = await g.__api.vnStory(id);

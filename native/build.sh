@@ -97,6 +97,8 @@ BEGIN
   BEGIN
     BLOCK "040904b0"
     BEGIN
+      VALUE "CompanyName", "theStyleWithin"
+      VALUE "LegalCopyright", "REE Open Source License 2.0"
       VALUE "ProductName", "Offline Waifu Life Native"
       VALUE "FileDescription", "Offline Waifu Life Native"
       VALUE "ProductVersion", "$VERSION"

@@ -522,31 +522,20 @@ static void library(App& app) {
     ui::text(name, 220, y + 24, 19, ui::theme.text, 290, true);
     bool started = false;
     for (const auto& s : list(vn, "saves")) started = started || !words(s).empty();
-    if (ui::button("play:" + id, {522, y + 16, 140, 40}, started ? "Continue" : "Play", {true, true, false, 16, ""})) return open(app, id);
+    if (ui::button("play:" + id, {520, y + 16, 120, 40}, started ? "Continue" : "Play", {true, true, false, 16, ""})) return open(app, id);
     const bool cartridge = !str(vn, "cart").empty();
-    if (cartridge && ui::button("cart:eject:" + id, {808, y + 16, 208, 40}, "Eject cartridge")) return ejectCartridge(app, "vn", id, name);
     // A story written here is built; an imported one is cast and updated.
     const bool mine = std::find(made.begin(), made.end(), id) != made.end();
-    if (mine && ui::button("build:" + id, {670, y + 16, 130, 40}, "Build")) return app.vnEdit(id);
-    if (!mine && ui::button("names:" + id, {670, y + 16, 130, 40}, "Cast")) {
+    if (mine && ui::button("build:" + id, {648, y + 16, 110, 40}, "Build")) return app.vnEdit(id);
+    if (!mine && ui::button("names:" + id, {648, y + 16, 110, 40}, "Cast")) {
       app.attempt([&] {
         slots = js::call("vnSlots", id);
         naming = id;
       });
       return;
     }
-    // A story written here is renamed in its builder, as a story game is.
-    if (!mine && !cartridge && ui::button("more:" + id, {808, y + 16, 100, 40}, "More")) {
-      std::vector<std::string> options = {"Rename", "Update from a newer file", "Eject cartridge"};
-      app.returnFocus = "more:" + id;
-      return app.pick(name, options, -1, [&app, id, name, bring](int chosen) {
-        if (chosen == 1) return bring(id);
-        if (chosen == 2) return ejectCartridge(app, "vn", id, name);
-        app.type("Name of this visual novel", name, 120, [&app, id](const std::string& n) { app.act("vnRename", {{"id", id}, {"name", n}}); });
-        app.returnFocus = "more:" + id;
-      });
-    }
-    if (!cartridge && ui::button("export:" + id, {916, y + 16, 100, 40}, "Export")) {
+    // Export and Eject are on every row, in that order, as on the Story screen.
+    if (ui::button("export:" + id, {766, y + 16, 110, 40}, "Export")) {
       app.attempt([&] {
         shareExtra.clear();
         ui::forgetPictures();
@@ -556,7 +545,18 @@ static void library(App& app) {
       });
       return;
     }
-    if (!cartridge && ui::button("delete:" + id, {1140, y + 16, 108, 40}, "Delete"))
+    if (ui::button("cart:eject:" + id, {884, y + 16, 180, 40}, "Eject cartridge")) return ejectCartridge(app, "vn", id, name);
+    // A story written here is renamed in its builder, as a story game is.
+    if (!mine && !cartridge && ui::button("more:" + id, {1072, y + 16, 80, 40}, "More")) {
+      std::vector<std::string> options = {"Rename", "Update from a newer file"};
+      app.returnFocus = "more:" + id;
+      return app.pick(name, options, -1, [&app, id, name, bring](int chosen) {
+        if (chosen == 1) return bring(id);
+        app.type("Name of this visual novel", name, 120, [&app, id](const std::string& n) { app.act("vnRename", {{"id", id}, {"name", n}}); });
+        app.returnFocus = "more:" + id;
+      });
+    }
+    if (!cartridge && ui::button("delete:" + id, {1160, y + 16, 92, 40}, "Delete"))
       app.sure("Delete " + name + " and its saves?", [&app, id] { app.act("vnDelete", {{"id", id}}); });
   }
 }

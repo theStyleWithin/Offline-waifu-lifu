@@ -107,7 +107,15 @@
     },
     bringBackProfile: (file) => profiles.bringBackProfile(file),
     exportStory: (id, file, extra) => current().exportStory(id, file, extra),
-    sharePreview: (kind, id, extra) => current().sharePreview(kind, id, extra),
+    sharePreview(kind, id, extra) {
+      const s = current();
+      if (kind !== "vn") return s.sharePreview(kind, id, extra);
+      return s.shareLoad(id).then(() => {
+        const preview = s.sharePreview(kind, id, extra);
+        s.cartText = null;
+        return preview;
+      });
+    },
     vnSlots: (id) => current().vnLoad(id).then(() => current().vnSlots(id)),
     insertCart: (file) => current().insertCart(file).then((got) => ({ ...got, state: store.state })),
     ejectNeedsFile: (kind, id) => current().ejectNeedsFile(kind, id),
@@ -126,7 +134,13 @@
       const s = current();
       return s.importVn(file, replace).then((name) => ({ name, state: s.state }));
     },
-    exportVn: (id, file, extra) => current().exportVn(id, file, extra),
+    exportVn(id, file, extra) {
+      const s = current();
+      return s.shareLoad(id).then(() => {
+        s.exportVn(id, file, extra);
+        s.cartText = null;
+      });
+    },
     vnStory(id) {
       const s = current();
       return s.vnLoad(id).then(() => {

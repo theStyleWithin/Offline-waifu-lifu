@@ -1247,8 +1247,6 @@ Your game stays on this device. A backup is one file with your progress and pict
 The file for this cartridge has moved or changed. Insert it again. = Die Moduldatei wurde verschoben oder geändert. Lege sie neu ein.
 Eject this cartridge and insert the newer file. = Wirf das Modul aus und lege die neuere Datei ein.
 This story is on a cartridge: it can be played, not changed. = Diese Geschichte liegt auf einem Modul: spielbar, nicht änderbar.
-This story has pictures of its own. Use Import for it instead. = Diese Geschichte hat eigene Bilder. Nutze Importieren.
-This story has pictures of its own, so it stays in the game. = Diese Geschichte hat eigene Bilder und bleibt im Spiel.
 Choose a new file to eject to. = Wähle zum Auswerfen eine neue Datei.
 Choose a new file of your own. = Wähle eine neue eigene Datei.
 A story written here is not a cartridge. = Eine hier geschriebene Geschichte ist kein Modul.

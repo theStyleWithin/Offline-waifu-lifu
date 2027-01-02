@@ -146,11 +146,11 @@ function vnLibrary() {
     return el('article', { className: 'game' }, name,
       el('div', { className: 'filters' },
         button(started ? '▶ Continue' : '▶ Play', () => vnPlay(vn.id), 'primary'),
-        ...(vn.cart ? [ejectCartridgeButton('vn', vn.id, vn.name, true)] : made.includes(vn.id) ? [button('Build', () => vnEditOpen(vn.id))] : [
+        ...(vn.cart ? [] : made.includes(vn.id) ? [button('Build', () => vnEditOpen(vn.id))] : [
           button('Update', () => vnAsk(() => game.vnImport(vn.id), (got) => `Updated ${got.name}. Your saves are kept.`)),
-          button('Characters', () => openNames(vn.id)),
-          ejectCartridgeButton('vn', vn.id, vn.name, false)]),
-        ...(vn.cart ? [] : [button('Export', () => openShare('vn', vn.id))]),
+          button('Characters', () => openNames(vn.id))]),
+        button('Export', () => openShare('vn', vn.id)),
+        ejectCartridgeButton('vn', vn.id, vn.name, !!vn.cart),
         ...(vn.cart ? [] : [button('Delete', () => {
           if (confirm(`Delete ${vn.name} and its saves?`)) vnAsk(async () => ({ state: (await game.act('vnDelete', { id: vn.id })).state }));
         })])));
