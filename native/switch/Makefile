@@ -13,7 +13,7 @@ OBJS := $(patsubst src/%.cpp,$(OUT)/%.o,$(wildcard src/*.cpp)) $(OUT)/quickjs-am
 
 all: $(OUT)/OfflineWaifuLifeNative.nro
 
-$(OUT)/%.o: src/%.cpp src/app.hpp src/audio.hpp src/files.hpp src/js.hpp src/pad.hpp src/ui.hpp
+$(OUT)/%.o: src/%.cpp src/app.hpp src/files.hpp src/js.hpp src/pad.hpp src/ui.hpp
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
