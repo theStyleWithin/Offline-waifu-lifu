@@ -190,7 +190,7 @@ fn run() -> Result<(), String> {
     let video = sdl.video().map_err(|e| failed(&mut note, e))?;
     let joystick = sdl.joystick()?;
     let controller = sdl.game_controller()?;
-    let window = video.window(NAME, W as u32, H as u32).position_centered().build().map_err(|e| e.to_string())?;
+    let window = video.window(NAME, W as u32, H as u32).position_centered().resizable().build().map_err(|e| e.to_string())?;
     // The first screen maker that works: the graphics chip's, else software.
     let mut canvas = window
         .into_canvas()
@@ -201,6 +201,7 @@ fn run() -> Result<(), String> {
             video
                 .window(NAME, W as u32, H as u32)
                 .position_centered()
+                .resizable()
                 .build()
                 .map_err(|e| e.to_string())?
                 .into_canvas()
