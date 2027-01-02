@@ -399,6 +399,7 @@ class Store {
     Safe.remove(this.dir, (name) => name.startsWith('art/') && !used.has(name.slice(4)));
   }
 
+  // [visual novel]
   vnFile(id) {
     return path.join(this.vnDir, `${id}.json`);
   }
@@ -616,6 +617,7 @@ class Store {
     fs.writeFileSync(target, data);
   }
 
+  // [/visual novel]
   // The date on this computer's clock, which decides the trader's deals.
   today() {
     const d = new Date(this.now());

@@ -7,7 +7,7 @@
 #include "files.hpp"
 #include "pad.hpp"
 
-int shareScreen(App& app, const std::string& what, const std::string& kind, const std::string& id, std::vector<std::string>& extra, json& preview);
+int shareScreen(App& app, const std::string& what, const std::string& id, std::vector<std::string>& extra, json& preview);
 
 namespace {
 
@@ -81,34 +81,14 @@ std::string placeName(const json& story, const json& info, int i) {
 
 // The names an export will hide, for the exporter to look over and add to.
 // Answers 1 to export, -1 to go back and 0 to stay.
-int shareScreen(App& app, const std::string& what, const std::string& kind, const std::string& id, std::vector<std::string>& extra, json& preview) {
+int shareScreen(App& app, const std::string& what, const std::string& id, std::vector<std::string>& extra, json& preview) {
   if (app.heading("Share " + what, true)) return -1;
-  ui::wrapped(kind == "vn" ? "Character pictures, voices and names stay home. No picture or sound goes unless you include it: "
-                             "check it shows nobody and holds no voice. Your own copy does not change."
-                           : "These names are swapped for [Unknown character] in the file. Your own copy does not change. Nicknames and misspellings are not found: add them here.",
+  ui::wrapped("These names are swapped for [Unknown character] in the file. Your own copy does not change. Nicknames and misspellings are not found: add them here.",
               204, 56, 1040, 15, ui::theme.muted);
   const json& rows = list(preview, "rows");
-  const json& media = list(preview, "media");
-  const int names = static_cast<int>(rows.size()), total = names + static_cast<int>(media.size());
+  const int total = static_cast<int>(rows.size());
   app.pager(total, 10);
   for (int i = app.page * 10; i < total && i < app.page * 10 + 10; i++) {
-    if (i >= names) {
-      const json& one = media[i - names];
-      const int y = 118 + (i - app.page * 10) * 46;
-      const bool on = flag(one, "on");
-      const std::string blocked = str(one, "blocked"), thumb = str(one, "thumb");
-      ui::box({204, y, 1056, 40}, ui::theme.card, ui::theme.border, 8);
-      if (!thumb.empty()) ui::picture(thumb, {210, y + 2, 60, 36});
-      ui::text((blocked.empty() ? (on ? "Goes: " : "Stays: ") + str(one, "label") : "Stays: " + str(one, "label") + ", " + blocked), 280, y + 9, 17,
-               on ? ui::theme.text : ui::theme.muted, 800);
-      if (!blocked.empty() || !ui::button("share:media" + std::to_string(i), {1090, y + 2, 164, 36}, on ? "Remove" : "Include", {true, false, false, 15, ""})) continue;
-      const std::string mark = "keep:" + str(one, "id");
-      const auto found = std::find(extra.begin(), extra.end(), mark);
-      if (found == extra.end()) extra.push_back(mark);
-      else extra.erase(found);
-      app.attempt([&] { preview = js::call("sharePreview", kind, id, extra, app.folder + "/vn-cache/share"); });
-      break;
-    }
     const json& row = rows[i];
     const int count = num(row, "count"), kept = num(row, "kept"), y = 118 + (i - app.page * 10) * 46;
     std::string line = str(row, "name") + (count ? "  \xe2\x86\x92  " + str(row, "as") + "  (" + std::to_string(count) + ")" : std::string());
@@ -117,24 +97,17 @@ int shareScreen(App& app, const std::string& what, const std::string& kind, cons
     ui::text(line, 220, y + 9, 17, ui::theme.text, 840);
     if (kept && ui::button("share:force" + std::to_string(i), {1090, y + 2, 164, 36}, "Replace too", {true, false, false, 15, ""})) {
       extra.push_back(str(row, "name"));
-      app.attempt([&] { preview = js::call("sharePreview", kind, id, extra, app.folder + "/vn-cache/share"); });
+      app.attempt([&] { preview = js::call("sharePreview", "story", id, extra); });
       break;
     }
   }
   if (!total) ui::text("No names were found. Press Export.", 204, 130, 17, ui::theme.muted);
   if (ui::button("share:add", {204, 600, 260, 44}, "+ Add a missed name"))
-    app.type("A name to hide", "", 60, [&app, kind, id, &extra, &preview](const std::string& name) {
+    app.type("A name to hide", "", 60, [&app, id, &extra, &preview](const std::string& name) {
       if (name.empty()) return;
       extra.push_back(name);
-      app.attempt([&] { preview = js::call("sharePreview", kind, id, extra, app.folder + "/vn-cache/share"); });
+      app.attempt([&] { preview = js::call("sharePreview", "story", id, extra); });
     });
-  if (kind == "vn" && ui::button("share:bg", {204, 652, 260, 44}, "Include all backgrounds")) {
-    for (const auto& one : media) {
-      const std::string mark = "keep:" + str(one, "id");
-      if (flag(one, "bg") && str(one, "blocked").empty() && std::find(extra.begin(), extra.end(), mark) == extra.end()) extra.push_back(mark);
-    }
-    app.attempt([&] { preview = js::call("sharePreview", kind, id, extra, app.folder + "/vn-cache/share"); });
-  }
   return ui::button("share:go", {1000, 600, 260, 44}, "Export", {true, true, false, 18, ""}) ? 1 : 0;
 }
 
@@ -281,7 +254,7 @@ static void library(App& app) {
     if (num(g, "roles") && item("s:cast", "Cast", 80)) return openStory(id, "cast");
     if (item("s:export", "Export", 90)) {
       app.attempt([&] {
-        json preview = js::call("sharePreview", "story", id, std::vector<std::string>(), app.folder + "/vn-cache/share");
+        json preview = js::call("sharePreview", "story", id, std::vector<std::string>());
         openStory(id, "share");
         su.preview = preview;
         app.returnFocus = "share:add";
@@ -296,7 +269,7 @@ static void library(App& app) {
 
 static void share(App& app, const json& story) {
   const std::string id = str(story, "id");
-  const int chosen = shareScreen(app, str(story, "title"), "story", id, su.extra, su.preview);
+  const int chosen = shareScreen(app, str(story, "title"), id, su.extra, su.preview);
   if (chosen < 0) return openStory("", "edit");
   if (!chosen) return;
   app.attempt([&] {

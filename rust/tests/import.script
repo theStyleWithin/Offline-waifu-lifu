@@ -3,7 +3,7 @@ tap 640 124
 type Bo
 start
 wait
-tap 90 539
+tap 90 504
 wait
 tap 560 298
 wait

@@ -104,15 +104,9 @@ fn shared_stories_carry_no_characters_or_names() {
     let file = format!("{dir}/road.owlstory");
     js.call("exportStory", json!([story, file, []])).unwrap();
 
-    let novel = js.call("vnNew", json!(["Tale"])).unwrap()["id"].clone();
-    let who = js.call("vnEdit", json!([novel, "personAdd", {"cardId": card}])).unwrap()["result"].clone();
-    js.call("vnEdit", json!([novel, "lineAdd", {"scene": 0, "who": who, "text": "I am Zelphine."}])).unwrap();
-    let tale = format!("{dir}/tale.json");
-    js.call("exportVn", json!([novel, tale, []])).unwrap();
-
-    for file in [file, tale] {
+    for file in [file] {
         let sent = fs::read_to_string(&file).unwrap();
-        assert!(sent.contains("waves") || sent.contains("I am"), "{file} lost the script: {sent}");
+        assert!(sent.contains("waves"), "{file} lost the script: {sent}");
         for private in ["Zelphine", card.as_str().unwrap(), "private-picture", "mine.png"] {
             assert!(!sent.contains(private), "{file} carries {private}");
         }

@@ -310,6 +310,7 @@ const methods = {
     return this.state;
   },
 
+  // [visual novel]
   // Sharing must know every character picture, so each cartridge that is in is read first: one
   // at a time, keeping only those pictures. The one being shared keeps its whole story.
   async shareLoad(id) {
@@ -334,6 +335,7 @@ const methods = {
     const slot = this.state.vns.find((v) => v.id === id);
     if (slot && slot.cart) this.cartText = { id, text: await storyText(this.cartFile(slot.cart)) };
   },
+  // [/visual novel]
 };
 
 // What a story in a cartridge can still do: be played and cast, not rewritten.

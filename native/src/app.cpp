@@ -74,7 +74,6 @@ void App::enter(const json& snapshot) {
   battleStage = 0;
   resetTown();
   storyReset();
-  vnEditReset();
   opponent.clear();
   held = nullptr;
   stack = nullptr;
@@ -82,7 +81,7 @@ void App::enter(const json& snapshot) {
   const json place = state.value("place", json::object());
   viewing = str(place, "viewing");
   view = str(place, "view", "swiper");
-  if (view == "settings") view = "swiper";
+  if (view == "settings" || view == "vn") view = "swiper";
   page = 0;
   message.clear();
   if (!str(snapshot, "notice").empty()) say(str(snapshot, "notice"));
@@ -90,7 +89,6 @@ void App::enter(const json& snapshot) {
 
 void App::leave() {
   stackStop();
-  vnStop();
   attempt([this] { js::call("leave"); });
   playing = false;
   state = json();
@@ -102,7 +100,6 @@ void App::leave() {
 
 void App::show(const std::string& name) {
   stackStop();
-  vnStop();
   held = nullptr;
   view = name;
   page = 0;
@@ -124,6 +121,7 @@ void App::show(const std::string& name) {
 }
 
 void App::sure(const std::string& question, std::function<void()> then) {
+  message.clear(); // the last news would sit over the question
   confirmText = question;
   confirmed = std::move(then);
   overlayFocus = "no"; // the answer that loses nothing
@@ -136,6 +134,7 @@ void App::type(const std::string& title, const std::string& start, int limit, st
 }
 
 void App::pick(const std::string& title, std::vector<std::string> options, int current, std::function<void(int)> done) {
+  message.clear();
   // The cursor comes back to what opened the list, unless a press there spends or removes.
   const std::string from = ui::focused();
   if (!from.empty() && from.rfind("pick:", 0) != 0 && !ui::acts(from)) returnFocus = from;

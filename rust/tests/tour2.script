@@ -5,7 +5,7 @@ a
 wait
 wait
 wait
-tap 90 399
+tap 90 364
 wait
 wait
 wait
@@ -254,173 +254,7 @@ b
 wait
 wait
 wait
-tap 90 294
-wait
-wait
-wait
-tap 304 111
-wait
-wait
-wait
-type Tale
-start
-wait
-wait
-wait
-tap 304 622
-wait
-wait
-wait
-type Hello {mood}.
-start
-wait
-wait
-wait
-tap 536 622
-wait
-wait
-wait
-tap 1120 168
-wait
-wait
-wait
-type Wave back
-start
-wait
-wait
-wait
-shot @OUT@/70b-vn-choice-edit.bmp
-where
-tap 720 28
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-a
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-a
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-shot @OUT@/70c-vn-choice.bmp
-where
-tap 1023 25
-wait
-wait
-wait
-shot @OUT@/70d-vn-slots.bmp
-where
-tap 640 140
-wait
-wait
-wait
-wait
-wait
-shot @OUT@/70e-vn-saved.bmp
-where
-tap 1119 25
-wait
-wait
-wait
-shot @OUT@/70f-vn-load.bmp
-where
-b
-wait
-wait
-wait
-start
-wait
-wait
-wait
-tap 640 495
-wait
-wait
-wait
-shot @OUT@/70g-vn-settings.bmp
-where
-b
-wait
-wait
-wait
-tap 582 25
-wait
-wait
-wait
-shot @OUT@/70h-vn-back.bmp
-where
-tap 260 28
-wait
-wait
-wait
-tap 821 184
-wait
-wait
-wait
-wait
-wait
-shot @OUT@/71-vn-share.bmp
-where
-tap 1213 31
-wait
-wait
-wait
-tap 974 184
-wait
-wait
-wait
-tap 805 416
-wait
-wait
-wait
-tap 336 129
-wait
-wait
-wait
-wait
-wait
-shot @OUT@/72-vn-ejected.bmp
-where
-tap 90 364
+tap 90 329
 wait
 wait
 wait
@@ -487,7 +321,7 @@ wait
 wait
 shot @OUT@/77-after0.bmp
 where
-tap 90 364
+tap 90 329
 wait
 wait
 wait
@@ -510,7 +344,7 @@ wait
 wait
 shot @OUT@/77-after1.bmp
 where
-tap 90 364
+tap 90 329
 wait
 wait
 wait
@@ -533,7 +367,7 @@ wait
 wait
 shot @OUT@/77-after2.bmp
 where
-tap 90 364
+tap 90 329
 wait
 wait
 wait
@@ -556,7 +390,7 @@ wait
 wait
 shot @OUT@/77-after3.bmp
 where
-tap 90 364
+tap 90 329
 wait
 wait
 wait
@@ -608,7 +442,7 @@ wait
 wait
 shot @OUT@/77-after4.bmp
 where
-tap 90 364
+tap 90 329
 wait
 wait
 wait

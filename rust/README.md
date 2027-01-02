@@ -10,7 +10,7 @@ Not a release. Linux and Windows; checked on Linux and under Wine, not on a real
     ./build.sh windows   # setup and portable .exe in out/windows; see build.sh for what it needs
     cargo test
     tests/compare.sh ../native/out/pc out/pc /tmp/owl-compare    # same script, both builds, screenshots compared
-    VIEW=tour sh tests/compare.sh ...          # Town, Quests, Wheels, Battle, Story, Visual Novel, Games
+    VIEW=tour sh tests/compare.sh ...          # Town, Quests, Wheels, Battle, Story, Games
     RICH=1 VIEW=tour2 sh tests/compare.sh ...  # fights, homes, cartridges, every game
     tests/exchange.sh ../native/out/pc out/pc /tmp/owl-exchange  # backups, card files and cartridges, both ways
 
