@@ -118,7 +118,7 @@ impl App {
         let stacking = kind == "stack" && self.games.stack.is_object();
 
         self.ui.boxed(r(204, 56, 220, 260), t.card, t.border, 12, 2);
-        self.art(text_of(&c, "art"), r(207, 59, 214, 254), false);
+        self.art(text_of(&c, "art"), r(207, 59, 214, 254), true);
         self.ui.bold(text_of(&c, "name"), 204, 324, 19, t.text, 220);
         let max = num_or(&self.defs, "maxBond", 100);
         self.ui.text(&format!("Affection {}/{max}", num(&ch, "bond")), 204, 350, 14, t.muted, 0);

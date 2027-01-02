@@ -34,3 +34,11 @@ wait
 tap 941 662
 wait
 where
+tap 90 224
+wait
+wait
+wait
+wait
+tap 90 49
+wait
+wait

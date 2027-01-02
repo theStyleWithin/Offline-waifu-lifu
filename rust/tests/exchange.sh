@@ -25,3 +25,19 @@ for way in "cpp rust" "rust cpp"; do
   ls "$W/from-$1/Downloads"
   cat "$W/$1-export.out" "$W/$2-import.out"
 done
+
+# A story and a visual novel cartridge ejected by one version and inserted in the other.
+for way in "cpp rust" "rust cpp"; do
+  set -- $way
+  if [ $1 = cpp ]; then A=$CPP B=$RUST; else A=$RUST B=$CPP; fi
+  rm -rf "$W/eject-$1" "$W/insert-$2"
+  cp -r "$W/seed" "$W/eject-$1"
+  run "$A" "$W/eject-$1" "$HERE/eject.script" > "$W/$1-eject.out"
+  mkdir -p "$W/insert-$2/Downloads"
+  cp "$W/eject-$1/Downloads/"* "$W/insert-$2/Downloads/"
+  sed "s#@OUT@#$W/$1-cart-to-$2#" "$HERE/insert.script" > "$W/insert.script"
+  run "$B" "$W/insert-$2" "$W/insert.script" > "$W/$2-insert.out"
+  echo "== cartridges ejected by $1, inserted by $2"
+  ls "$W/eject-$1/Downloads"
+  cat "$W/$1-eject.out" "$W/$2-insert.out"
+done

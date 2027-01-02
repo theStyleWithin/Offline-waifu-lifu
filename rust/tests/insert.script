@@ -1,0 +1,53 @@
+wait
+wait
+wait
+tap 640 124
+type Bo
+start
+wait
+wait
+wait
+tap 90 259
+wait
+wait
+wait
+wait
+tap 746 104
+wait
+wait
+wait
+wait
+where
+tap 654 84
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+where
+shot @OUT@-story.bmp
+tap 90 294
+wait
+wait
+wait
+wait
+tap 806 110
+wait
+wait
+wait
+wait
+where
+tap 654 138
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+where
+shot @OUT@-vn.bmp

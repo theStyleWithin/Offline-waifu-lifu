@@ -1,0 +1,104 @@
+wait
+wait
+wait
+a
+wait
+wait
+wait
+tap 90 259
+wait
+wait
+wait
+wait
+tap 304 105
+wait
+wait
+wait
+wait
+type Quest
+start
+wait
+wait
+wait
+tap 876 68
+wait
+wait
+wait
+wait
+tap 298 320
+wait
+wait
+wait
+wait
+tap 260 28
+wait
+wait
+wait
+wait
+tap 900 231
+wait
+wait
+wait
+wait
+where
+tap 805 416
+wait
+wait
+wait
+wait
+tap 336 129
+wait
+wait
+wait
+wait
+wait
+wait
+where
+tap 90 294
+wait
+wait
+wait
+wait
+tap 304 111
+wait
+wait
+wait
+wait
+type Tale
+start
+wait
+wait
+wait
+tap 304 622
+wait
+wait
+wait
+wait
+type Hello.
+start
+wait
+wait
+wait
+tap 260 28
+wait
+wait
+wait
+wait
+tap 974 184
+wait
+wait
+wait
+wait
+tap 805 416
+wait
+wait
+wait
+wait
+tap 336 129
+wait
+wait
+wait
+wait
+wait
+wait
+where

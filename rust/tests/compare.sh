@@ -18,10 +18,11 @@ run() { # program data-folder script
 # SEED=rust makes the Rust build write it instead: saves must work across versions.
 if [ "$SEED" = rust ]; then S=$RUST; else S=$CPP; fi
 run "$S" "$W/seed" "$HERE/seed.script" > "$W/seed.out"
+if [ -n "$RICH" ]; then python3 "$HERE/rich.py" "$W/seed"; fi
 for side in cpp rust; do
   rm -rf "$W/data"
   cp -r "$W/seed" "$W/data"
-  sed "s#@OUT@#$W/$side#g" "$HERE/view.script" > "$W/view-$side.script"
+  sed "s#@OUT@#$W/$side#g" "$HERE/${VIEW:-view}.script" > "$W/view-$side.script"
   if [ $side = cpp ]; then P=$CPP; else P=$RUST; fi
   run "$P" "$W/data" "$W/view-$side.script" > "$W/$side.out"
 done

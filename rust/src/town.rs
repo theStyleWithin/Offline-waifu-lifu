@@ -602,7 +602,7 @@ impl App {
             let at = r(now.0, now.1, 18, 24);
             self.ui.fill(at.grow(1), rgb(0xffffff));
             if let Some(c) = by_id(arr(&state, "cards"), text_of(line, "cardId")) {
-                self.art(text_of(c, "art"), at, false);
+                self.art(text_of(c, "art"), at, true);
             }
         }
         let now = self.ui.focused().to_string();
@@ -1027,7 +1027,7 @@ impl App {
             let at = r(204 + (i % cols) * cell + 14, top + (i / cols) * cell + 2, 52, 68);
             self.ui.fill(at.grow(2), rgb(0xffffff));
             if let Some(c) = by_id(arr(&state, "cards"), text_of(line, "cardId")) {
-                self.art(text_of(c, "art"), at, false);
+                self.art(text_of(c, "art"), at, true);
             }
         }
         // Furniture to choose from.

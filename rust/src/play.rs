@@ -218,7 +218,7 @@ impl App {
             app.ui.bar(r(x, 420, 280, 12), part, rgb(if part > 0.3 { 0x4fae8a } else { 0xd9534f }));
         };
         self.ui.boxed(r(204, 56, 280, 288), t.card, t.border, 12, 2);
-        self.art(text_of(you, "art"), r(207, 59, 274, 282), false);
+        self.art(text_of(you, "art"), r(207, 59, 274, 282), true);
         let mut under = format!("{} \u{b7} PP {}/{pp}", text_of(you, "element"), num(you, "pp"));
         if flag(you, "poisoned") {
             under += " \u{b7} poisoned";

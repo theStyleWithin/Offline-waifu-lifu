@@ -121,7 +121,7 @@ impl App {
     fn portrait(&mut self, one: &Value, at: R) {
         if !flag(one, "unknown") {
             if let Some(c) = self.card_of(text_of(one, "cardId")) {
-                return self.art(text_of(&c, "art"), at, false);
+                return self.art(text_of(&c, "art"), at, true);
             }
         }
         let t = self.ui.theme;
@@ -135,7 +135,7 @@ impl App {
         let kind = text_of(tile, "kind");
         self.ui.round(at, rgb(land_color(kind)), 6);
         if !text_of(tile, "art").is_empty() {
-            self.art(text_of(tile, "art"), at, false);
+            self.art(text_of(tile, "art"), at, true);
         } else {
             let icon = by_id(arr(info, "kinds"), kind).map_or("", |k| text_of(k, "icon"));
             self.ui.text(icon, at.x + 4, at.y + 3, 18, t.text, 0);

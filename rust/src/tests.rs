@@ -86,3 +86,35 @@ fn removing_never_follows_a_link() {
     assert!(!files::exists(&format!("{dir}/ours")));
     assert!(files::exists(&format!("{dir}/theirs/keep")));
 }
+
+#[test]
+fn shared_stories_carry_no_characters_or_names() {
+    let temp = Temp::new("share");
+    let dir = &temp.0;
+    let js = start(dir);
+    let picture = format!("{dir}/mine.png");
+    fs::write(&picture, b"\x89PNG\r\n\x1a\nprivate-picture-bytes").unwrap();
+    js.call("createProfile", json!(["Tess"])).unwrap();
+    let card = json!({"name": "Zelphine", "artist": "", "rarity": "Common", "element": "None", "trait": "Strong", "nature": "Bashful", "tags": "", "series": ""});
+    let card = js.call("act", json!(["saveCard", {"card": card, "file": picture}])).unwrap()["state"]["cards"][0]["id"].clone();
+
+    let story = js.call("act", json!(["storyNew", {"title": "Road"}])).unwrap()["result"].clone();
+    js.call("act", json!(["storyPaint", {"id": story, "index": 24, "kind": "grass"}])).unwrap();
+    js.call("act", json!(["storyEdit", {"id": story, "index": 24, "changes": {"cardId": card, "text": "Zelphine waves."}}])).unwrap();
+    let file = format!("{dir}/road.owlstory");
+    js.call("exportStory", json!([story, file, []])).unwrap();
+
+    let novel = js.call("vnNew", json!(["Tale"])).unwrap()["id"].clone();
+    let who = js.call("vnEdit", json!([novel, "personAdd", {"cardId": card}])).unwrap()["result"].clone();
+    js.call("vnEdit", json!([novel, "lineAdd", {"scene": 0, "who": who, "text": "I am Zelphine."}])).unwrap();
+    let tale = format!("{dir}/tale.json");
+    js.call("exportVn", json!([novel, tale, []])).unwrap();
+
+    for file in [file, tale] {
+        let sent = fs::read_to_string(&file).unwrap();
+        assert!(sent.contains("waves") || sent.contains("I am"), "{file} lost the script: {sent}");
+        for private in ["Zelphine", card.as_str().unwrap(), "private-picture", "mine.png"] {
+            assert!(!sent.contains(private), "{file} carries {private}");
+        }
+    }
+}
