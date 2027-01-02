@@ -1,7 +1,7 @@
 # Playtest log
 
 What the AI agents found while making the next build, what was fixed, and what came back broken. The build is
-not released. Its code is on a work branch, not in the main branch. All testing was simulated on Linux. This is a
+[released as C++ 0.4](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0) on 2027-01-02. Its code is on a work branch. All testing was simulated on Linux. This is a
 record of one project, not a controlled study.
 
 ## The boards

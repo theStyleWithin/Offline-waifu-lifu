@@ -23,25 +23,17 @@ and the browser made it heavy to download and set up. The C++ version has no bro
 | PS4 | about 660 MB | about 23 MB |
 | Linux AppImage | | about 6 MB |
 
-**Where each version stands.**
-
-| Version | C++ version |
-|---|---|
-| Switch | Version 0.1 runs on a real console and is fast. 0.4 builds, but has not been tried on one yet. |
-| PS4 | 0.4 builds, but has not been tried on a console yet. |
-| Linux | 0.4 builds and passes a scripted run. |
-| Windows | 0.4 setup and portable programs build and run under Wine; not yet tried on a Windows computer. |
-
-**What is in it.** From 0.4 every screen of the desktop game is there, running on the desktop game's own
-rules and save code, with controller support that follows each console's layout. It has not had wide
-testing yet, so version 3.1.0 remains the release to rely on. Video in visual novels does not play yet.
-**0.4 is not released yet.** Its code is in
-[pull request 36](https://github.com/theStyleWithin/Offline-waifu-lifu/pull/36), and the `native/` folder here still holds an earlier version.
+**Where it stands.** [C++ 0.4 is out as an early release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0). All testing of it was simulated:
+nothing has run on a real Windows computer, Switch, PS4 or Steam Deck, except that version 0.1 ran on a real
+Switch. Some antivirus scanners flag its Linux and Windows files; see
+[the scan results](docs/VIRUS_SCANS.md) before downloading. Version 3.1.0 remains the one to rely on.
+Video in visual novels does not play yet. The source for the 0.4 files is [here](https://github.com/theStyleWithin/Offline-waifu-lifu/tree/588d6845a55a4bd13080be7cf77ad46647f98dbb); the `native/` folder
+in the main branch still holds an earlier version.
 
 **Your game.** On Linux and Windows, the C++ version copies your profiles over the first time it starts and leaves
 the originals as they were. On Switch and PS4 it starts fresh: bring your cards across with
 **Export all cards** in the old version or on your PC, then **Import cards** in the new one (cards
-only, not characters or town), or restore a backup made on your PC.
+only, not characters or town), or restore a backup made on your PC. **Back up first.**
 
 ## Built to outlast a shutdown
 
@@ -49,32 +41,21 @@ Gacha games tend to vanish with their servers. This one is meant as a worked exa
 no account, no server, no expiry date, no pulls to buy. You make the content, back it up, and share it
 with friends.
 
-## In the next build (not released yet)
-
-These are written or being written. They are still in testing and are **not in this repository's code or any
-download yet**. Testing so far is scripted, on Linux.
-
-**Written**
+## New in C++ 0.4
 
 - **A visual novel editor** in the game: scenes, lines, choices, your own pictures, test play. Sudo Make
   Art exports still import and play.
+- **Export, import and eject** for story games and visual novels. Eject takes one out of the game into a file
+  of your own, with your progress kept.
 - **Sharing without your characters.** Story games travel as script, dialogue and maps. Visual novels
   travel as script, plus only the pictures and sounds you tick. Names become "Unknown character".
 - **Stand-ins** for anything a friend has not filled in, so skipping setup never blocks a story.
-- **Simpler editors** for beginners, with rarely used choices under **More**.
+- **Eject profile** and a **zip** option for ejects and backups (no password).
 - **Art is remembered, not copied**, for card and story pictures. A moved file shows a stand-in until you
   point to it again. Art packed inside an imported file is still copied.
-- **Spanish, French, German, Brazilian Portuguese and Italian** in the C++ game (machine translated, not
-  checked by native speakers), under Settings > Language. The desktop screens are still English.
-- Fixes for controller cursor traps, accidental deletes and overwrites, large backups that would not
-  restore, and damaged files that could freeze or crash the game.
-
-**Being built**
-
-- **Eject cartridge:** play an imported story or visual novel from your own file, keep your progress, and
-  eject it so it takes no room in the game.
-- **Eject profile:** save a whole profile, cards included, to a file you keep, then remove it.
-- A **zip** option for ejects and backups (no password).
+- **Spanish, French, German, Brazilian Portuguese and Italian** (machine translated, not checked by native
+  speakers), under Settings > Language.
+- Fixes for controller cursor traps, accidental deletes and overwrites, and large or damaged files.
 
 **Known limits**
 
@@ -82,11 +63,14 @@ download yet**. Testing so far is scripted, on Linux.
   an edited copy of character art, or an unmarked voice clip.
 - Japanese and similar scripts show as boxes unless you add your own font file.
 
+**Helping with the antivirus flags:** if you want to dig into what is tripping them up,
+[open an issue](https://github.com/theStyleWithin/Offline-waifu-lifu/issues) with what you find.
+
 How this is being tested, and how AI agents are used to make it: [`docs/TESTING.md`](docs/TESTING.md).
 
 ## See it before you download it
 
-A tour of the C++ version, 0.4, which is not released yet. These are pictures the game itself drew on Linux; other systems use
+A tour of the C++ version, 0.4. These are pictures the game itself drew on Linux; other systems use
 the same screens, though button names follow your controller.
 
 ### Cards and collecting
@@ -138,9 +122,8 @@ A short test novel made with Sudo Make Visual Novel and imported into the game.
 
 ## Download
 
-Get the files from the
-[latest release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/latest).
-`SHA256SUMS` there lets you check a download.
+The files in the table below are from [version 3.1.0](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/v3.1.0). The early C++ files are on
+[the C++ 0.4 release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0). `SHA256SUMS` on a release lets you check a download.
 Antivirus results for the C++ builds are in [`docs/VIRUS_SCANS.md`](docs/VIRUS_SCANS.md).
 
 | System | File |
