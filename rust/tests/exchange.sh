@@ -26,7 +26,7 @@ for way in "cpp rust" "rust cpp"; do
   cat "$W/$1-export.out" "$W/$2-import.out"
 done
 
-# A story and a visual novel cartridge ejected by one version and inserted in the other.
+# A story cartridge ejected by one version and inserted in the other.
 for way in "cpp rust" "rust cpp"; do
   set -- $way
   if [ $1 = cpp ]; then A=$CPP B=$RUST; else A=$RUST B=$CPP; fi

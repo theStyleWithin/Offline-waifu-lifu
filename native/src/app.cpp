@@ -121,6 +121,7 @@ void App::show(const std::string& name) {
 }
 
 void App::sure(const std::string& question, std::function<void()> then) {
+  message.clear(); // the last news would sit over the question
   confirmText = question;
   confirmed = std::move(then);
   overlayFocus = "no"; // the answer that loses nothing
@@ -133,6 +134,7 @@ void App::type(const std::string& title, const std::string& start, int limit, st
 }
 
 void App::pick(const std::string& title, std::vector<std::string> options, int current, std::function<void(int)> done) {
+  message.clear();
   // The cursor comes back to what opened the list, unless a press there spends or removes.
   const std::string from = ui::focused();
   if (!from.empty() && from.rfind("pick:", 0) != 0 && !ui::acts(from)) returnFocus = from;

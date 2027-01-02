@@ -29,25 +29,3 @@ wait
 wait
 where
 shot @OUT@-story.bmp
-tap 90 294
-wait
-wait
-wait
-wait
-tap 806 110
-wait
-wait
-wait
-wait
-where
-tap 654 138
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-where
-shot @OUT@-vn.bmp

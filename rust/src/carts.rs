@@ -14,68 +14,34 @@ pub struct Share {
 }
 
 impl App {
-    fn share_of(&mut self, kind: &str) -> &mut Share {
-        let _ = kind;
-        &mut self.story.share
-    }
-
     /// Asks the game what would go into a shared file.
-    pub fn share_preview(&mut self, kind: &str, id: &str) -> Res {
-        let dir = format!("{}/vn-cache/share", self.folder);
-        let extra = self.share_of(kind).extra.clone();
-        let preview = self.js.call("sharePreview", json!([kind, id, extra, dir]))?;
-        self.share_of(kind).preview = preview;
+    pub fn share_preview(&mut self, id: &str) -> Res {
+        let extra = self.story.share.extra.clone();
+        let preview = self.js.call("sharePreview", json!(["story", id, extra]))?;
+        self.story.share.preview = preview;
         Ok(())
     }
 
-    fn share_again(&mut self, kind: &str, id: &str) {
-        self.attempt(|a| a.share_preview(kind, id));
+    fn share_again(&mut self, id: &str) {
+        self.attempt(|a| a.share_preview(id));
     }
 
     /// The names an export will hide, for the exporter to look over and add to.
     /// Answers 1 to export, -1 to go back and 0 to stay.
-    pub fn share_screen(&mut self, what: &str, kind: &'static str, id: &str) -> i32 {
+    pub fn share_screen(&mut self, what: &str, id: &str) -> i32 {
         if self.heading(&format!("Share {what}"), true) {
             return -1;
         }
         let t = self.ui.theme;
         let note = "These names are swapped for [Unknown character] in the file. Your own copy does not change. Nicknames and misspellings are not found: add them here.";
         self.ui.wrapped(note, 204, 56, 1040, 15, t.muted);
-        let preview = self.share_of(kind).preview.clone();
-        let (rows, media) = (arr(&preview, "rows"), arr(&preview, "media"));
-        let (names, total) = (rows.len(), rows.len() + media.len());
+        let preview = self.story.share.preview.clone();
+        let rows = arr(&preview, "rows");
+        let total = rows.len();
         self.pager(total, 10, 670);
         let from = self.page as usize * 10;
         for i in from..total.min(from + 10) {
             let y = 118 + (i - from) as i32 * 46;
-            if i >= names {
-                let one = &media[i - names];
-                let on = flag(one, "on");
-                let (blocked, thumb, label) = (text_of(one, "blocked"), text_of(one, "thumb"), text_of(one, "label"));
-                self.ui.boxed(r(204, y, 1056, 40), t.card, t.border, 8, 1);
-                if !thumb.is_empty() {
-                    self.ui.picture(thumb, r(210, y + 2, 60, 36), false, false);
-                }
-                let line = if blocked.is_empty() {
-                    format!("{}{label}", if on { "Goes: " } else { "Stays: " })
-                } else {
-                    format!("Stays: {label}, {blocked}")
-                };
-                self.ui.text(&line, 280, y + 9, 17, if on { t.text } else { t.muted }, 800);
-                if !blocked.is_empty()
-                    || !self.ui.button(&format!("share:media{i}"), r(1090, y + 2, 164, 36), if on { "Remove" } else { "Include" }, look(15))
-                {
-                    continue;
-                }
-                let mark = format!("keep:{}", text_of(one, "id"));
-                let extra = &mut self.share_of(kind).extra;
-                match extra.iter().position(|e| *e == mark) {
-                    Some(at) => drop(extra.remove(at)),
-                    None => extra.push(mark),
-                }
-                self.share_again(kind, id);
-                break;
-            }
             let row = &rows[i];
             let (count, kept) = (num(row, "count"), num(row, "kept"));
             let mut line = text_of(row, "name").to_string();
@@ -88,8 +54,8 @@ impl App {
             self.ui.boxed(r(204, y, 1056, 40), t.card, t.border, 8, 1);
             self.ui.text(&line, 220, y + 9, 17, t.text, 840);
             if kept != 0 && self.ui.button(&format!("share:force{i}"), r(1090, y + 2, 164, 36), "Replace too", look(15)) {
-                self.share_of(kind).extra.push(text_of(row, "name").into());
-                self.share_again(kind, id);
+                self.story.share.extra.push(text_of(row, "name").into());
+                self.share_again(id);
                 break;
             }
         }
@@ -100,8 +66,8 @@ impl App {
             let id = id.to_string();
             self.ask("A name to hide", "", 60, move |a, name| {
                 if !name.is_empty() {
-                    a.share_of(kind).extra.push(name);
-                    a.share_again(kind, &id);
+                    a.story.share.extra.push(name);
+                    a.share_again(&id);
                 }
                 Ok(())
             });

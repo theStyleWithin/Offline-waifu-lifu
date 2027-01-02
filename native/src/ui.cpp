@@ -549,15 +549,6 @@ void sprite(const std::string& name, SDL_Rect r, int alpha) {
   SDL_RenderCopy(ren, found->second, nullptr, &r);
 }
 
-bool pictureSize(const std::string& file, int& w, int& h) {
-  for (const auto& p : pictures)
-    if (p.file == file && p.tex) {
-      w = p.w, h = p.h;
-      return true;
-    }
-  return false;
-}
-
 void picture(const std::string& file, SDL_Rect r, bool cover, bool blur, int shade) {
   const bool face = std::max(r.w, r.h) <= 96;
   auto it = pictures.begin();

@@ -57,7 +57,6 @@ bool shown(const std::string& id); // drawn on the last frame
 bool acts(const std::string& id); // not to be chosen unless the player moves there
 
 void picture(const std::string& file, SDL_Rect r, bool cover = false, bool blur = false, int shade = 255); // a player's picture
-bool pictureSize(const std::string& file, int& w, int& h); // false until it has been read
 void sprite(const std::string& name, SDL_Rect r, int alpha = 255);    // one of the game's own
 void forgetPictures();
 

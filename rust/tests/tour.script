@@ -5,19 +5,19 @@ a
 wait
 wait
 wait
-tap 90 434
+tap 90 399
 wait
 wait
 wait
 shot @OUT@/20-quests.bmp
 where
-tap 90 469
+tap 90 434
 wait
 wait
 wait
 shot @OUT@/21-wheels.bmp
 where
-tap 90 399
+tap 90 364
 wait
 wait
 wait
@@ -100,121 +100,13 @@ wait
 wait
 shot @OUT@/32-story-list.bmp
 where
-tap 90 294
-wait
-wait
-wait
-shot @OUT@/33-vn.bmp
-where
-tap 304 111
-wait
-wait
-wait
-type Tale
-start
-wait
-wait
-wait
-shot @OUT@/34-vn-edit.bmp
-where
-tap 304 622
-wait
-wait
-wait
-type Hello there, traveller.
-start
-wait
-wait
-wait
-shot @OUT@/35-vn-line.bmp
-where
-tap 878 28
-wait
-wait
-wait
-shot @OUT@/36-vn-people.bmp
-where
-b
-wait
-wait
-wait
-tap 720 28
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-shot @OUT@/37-vn-title.bmp
-where
-a
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-wait
-shot @OUT@/38-vn-say.bmp
-where
-start
-wait
-wait
-wait
-shot @OUT@/39-vn-menu.bmp
-where
-a
+tap 90 329
 wait
 wait
 wait
 b
 wait
-wait
-wait
-shot @OUT@/40-vn-menu-save.bmp
-where
-tap 90 364
-wait
-wait
-wait
-b
-wait
-tap 90 364
+tap 90 329
 wait
 wait
 wait

@@ -8,7 +8,8 @@
     # The visual novel is not part of these builds: its editor and sharing are left out.
     case $name in src/vnedit.js|src/vnshare.js) continue ;; esac
     printf '\n__define("%s", function (module, exports, require) {\n' "$name"
-    cat "$f"
+    # Methods only the old desktop app's visual novel calls are left out.
+    sed '/\[visual novel\]/,/\[\/visual novel\]/d' "$f"
     printf '\n});\n'
   done
   # Stands where the reader of exported novels was, so that nothing opens those files.

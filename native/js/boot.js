@@ -121,9 +121,9 @@
     },
     createReadStream(p, options) {
       return {
-        pipe: (unpack) => ({
+        pipe: () => ({
           async *[Symbol.asyncIterator]() {
-            const handle = host.gzipOpen(p, (options && options.start) || 0, unpack === 'raw');
+            const handle = host.gzipOpen(p, (options && options.start) || 0);
             try {
               for (;;) {
                 const chunk = host.gzipRead(handle);
@@ -163,7 +163,6 @@
     'node:os': { tmpdir: () => host.tmpdir() },
     'node:crypto': g.crypto,
     'node:zlib': {
-      createGunzip: () => null,
       createInflateRaw: () => 'raw',
       deflateRawSync: (data) => new Buffer(host.deflateRaw(data.buffer, data.byteOffset, data.length)),
       crc32: (data, seed = 0) => host.crc32(data.buffer, data.byteOffset, data.length, seed),

@@ -4,7 +4,6 @@
 use crate::files;
 use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
 use rquickjs::context::EvalOptions;
-use rquickjs::function::Rest;
 use rquickjs::{Array, ArrayBuffer, Context, Ctx, Exception, Function, Object, Runtime, Value};
 use serde_json::Value as Json;
 use std::cell::RefCell;
@@ -31,7 +30,7 @@ struct Open {
 thread_local!(static OPEN: RefCell<Open> = RefCell::new(Open::default()));
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const NOT_A_NOVEL: &str = "That file could not be unpacked.";
+const NOT_UNPACKED: &str = "That file could not be unpacked.";
 
 type R<T> = rquickjs::Result<T>;
 
@@ -242,39 +241,13 @@ fn tmpdir() -> String {
     OPEN.with_borrow(|o| o.temp.clone())
 }
 
-/// A .tar.gz that starts part way into a file, unpacked a piece at a time.
-/// `rest[0]` true: the packed data of a zip entry, with no gzip header.
-fn gzip_open<'js>(ctx: Ctx<'js>, p: String, start: f64, rest: Rest<Value<'js>>) -> R<i32> {
+/// The packed data of a zip entry, unpacked a piece at a time.
+fn gzip_open<'js>(ctx: Ctx<'js>, p: String, start: f64) -> R<i32> {
     let mut file = match File::open(&p) {
         Ok(f) => f,
         Err(e) => return file_error(&ctx, &p, e),
     };
     let _ = file.seek(SeekFrom::Start(start as u64));
-    let raw = rest.0.first().and_then(|v| v.as_bool()).unwrap_or(false);
-    let mut head = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0];
-    if !raw && file.read_exact(&mut head).is_err() {
-        return fail(&ctx, NOT_A_NOVEL);
-    }
-    if head[..3] != [0x1f, 0x8b, 8] {
-        return fail(&ctx, NOT_A_NOVEL);
-    }
-    let byte = |file: &mut File| {
-        let mut b = [0u8];
-        file.read_exact(&mut b).ok().map(|_| b[0])
-    };
-    if head[3] & 4 != 0 {
-        let lo = byte(&mut file).unwrap_or(0) as i64;
-        let hi = byte(&mut file).unwrap_or(0) as i64;
-        let _ = file.seek(SeekFrom::Current(lo + hi * 256));
-    }
-    for bit in [8, 16] {
-        if head[3] & bit != 0 {
-            while byte(&mut file).is_some_and(|c| c > 0) {}
-        }
-    }
-    if head[3] & 2 != 0 {
-        let _ = file.seek(SeekFrom::Current(2));
-    }
     Ok(OPEN.with_borrow_mut(|o| {
         o.next += 1;
         o.gzips.insert(o.next, Gzip { file, stream: Decompress::new(false), input: Vec::new(), from: 0, done: false });
@@ -316,7 +289,7 @@ fn gzip_read<'js>(ctx: Ctx<'js>, handle: i32) -> R<Value<'js>> {
         Ok(Some(out))
     });
     match piece {
-        Err(()) => fail(&ctx, NOT_A_NOVEL),
+        Err(()) => fail(&ctx, NOT_UNPACKED),
         Ok(Some(out)) if !out.is_empty() => Ok(ArrayBuffer::new(ctx, out)?.into_value()),
         Ok(_) => Ok(Value::new_null(ctx)),
     }
@@ -334,7 +307,7 @@ fn inflate_raw<'js>(ctx: Ctx<'js>, data: ArrayBuffer<'js>, offset: usize, length
     let mut check = Decompress::new(false);
     let whole = read.is_ok() && out.len() as u64 <= MOST && ends(&mut check, &data);
     if !whole {
-        return fail(&ctx, NOT_A_NOVEL);
+        return fail(&ctx, NOT_UNPACKED);
     }
     ArrayBuffer::new(ctx, out)
 }

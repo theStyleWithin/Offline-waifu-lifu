@@ -4,9 +4,9 @@ The game rebuilt in C++ with SDL2, with no browser engine. One source for Linux,
 Why the game is moving here is in the [announcement](../README.md#announcement-the-game-is-moving-to-c).
 
 The screens are C++. The rules and the save code are the desktop game's own JavaScript, run by a small
-embedded engine (QuickJS), so both versions behave and save the same way. Every screen of the desktop game is here.
+embedded engine (QuickJS), so both versions behave and save the same way. Every screen of the desktop game is here except the visual novel.
 
-**Known limits:** video in visual novels does not play, moving GIFs show their first frame, the interface size
+**Known limits:** moving GIFs show their first frame, the interface size
 setting is not there, and cards are rearranged with an Arrange button rather than dragged. The PS4 and Switch
 builds of 0.4 compile but have not been tried on a console yet.
 

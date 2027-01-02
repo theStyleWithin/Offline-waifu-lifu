@@ -375,6 +375,7 @@ impl App {
     }
 
     pub fn sure(&mut self, question: impl Into<String>, then: impl FnOnce(&mut App) -> Res + 'static) {
+        self.message.clear(); // the last news would sit over the question
         self.confirm_text = question.into();
         self.confirmed = Some(Box::new(then));
         self.overlay_focus = "no".into(); // the answer that loses nothing
@@ -389,6 +390,7 @@ impl App {
     }
 
     pub fn pick(&mut self, title: impl Into<String>, options: Vec<String>, current: i32, done: impl FnOnce(&mut App, usize) -> Res + 'static) {
+        self.message.clear();
         // The cursor comes back to what opened the list, unless a press there spends or removes.
         let from = self.ui.focused().to_string();
         if !from.is_empty() && !from.starts_with("pick:") && !crate::ui::acts(&from) {

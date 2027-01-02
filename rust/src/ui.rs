@@ -562,11 +562,6 @@ impl Ui {
         self.raw_width(&shown, size, false)
     }
 
-    pub fn width_of(&mut self, s: &str, size: i32, bold: bool) -> i32 {
-        let shown = self.i18n.tr(s);
-        self.raw_width(&shown, size, bold)
-    }
-
     /// `max` is the room there is, or 0 for any.
     pub fn text(&mut self, s: &str, x: i32, y: i32, size: i32, c: Color, max: i32) {
         self.text_as(s, x, y, size, c, max, false);
@@ -861,11 +856,6 @@ impl Ui {
     /// A player's picture.
     pub fn picture(&mut self, file: &str, at: R, cover: bool, blur: bool) {
         self.picture_shaded(file, at, cover, blur, 255);
-    }
-
-    /// None until it has been read.
-    pub fn picture_size(&self, file: &str) -> Option<(i32, i32)> {
-        self.pictures.iter().find(|p| p.file == file && p.tex.is_some()).map(|p| (p.w, p.h))
     }
 
     pub fn picture_shaded(&mut self, file: &str, at: R, cover: bool, blur: bool, shade: u8) {

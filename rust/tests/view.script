@@ -7,7 +7,7 @@ wait
 wait
 shot @OUT@/02-first.bmp
 where
-tap 90 504
+tap 90 469
 wait
 wait
 wait
@@ -61,7 +61,7 @@ wait
 wait
 shot @OUT@/09-character.bmp
 where
-tap 90 329
+tap 90 294
 wait
 wait
 wait
@@ -77,10 +77,10 @@ shot @OUT@/12-items.bmp
 tap 90 189
 wait
 shot @OUT@/13-trader.bmp
-tap 90 539
+tap 90 504
 wait
 shot @OUT@/14-backup.bmp
-tap 90 697
+tap 90 662
 wait
 shot @OUT@/15-settings.bmp
 r

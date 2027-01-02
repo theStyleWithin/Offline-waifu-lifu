@@ -312,7 +312,7 @@ impl App {
                 let id = id.to_string();
                 self.attempt(|a| {
                     a.open_story(&id, "share");
-                    let done = a.share_preview("story", &id);
+                    let done = a.share_preview(&id);
                     if done.is_err() {
                         a.open_story("", "edit");
                     }
@@ -337,7 +337,7 @@ impl App {
 
     fn story_share(&mut self, story: &Value) {
         let id = text_of(story, "id");
-        let chosen = self.share_screen(text_of(story, "title"), "story", id);
+        let chosen = self.share_screen(text_of(story, "title"), id);
         if chosen < 0 {
             return self.open_story("", "edit");
         }

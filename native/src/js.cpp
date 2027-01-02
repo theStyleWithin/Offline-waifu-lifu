@@ -240,26 +240,13 @@ HOST(hRandom) {
 }
 HOST(hTmpdir) { return JS_NewString(ctx, temp.c_str()); }
 
-// A .tar.gz that starts part way into a file, unpacked a piece at a time.
+// The packed data of a zip entry, unpacked a piece at a time.
 HOST(hGzipOpen) {
   std::string p = textOf(argv[0]);
   auto gz = std::make_unique<Gzip>();
   gz->file = fopen(p.c_str(), "rb");
   if (!gz->file) return fileError(p);
   fseek(gz->file, static_cast<long>(numberOf(argv[1])), SEEK_SET);
-  unsigned char head[10] = {0x1f, 0x8b, 8, 0};
-  // Raw: the packed data of a zip entry, with no gzip header.
-  if (!(argc > 2 && JS_ToBool(ctx, argv[2])) && fread(head, 1, 10, gz->file) != 10) return fail("That file could not be unpacked.");
-  if ( head[0] != 0x1f || head[1] != 0x8b || head[2] != 8) return fail("That file could not be unpacked.");
-  if (head[3] & 4) {
-    int lo = fgetc(gz->file), hi = fgetc(gz->file);
-    fseek(gz->file, lo + hi * 256, SEEK_CUR);
-  }
-  for (int bit : {8, 16})
-    if (head[3] & bit)
-      for (int c = fgetc(gz->file); c > 0; c = fgetc(gz->file)) {
-      }
-  if (head[3] & 2) fseek(gz->file, 2, SEEK_CUR);
   if (mz_inflateInit2(&gz->stream, -MZ_DEFAULT_WINDOW_BITS) != MZ_OK) return fail("Out of memory.");
   gzips[nextHandle] = std::move(gz);
   return JS_NewInt32(ctx, nextHandle++);
