@@ -1,0 +1,90 @@
+wait
+shot @OUT@/01-start.bmp
+where
+a
+wait
+wait
+wait
+shot @OUT@/02-first.bmp
+where
+tap 90 504
+wait
+wait
+wait
+shot @OUT@/03-cards.bmp
+where
+tap 288 300
+wait
+wait
+shot @OUT@/04-edit.bmp
+where
+tap 845 160
+wait
+shot @OUT@/05-rarity-list.bmp
+where
+b
+wait
+tap 354 489
+wait
+wait
+wait
+wait
+shot @OUT@/06-pictures.bmp
+where
+b
+wait
+b
+wait
+tap 279 75
+tap 845 80
+wait
+shot @OUT@/07-keyboard.bmp
+b
+wait
+b
+wait
+where
+tap 90 119
+wait
+wait
+wait
+wait
+shot @OUT@/08-collection.bmp
+where
+down
+down
+right
+where
+tap 288 292
+wait
+wait
+wait
+shot @OUT@/09-character.bmp
+where
+tap 90 329
+wait
+wait
+wait
+shot @OUT@/10-hotel.bmp
+tap 90 84
+wait
+wait
+wait
+shot @OUT@/11-party.bmp
+tap 90 154
+wait
+shot @OUT@/12-items.bmp
+tap 90 189
+wait
+shot @OUT@/13-trader.bmp
+tap 90 539
+wait
+shot @OUT@/14-backup.bmp
+tap 90 697
+wait
+shot @OUT@/15-settings.bmp
+r
+wait
+r
+wait
+where
