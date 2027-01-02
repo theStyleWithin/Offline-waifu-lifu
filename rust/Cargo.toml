@@ -18,6 +18,14 @@ claxon = "0.4"
 hound = "3.5"
 nanomp3 = "0.2"
 
+[features]
+# One .exe with everything inside, which keeps its saves beside itself.
+portable = []
+
+# The Windows .exe needs no DLL beside it.
+[target.'cfg(windows)'.dependencies]
+sdl2 = { version = "0.38", features = ["unsafe_textures", "static-link"] }
+
 [profile.release]
 lto = true
 strip = true

@@ -14,6 +14,8 @@ mod js;
 mod pad;
 mod people;
 mod play;
+#[cfg(feature = "portable")]
+mod portable;
 mod screens;
 mod story;
 #[cfg(test)]
@@ -48,26 +50,44 @@ fn here() -> String {
 /// Where things are, and the folder of fonts, pictures and rules.
 fn set_paths(places: &mut Places) -> String {
     let owl = env("OWL_DATA");
+    // The portable build keeps its saves beside the .exe.
+    #[cfg(feature = "portable")]
+    let usual = || here() + "OfflineWaifuLife-native-data";
+    #[cfg(all(windows, not(feature = "portable")))]
+    let usual = || env("APPDATA").unwrap_or_else(|| ".".into()) + "/offline-waifu-life-native";
+    #[cfg(all(not(windows), not(feature = "portable")))]
+    let usual = || env("HOME").unwrap_or_else(|| ".".into()) + "/.local/share/offline-waifu-life-native";
+    let base = owl.clone().unwrap_or_else(usual);
     #[cfg(windows)]
-    let base = owl.clone().unwrap_or_else(|| env("APPDATA").unwrap_or_else(|| ".".into()) + "/offline-waifu-life-native").replace('\\', "/");
-    #[cfg(not(windows))]
-    let base = owl.clone().unwrap_or_else(|| env("HOME").unwrap_or_else(|| ".".into()) + "/.local/share/offline-waifu-life-native");
+    let base = base.replace('\\', "/");
     places.data = base.clone();
     places.folders = vec![format!("{base}/card-art"), format!("{base}/Downloads")];
     places.exports = format!("{base}/Downloads");
     // Where the player can find what they take out of the game. Files are still looked for in the
     // game's own Downloads, where earlier copies wrote them.
     if owl.is_none() {
-        let documents = files::documents();
-        if !documents.is_empty() {
-            let out = format!("{documents}/Offline Waifu Life");
+        #[cfg(feature = "portable")]
+        let out = Some(here() + "OfflineWaifuLife-files");
+        #[cfg(not(feature = "portable"))]
+        let out = Some(files::documents()).filter(|d| !d.is_empty()).map(|d| d + "/Offline Waifu Life");
+        if let Some(out) = out {
             places.folders.push(out.clone());
             places.exports = out;
         }
     }
-    match env("OWL_ASSETS") {
-        Some(assets) => assets + "/",
-        None => here() + "assets/",
+    if let Some(assets) = env("OWL_ASSETS") {
+        return assets + "/";
+    }
+    #[cfg(feature = "portable")]
+    {
+        let folder = format!("{base}/assets/");
+        // If this fails, the missing fonts are reported once the window is up.
+        let _ = portable::unpack(&folder);
+        folder
+    }
+    #[cfg(not(feature = "portable"))]
+    {
+        here() + "assets/"
     }
 }
 
@@ -95,6 +115,8 @@ fn first_run(app: &mut App) -> Result<(), String> {
     app.defs = std::rc::Rc::new(app.js.call("defs", json!([]))?);
     if env("OWL_DATA").is_none() {
         let mut old = Vec::new(); // where the desktop game kept its saves
+        #[cfg(feature = "portable")]
+        old.push(here() + "OfflineWaifuLife-data");
         #[cfg(windows)]
         let root = env("APPDATA");
         #[cfg(not(windows))]
@@ -148,6 +170,7 @@ fn run() -> Result<(), String> {
     for dir in &places.folders {
         files::make_dirs(dir);
     }
+    #[cfg(not(windows))]
     places.add_player_folders(); // after make_dirs: nothing is created in these
     let mut log = std::fs::File::create(format!("{}/owl-log.txt", places.data)).ok();
     let mut note = |line: String| {

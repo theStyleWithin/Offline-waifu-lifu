@@ -105,6 +105,7 @@ fn names(dir: &str) -> Vec<String> {
 
 impl Places {
     /// Also looks in the player's Downloads and Pictures, and on an SD card. Nothing is made there.
+    #[cfg(not(windows))]
     pub fn add_player_folders(&mut self) {
         let mut add = |dir: String| {
             if Path::new(&dir).is_dir() && !self.folders.contains(&dir) {
@@ -117,10 +118,6 @@ impl Places {
         };
         if let Ok(home) = std::env::var("HOME") {
             both(&home, &mut add);
-        }
-        #[cfg(windows)]
-        if let Ok(user) = std::env::var("USERPROFILE") {
-            both(&user, &mut add);
         }
         // Where SteamOS and other Linux desktops mount cards.
         let mut cards = vec!["/run/media/mmcblk0p1".to_string()];
@@ -230,6 +227,7 @@ pub fn base_name(file: &str) -> &str {
 }
 
 /// The player's Documents folder, or "" if there is none to be had.
+#[cfg_attr(feature = "portable", allow(dead_code))] // the portable build exports beside itself
 pub fn documents() -> String {
     #[cfg(windows)]
     {
