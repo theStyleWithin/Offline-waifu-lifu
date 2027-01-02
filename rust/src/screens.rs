@@ -5,7 +5,7 @@ use crate::ui::{look, r, Look, Theme, COLORS, H, W};
 use serde_json::{json, Value};
 
 /// The desktop game's side menu.
-const MENU: [(&str, &str); 15] = [
+const MENU: [(&str, &str); 14] = [
     ("swiper", "Swiper"),
     ("party", "My Party"),
     ("collection", "Collection"),
