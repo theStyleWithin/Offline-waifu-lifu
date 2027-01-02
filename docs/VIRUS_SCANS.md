@@ -6,12 +6,13 @@ Every file offered for download can be checked before you run it. These are the 
 ## 0.4.1 (experimental)
 
 Scanned 2027-01-02. These are the builds for [release 0.4.1](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/v0.4.1), which adds a resizable window and a pick
-list fix. **Every desktop file scanned so far is flagged.** Microsoft's flags are `Wacatac.B!ml`, a
-machine-learning guess. False alarms are likely, but this is **not confirmed**.
+list fix. **Every desktop file is flagged.** Microsoft's flags are `Wacatac.B!ml`, a
+machine-learning guess. False alarms are likely, but this is **not confirmed**. Ideas for fixing this are in
+[CLEANLINESS.md](CLEANLINESS.md).
 
 | File | Flagged by | SHA-256 |
 |---|---|---|
-| `OfflineWaifuLife-0.4-x86_64.AppImage` | not yet scanned | [`125f7b62ca8a84a35fe6cbe2fbfe9aa0e1dba784a01db50fb9a3b290008d762f`](https://www.virustotal.com/gui/file/125f7b62ca8a84a35fe6cbe2fbfe9aa0e1dba784a01db50fb9a3b290008d762f) |
+| `OfflineWaifuLife-0.4-x86_64.AppImage` | **1 of 64** (Microsoft) | [`125f7b62ca8a84a35fe6cbe2fbfe9aa0e1dba784a01db50fb9a3b290008d762f`](https://www.virustotal.com/gui/file/125f7b62ca8a84a35fe6cbe2fbfe9aa0e1dba784a01db50fb9a3b290008d762f) |
 | `OfflineWaifuLife-native-0.4-setup-x64.exe` | **3 of 70** (Microsoft, SecureAge, Trapmine) | [`2070ca6ec71faf0999285f6d61de73950b72966213978c9bee1139e515b68ba8`](https://www.virustotal.com/gui/file/2070ca6ec71faf0999285f6d61de73950b72966213978c9bee1139e515b68ba8) |
 | `OfflineWaifuLife-native-0.4-portable-x64.exe` | **2 of 69** (Microsoft, SecureAge) | [`06b84efac442fcd1e78a0d016d8f31cda2fda7a60376a8e53fa53358d0c0bb22`](https://www.virustotal.com/gui/file/06b84efac442fcd1e78a0d016d8f31cda2fda7a60376a8e53fa53358d0c0bb22) |
 | `OfflineWaifuLife-rust-0.4-x86_64.AppImage` | **1 of 65** (Microsoft) | [`f3896054288b0e33d994718489b89953062cddf11d19306ee5b11133df1f8740`](https://www.virustotal.com/gui/file/f3896054288b0e33d994718489b89953062cddf11d19306ee5b11133df1f8740) |
