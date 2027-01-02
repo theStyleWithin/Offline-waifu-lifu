@@ -24,7 +24,7 @@
 // The desktop game's side menu.
 struct Entry { const char* view; const char* label; };
 static const Entry MENU[] = {{"swiper", "Swiper"}, {"party", "My Party"}, {"collection", "Collection"}, {"items", "Items"}, {"trader", "Trader"},
-    {"town", "Town"}, {"story", "Story"}, {"vn", "Visual Novel"}, {"hotel", "Hotel"}, {"games", "Games"}, {"battle", "Battle"},
+    {"town", "Town"}, {"story", "Story"}, {"hotel", "Hotel"}, {"games", "Games"}, {"battle", "Battle"},
     {"quests", "Quests"}, {"wheels", "Prize Wheels"}, {"cards", "Card Maker"}, {"backup", "Backup"}};
 
 // The menu in this player's order.
@@ -318,8 +318,6 @@ void App::draw() {
     ui::focus(returnFocus);
     returnFocus.clear();
   }
-  // A visual novel has the whole screen to itself.
-  const bool immersed = view == "vn" && vnPlaying();
   if (modal) {
     overlay();
   } else {
@@ -344,8 +342,7 @@ void App::draw() {
     else if (now == "town") town();
     else if (now == "games") games();
     else if (now == "story") story();
-    else if (now == "vn") vn();
-    if (playing && view != "start" && !immersed && !vnPlaying()) {
+    if (playing && view != "start") {
       // B on a main screen goes to the menu.
       if (!backUsed && back() && view == now && view == section(*this)) ui::focus("nav:" + view);
       sidebar();
@@ -680,7 +677,6 @@ int main(int, char**) {
     if (firstFrame) app.note("first picture shown"), firstFrame = false;
   }
   app.stackStop();
-  app.vnStop();
   app.note("quit");
   if (script) fclose(script);
   if (app.playing) app.leave();

@@ -107,16 +107,7 @@
     },
     bringBackProfile: (file) => profiles.bringBackProfile(file),
     exportStory: (id, file, extra) => current().exportStory(id, file, extra),
-    sharePreview(kind, id, extra) {
-      const s = current();
-      if (kind !== "vn") return s.sharePreview(kind, id, extra);
-      return s.shareLoad(id).then(() => {
-        const preview = s.sharePreview(kind, id, extra);
-        s.cartText = null;
-        return preview;
-      });
-    },
-    vnSlots: (id) => current().vnLoad(id).then(() => current().vnSlots(id)),
+    sharePreview: (kind, id, extra) => current().sharePreview(kind, id, extra),
     insertCart: (file) => current().insertCart(file).then((got) => ({ ...got, state: store.state })),
     ejectNeedsFile: (kind, id) => current().ejectNeedsFile(kind, id),
     ejectCart: (kind, id, file) => ({ state: current().ejectCart(kind, id, file) }),
@@ -129,36 +120,6 @@
     // Takes the colours and choices from another settings file.
     copySettings(file) {
       Settings.save(root, JSON.parse(g.__node["node:fs"].readFileSync(file, "utf8")));
-    },
-    importVn(file, replace) {
-      const s = current();
-      return s.importVn(file, replace).then((name) => ({ name, state: s.state }));
-    },
-    exportVn(id, file, extra) {
-      const s = current();
-      return s.shareLoad(id).then(() => {
-        s.exportVn(id, file, extra);
-        s.cartText = null;
-      });
-    },
-    vnStory(id) {
-      const s = current();
-      return s.vnLoad(id).then(() => {
-        const story = s.vnStory(id);
-        s.cartText = null;
-        return story;
-      });
-    },
-    vnMade: () => current().vnMade(),
-    vnOutline: (id) => current().vnOutline(id),
-    vnNew(title) {
-      const id = current().vnNew(title);
-      return { id, state: store.state };
-    },
-    vnEdit(id, action, args) {
-      const given = args.file ? { ...args, file: undefined, bytes: g.__node['node:fs'].readFileSync(args.file) } : args;
-      const result = current().vnEdit(id, action, given);
-      return { result, state: store.state };
     },
   };
   // Screens add the sums they need here.

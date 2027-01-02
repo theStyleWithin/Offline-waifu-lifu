@@ -5,7 +5,7 @@ use crate::ui::{look, r, Look, Theme, COLORS, H, W};
 use serde_json::{json, Value};
 
 /// The desktop game's side menu.
-const MENU: [(&str, &str); 15] = [
+const MENU: [(&str, &str); 14] = [
     ("swiper", "Swiper"),
     ("party", "My Party"),
     ("collection", "Collection"),
@@ -13,7 +13,6 @@ const MENU: [(&str, &str); 15] = [
     ("trader", "Trader"),
     ("town", "Town"),
     ("story", "Story"),
-    ("vn", "Visual Novel"),
     ("hotel", "Hotel"),
     ("games", "Games"),
     ("battle", "Battle"),
@@ -402,11 +401,10 @@ impl App {
                 "wheels" => self.wheels(),
                 "games" => self.games(),
                 "story" => self.story(),
-                "vn" => self.vn(),
                 _ => {}
             }
             // A story being read has the whole screen.
-            if self.playing && self.view != "start" && !self.vn_playing() {
+            if self.playing && self.view != "start" {
                 // B on a main screen goes to the menu.
                 if !self.back_used && self.back() && self.view == now && self.view == self.section() {
                     let to = format!("nav:{}", self.view);

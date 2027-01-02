@@ -31,7 +31,7 @@ struct Open {
 thread_local!(static OPEN: RefCell<Open> = RefCell::new(Open::default()));
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const NOT_A_NOVEL: &str = "No visual novel was found in that file.";
+const NOT_A_NOVEL: &str = "That file could not be unpacked.";
 
 type R<T> = rquickjs::Result<T>;
 

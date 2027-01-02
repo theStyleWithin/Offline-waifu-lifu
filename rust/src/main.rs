@@ -4,7 +4,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
-mod audio;
 mod cards;
 mod carts;
 mod files;
@@ -22,8 +21,6 @@ mod story;
 mod tests;
 mod town;
 mod ui;
-mod vn;
-mod vnedit;
 
 use app::{App, VERSION};
 use files::Places;
@@ -404,7 +401,6 @@ fn run() -> Result<(), String> {
     }
     app.note("quit");
     app.stack_stop();
-    app.vn_stop();
     if app.playing {
         app.leave();
     }

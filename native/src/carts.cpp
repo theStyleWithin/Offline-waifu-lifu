@@ -15,7 +15,7 @@ void chooseFormat(App& app, std::function<void(bool zip)> then) {
 }
 
 void insertCartridge(App& app) {
-  app.chooseFile("Insert a cartridge", {".owlstory", ".run", ".zip", ".html", ".json"}, [&app](const std::string& file) {
+  app.chooseFile("Insert a cartridge", {".owlstory", ".zip", ".json"}, [&app](const std::string& file) {
     app.attempt([&] {
       const json got = js::call("insertCart", file);
       take(app, got);
@@ -39,9 +39,9 @@ void ejectCartridge(App& app, const std::string& kind, const std::string& id, co
     const bool copy = js::call("ejectNeedsFile", kind, id).get<bool>();
     // A copy the game holds is written out first.
     const std::string question = "Eject " + title + "? " + (copy ? "It is written to a file of your own, then leaves the game. " : "") + "Your saves are kept.";
-    app.sure(question + "\n" + KEEP_PUT, [&app, eject, copy, kind, title] {
+    app.sure(question + "\n" + KEEP_PUT, [&app, eject, copy, title] {
       if (!copy) return eject("");
-      chooseFormat(app, [eject, kind, title](bool zip) { eject(files::fresh(title, zip ? ".zip" : kind == "vn" ? ".json" : ".owlstory")); });
+      chooseFormat(app, [eject, title](bool zip) { eject(files::fresh(title, zip ? ".zip" : ".owlstory")); });
     });
   });
 }

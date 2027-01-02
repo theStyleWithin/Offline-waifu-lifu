@@ -74,7 +74,6 @@ void App::enter(const json& snapshot) {
   battleStage = 0;
   resetTown();
   storyReset();
-  vnEditReset();
   opponent.clear();
   held = nullptr;
   stack = nullptr;
@@ -82,7 +81,7 @@ void App::enter(const json& snapshot) {
   const json place = state.value("place", json::object());
   viewing = str(place, "viewing");
   view = str(place, "view", "swiper");
-  if (view == "settings") view = "swiper";
+  if (view == "settings" || view == "vn") view = "swiper";
   page = 0;
   message.clear();
   if (!str(snapshot, "notice").empty()) say(str(snapshot, "notice"));
@@ -90,7 +89,6 @@ void App::enter(const json& snapshot) {
 
 void App::leave() {
   stackStop();
-  vnStop();
   attempt([this] { js::call("leave"); });
   playing = false;
   state = json();
@@ -102,7 +100,6 @@ void App::leave() {
 
 void App::show(const std::string& name) {
   stackStop();
-  vnStop();
   held = nullptr;
   view = name;
   page = 0;

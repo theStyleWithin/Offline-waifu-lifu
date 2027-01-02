@@ -83,9 +83,7 @@ std::string placeName(const json& story, const json& info, int i) {
 // Answers 1 to export, -1 to go back and 0 to stay.
 int shareScreen(App& app, const std::string& what, const std::string& kind, const std::string& id, std::vector<std::string>& extra, json& preview) {
   if (app.heading("Share " + what, true)) return -1;
-  ui::wrapped(kind == "vn" ? "Character pictures, voices and names stay home. No picture or sound goes unless you include it: "
-                             "check it shows nobody and holds no voice. Your own copy does not change."
-                           : "These names are swapped for [Unknown character] in the file. Your own copy does not change. Nicknames and misspellings are not found: add them here.",
+  ui::wrapped("These names are swapped for [Unknown character] in the file. Your own copy does not change. Nicknames and misspellings are not found: add them here.",
               204, 56, 1040, 15, ui::theme.muted);
   const json& rows = list(preview, "rows");
   const json& media = list(preview, "media");
@@ -128,13 +126,6 @@ int shareScreen(App& app, const std::string& what, const std::string& kind, cons
       extra.push_back(name);
       app.attempt([&] { preview = js::call("sharePreview", kind, id, extra, app.folder + "/vn-cache/share"); });
     });
-  if (kind == "vn" && ui::button("share:bg", {204, 652, 260, 44}, "Include all backgrounds")) {
-    for (const auto& one : media) {
-      const std::string mark = "keep:" + str(one, "id");
-      if (flag(one, "bg") && str(one, "blocked").empty() && std::find(extra.begin(), extra.end(), mark) == extra.end()) extra.push_back(mark);
-    }
-    app.attempt([&] { preview = js::call("sharePreview", kind, id, extra, app.folder + "/vn-cache/share"); });
-  }
   return ui::button("share:go", {1000, 600, 260, 44}, "Export", {true, true, false, 18, ""}) ? 1 : 0;
 }
 

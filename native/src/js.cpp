@@ -249,8 +249,8 @@ HOST(hGzipOpen) {
   fseek(gz->file, static_cast<long>(numberOf(argv[1])), SEEK_SET);
   unsigned char head[10] = {0x1f, 0x8b, 8, 0};
   // Raw: the packed data of a zip entry, with no gzip header.
-  if (!(argc > 2 && JS_ToBool(ctx, argv[2])) && fread(head, 1, 10, gz->file) != 10) return fail("No visual novel was found in that file.");
-  if ( head[0] != 0x1f || head[1] != 0x8b || head[2] != 8) return fail("No visual novel was found in that file.");
+  if (!(argc > 2 && JS_ToBool(ctx, argv[2])) && fread(head, 1, 10, gz->file) != 10) return fail("That file could not be unpacked.");
+  if ( head[0] != 0x1f || head[1] != 0x8b || head[2] != 8) return fail("That file could not be unpacked.");
   if (head[3] & 4) {
     int lo = fgetc(gz->file), hi = fgetc(gz->file);
     fseek(gz->file, lo + hi * 256, SEEK_CUR);
@@ -276,14 +276,14 @@ HOST(hGzipRead) {
     if (!gz.stream.avail_in) {
       gz.stream.next_in = gz.in;
       gz.stream.avail_in = static_cast<unsigned>(fread(gz.in, 1, sizeof gz.in, gz.file));
-      if (!gz.stream.avail_in) return fail("No visual novel was found in that file.");
+      if (!gz.stream.avail_in) return fail("That file could not be unpacked.");
     }
     int r = mz_inflate(&gz.stream, MZ_SYNC_FLUSH);
     if (r == MZ_STREAM_END) {
       gz.done = true;
       break;
     }
-    if (r != MZ_OK) return fail("No visual novel was found in that file.");
+    if (r != MZ_OK) return fail("That file could not be unpacked.");
   }
   size_t n = sizeof out - gz.stream.avail_out;
   return n ? buffer(out, n) : JS_NULL;
@@ -307,7 +307,7 @@ HOST(hInflateRaw) {
   size_t n = 0;
   unsigned char* data = bytesOf(argv, n);
   std::vector<unsigned char> out;
-  if (!data || !tinfl_decompress_mem_to_callback(data, &n, keepInflated, &out, 0)) return fail("No visual novel was found in that file.");
+  if (!data || !tinfl_decompress_mem_to_callback(data, &n, keepInflated, &out, 0)) return fail("That file could not be unpacked.");
   return buffer(out.data(), out.size());
 }
 // Packs one piece, ending on a full flush, so that pieces can be written one after another.

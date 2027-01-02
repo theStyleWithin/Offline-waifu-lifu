@@ -121,8 +121,6 @@ pub struct App {
     pub town: crate::town::Town,
     pub games: crate::games::Games,
     pub story: crate::story::Story,
-    pub vn: crate::vn::Vn,
-    pub vn_edit: crate::vnedit::Edit,
 
     clock: Instant,
     pub log: Option<std::fs::File>,
@@ -189,8 +187,6 @@ impl App {
             town: Default::default(),
             games: Default::default(),
             story: Default::default(),
-            vn: Default::default(),
-            vn_edit: Default::default(),
             clock,
             log: None,
         }
@@ -321,12 +317,11 @@ impl App {
         self.battle_stage = 0;
         self.town = Default::default();
         self.story = Default::default();
-        self.vn_edit = Default::default();
         self.games = Default::default();
         let place = &self.state["place"];
         self.viewing = text_of(place, "viewing").into();
         self.view = place.get("view").and_then(Value::as_str).unwrap_or("swiper").into();
-        if self.view == "settings" {
+        if self.view == "settings" || self.view == "vn" {
             self.view = "swiper".into();
         }
         self.page = 0;
@@ -345,7 +340,6 @@ impl App {
 
     pub fn leave(&mut self) {
         self.stack_stop();
-        self.vn_stop();
         self.games.held = Value::Null;
         self.attempt(|a| a.js.call("leave", json!([])).map(drop));
         self.playing = false;
@@ -358,7 +352,6 @@ impl App {
 
     pub fn show(&mut self, name: &str) {
         self.stack_stop();
-        self.vn_stop();
         self.games.held = Value::Null;
         self.town.watching = false;
         self.town.walking = false;
@@ -447,7 +440,6 @@ impl App {
             || self.town.walking
             || (self.town.watching && self.ticks() - self.town.watched_at > 3500)
             || (!self.games.paused && self.view == "games")
-            || self.vn_moving()
     }
 
     // ---- Looking things up ----

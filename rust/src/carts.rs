@@ -1,4 +1,4 @@
-//! The cartridge buttons, the same on the Story and Visual Novel screens, and the look over what a
+//! The cartridge buttons, on the Story screen, and the look over what a
 //! shared file will hold.
 
 use crate::app::{arr, flag, num, text_of, App, Res, KEEP_PUT};
@@ -15,11 +15,8 @@ pub struct Share {
 
 impl App {
     fn share_of(&mut self, kind: &str) -> &mut Share {
-        if kind == "vn" {
-            &mut self.vn.share
-        } else {
-            &mut self.story.share
-        }
+        let _ = kind;
+        &mut self.story.share
     }
 
     /// Asks the game what would go into a shared file.
@@ -42,11 +39,7 @@ impl App {
             return -1;
         }
         let t = self.ui.theme;
-        let note = if kind == "vn" {
-            "Character pictures, voices and names stay home. No picture or sound goes unless you include it: check it shows nobody and holds no voice. Your own copy does not change."
-        } else {
-            "These names are swapped for [Unknown character] in the file. Your own copy does not change. Nicknames and misspellings are not found: add them here."
-        };
+        let note = "These names are swapped for [Unknown character] in the file. Your own copy does not change. Nicknames and misspellings are not found: add them here.";
         self.ui.wrapped(note, 204, 56, 1040, 15, t.muted);
         let preview = self.share_of(kind).preview.clone();
         let (rows, media) = (arr(&preview, "rows"), arr(&preview, "media"));
@@ -113,23 +106,13 @@ impl App {
                 Ok(())
             });
         }
-        if kind == "vn" && self.ui.button("share:bg", r(204, 652, 260, 44), "Include all backgrounds", Look::default()) {
-            let extra = &mut self.share_of(kind).extra;
-            for one in media {
-                let mark = format!("keep:{}", text_of(one, "id"));
-                if flag(one, "bg") && text_of(one, "blocked").is_empty() && !extra.contains(&mark) {
-                    extra.push(mark);
-                }
-            }
-            self.share_again(kind, id);
-        }
         i32::from(self.ui.button("share:go", r(1000, 600, 260, 44), "Export", look(18).primary(true)))
     }
 
     // ---- Cartridges ----
 
     fn insert_cartridge(&mut self) {
-        self.choose_file("Insert a cartridge", &[".owlstory", ".run", ".zip", ".html", ".json"], false, |a, file| {
+        self.choose_file("Insert a cartridge", &[".owlstory", ".zip", ".json"], false, |a, file| {
             let mut got = a.js.call("insertCart", json!([file]))?;
             a.take_state(&mut got);
             a.say(format!("Inserted {}.", text_of(&got, "title")));
@@ -159,8 +142,6 @@ impl App {
                         &title,
                         if zip {
                             ".zip"
-                        } else if kind == "vn" {
-                            ".json"
                         } else {
                             ".owlstory"
                         },

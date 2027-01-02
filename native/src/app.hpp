@@ -138,15 +138,6 @@ struct App {
   void games();
   void story();
   void storyReset(); // back to the list of games
-  void vn();
-  void vnStop(); // closes the visual novel being played
-  bool vnPlaying() const;
-  void vnTest(const std::string& id); // plays a story from its editor
-  // Writing a visual novel of the player's own (vnedit.cpp)
-  void vnEdit(const std::string& id);
-  void vnEditor();
-  void vnEditReset();
-  bool vnEditing() const;
 
   // Lists of the player's files, to pick one from.
   std::string fileTitle, fileFrom;
@@ -191,8 +182,7 @@ struct App {
   struct Walker { SDL_Point from, to; Uint32 since; };
   std::map<std::string, Walker> walkers;
   void resetTown();
-  bool moving_things() const { return !spinning.empty() || walking || (watching && SDL_GetTicks() - watchedAt > 3500) || (!stackPaused && view == "games") || vnMoving(); }
-  bool vnMoving() const; // the story on screen is changing by itself
+  bool moving_things() const { return !spinning.empty() || walking || (watching && SDL_GetTicks() - watchedAt > 3500) || (!stackPaused && view == "games"); }
 
   // Mini games
   std::string opponent;
