@@ -3,9 +3,9 @@
 Every file offered for download can be checked before you run it. These are the scans done so far, on
 [VirusTotal](https://www.virustotal.com), which runs a file past many antivirus engines at once.
 
-## Rust 0.4 builds (not released)
+## Rust 0.4 builds (experimental)
 
-Scanned 2027-01-02. The same game rebuilt in Rust. These files cannot be downloaded from this project yet.
+Scanned 2027-01-02. The same game rebuilt in Rust. These files are on [the release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0).
 
 | File | Engines that flagged it | SHA-256 |
 |---|---|---|
