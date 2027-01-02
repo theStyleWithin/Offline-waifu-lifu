@@ -2318,7 +2318,8 @@ test('a story with its own pictures ejects, and comes back with them', async () 
     assert.deepStrictEqual(fs.readFileSync(picture), png);
     await store.insertCart(out);
     const [back] = store.state.stories;
-    assert.strictEqual(!!back.cart, done); // unfinished comes back to be built on
+    assert.strictEqual(back.cart, undefined); // your own, finished or not, comes back to be written on
+    assert.strictEqual(back.done, done);
     assert.strictEqual(back.tiles[1].art, linked);
     assert.deepStrictEqual(fs.readFileSync(store.artPath(back.tiles[0].art)), png);
     assert.strictEqual(fs.readdirSync(store.artDir).length, 1); // the linked one is not copied
@@ -2326,8 +2327,9 @@ test('a story with its own pictures ejects, and comes back with them', async () 
   // Closing and opening again, and ejecting the cartridge once more, keeps both.
   const again = new Store(store.dir);
   assert.strictEqual(again.state.stories[0].tiles[1].art, linked);
-  again.ejectCart('story', again.state.stories[0].id);
+  const last = path.join(dir, 'last.owlstory');
+  again.ejectCart('story', again.state.stories[0].id, last);
   assert.deepStrictEqual(fs.readdirSync(again.artDir), []);
-  await again.insertCart(path.join(dir, 'true.owlstory'));
+  await again.insertCart(last);
   assert.strictEqual(again.state.stories[0].tiles[1].art, linked);
 });

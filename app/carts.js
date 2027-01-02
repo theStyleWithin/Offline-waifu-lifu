@@ -175,7 +175,7 @@ const methods = {
       one = next.stories.find((s) => s.cart === key);
       if (!one) {
         if (next.stories.length >= Story.MAX_GAMES) throw new Error(`There is room for ${Story.MAX_GAMES} games. Delete one first.`);
-        back = !!data.own && !data.done;
+        back = !!data.own;
         one = build(this.placeArt(game, art, key), record && record.data, next.cards);
         if (!back) one.cart = key;
         next.stories.push(one);
