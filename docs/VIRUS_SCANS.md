@@ -35,6 +35,7 @@ same way with no game in it. The flag on both pieces is Microsoft's `Trojan:Scri
 | `rules.js` alone, the whole script | **1 of 62** (Microsoft) | [`625933a62fd6addadabdf497af6d779625845003213bc6627e91ab758d56952f`](https://www.virustotal.com/gui/file/625933a62fd6addadabdf497af6d779625845003213bc6627e91ab758d56952f) |
 | `rules.js`, first half | 0 of 62 | [`61ffe77aa0d875b2efc08439d6c05b2c1ca20b63c4c35c8f20e8787ef92c8ef7`](https://www.virustotal.com/gui/file/61ffe77aa0d875b2efc08439d6c05b2c1ca20b63c4c35c8f20e8787ef92c8ef7) |
 | `rules.js`, second half | 0 of 62 | [`0c07230b46cf84de866d15f7b63e513397a6cf1505a2aa86438b64822d3dea61`](https://www.virustotal.com/gui/file/0c07230b46cf84de866d15f7b63e513397a6cf1505a2aa86438b64822d3dea61) |
+| `vnimport.js` alone, the Sudo Make Art import | 0 of 61 | [`9a8112eb3dda70d79968ce01623a22d34e99b3265ebf92b2ee6196f6766d36fe`](https://www.virustotal.com/gui/file/9a8112eb3dda70d79968ce01623a22d34e99b3265ebf92b2ee6196f6766d36fe) |
 
 What this shows: the empty window was not flagged, while the game program and the script were each flagged on
 their own. Neither half of the script was flagged, so these tests did **not** find one part that sets it off.
