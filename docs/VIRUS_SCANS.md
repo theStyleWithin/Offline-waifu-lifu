@@ -40,6 +40,16 @@ same way with no game in it. The flag on both pieces is Microsoft's `Trojan:Scri
 What this shows: the empty window was not flagged, while the game program and the script were each flagged on
 their own. Neither half of the script was flagged, so these tests did **not** find one part that sets it off.
 
+## Without the visual novel
+
+2027-01-02. Test builds with the visual novel and the Sudo Make Art import taken out of the code (not released).
+Both are still flagged, by the same Microsoft `Trojan:Script/Wacatac.B!ml`, so removing them changed nothing here.
+
+| Test build | Flagged by | SHA-256 |
+|---|---|---|
+| C++ AppImage | 1 of 62 | [`13f0da0c1ce6d692b0e5ad761ee2ebdc65e1e68ded3c39c0a9e95c270407a664`](https://www.virustotal.com/gui/file/13f0da0c1ce6d692b0e5ad761ee2ebdc65e1e68ded3c39c0a9e95c270407a664) |
+| Rust AppImage | 1 of 65 | [`c16749f5b5c057dd97b45c9db246e93101e094dd553f8de8971c6bbce0207dd8`](https://www.virustotal.com/gui/file/c16749f5b5c057dd97b45c9db246e93101e094dd553f8de8971c6bbce0207dd8) |
+
 ## Rust 0.4 builds (experimental)
 
 Scanned 2027-01-02. The same game rebuilt in Rust. These files are on [the release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0).
