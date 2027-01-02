@@ -3,6 +3,25 @@
 Every file offered for download can be checked before you run it. These are the scans done so far, on
 [VirusTotal](https://www.virustotal.com), which runs a file past many antivirus engines at once.
 
+## 0.4.1 (experimental)
+
+Scanned 2027-01-02. These are the builds for [release 0.4.1](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/v0.4.1), which adds a resizable window and a pick
+list fix. **Every desktop file scanned so far is flagged.** Microsoft's flags are `Wacatac.B!ml`, a
+machine-learning guess. False alarms are likely, but this is **not confirmed**.
+
+| File | Flagged by | SHA-256 |
+|---|---|---|
+| `OfflineWaifuLife-0.4-x86_64.AppImage` | not yet scanned | [`125f7b62ca8a84a35fe6cbe2fbfe9aa0e1dba784a01db50fb9a3b290008d762f`](https://www.virustotal.com/gui/file/125f7b62ca8a84a35fe6cbe2fbfe9aa0e1dba784a01db50fb9a3b290008d762f) |
+| `OfflineWaifuLife-native-0.4-setup-x64.exe` | **3 of 70** (Microsoft, SecureAge, Trapmine) | [`2070ca6ec71faf0999285f6d61de73950b72966213978c9bee1139e515b68ba8`](https://www.virustotal.com/gui/file/2070ca6ec71faf0999285f6d61de73950b72966213978c9bee1139e515b68ba8) |
+| `OfflineWaifuLife-native-0.4-portable-x64.exe` | **2 of 69** (Microsoft, SecureAge) | [`06b84efac442fcd1e78a0d016d8f31cda2fda7a60376a8e53fa53358d0c0bb22`](https://www.virustotal.com/gui/file/06b84efac442fcd1e78a0d016d8f31cda2fda7a60376a8e53fa53358d0c0bb22) |
+| `OfflineWaifuLife-rust-0.4-x86_64.AppImage` | **1 of 65** (Microsoft) | [`f3896054288b0e33d994718489b89953062cddf11d19306ee5b11133df1f8740`](https://www.virustotal.com/gui/file/f3896054288b0e33d994718489b89953062cddf11d19306ee5b11133df1f8740) |
+| `OfflineWaifuLife-rust-0.4-setup-x64.exe` | **2 of 70** (Microsoft, Trapmine) | [`3d5dae093747f3d619a1c11e2f999758c392eac70fcb02e4795c08e172c86017`](https://www.virustotal.com/gui/file/3d5dae093747f3d619a1c11e2f999758c392eac70fcb02e4795c08e172c86017) |
+| `OfflineWaifuLife-rust-0.4-portable-x64.exe` | **3 of 70** (Microsoft, SecureAge, Skyhigh) | [`4c379367daaca7eb06560cdd96f7ba50f36d182df8eef2461de603fd348f83d9`](https://www.virustotal.com/gui/file/4c379367daaca7eb06560cdd96f7ba50f36d182df8eef2461de603fd348f83d9) |
+| `OfflineWaifuLifeNative.nro` | 0 of 62 | [`09839d12ab33bc2c47f2f36e786026d59f713c5e501b04178ccd8fecf5158596`](https://www.virustotal.com/gui/file/09839d12ab33bc2c47f2f36e786026d59f713c5e501b04178ccd8fecf5158596) |
+| `IV0000-OWLN00001_00-OFFLINEWAIFULIFE.pkg` | 0 of 62 | [`78558b57a906a1c2fbd3df62fadea934161fa545e36f22fda277ea84e9a265ee`](https://www.virustotal.com/gui/file/78558b57a906a1c2fbd3df62fadea934161fa545e36f22fda277ea84e9a265ee) |
+
+The Rust AppImage had no flags before this rebuild and one after it.
+
 ## Rust 0.4 builds (experimental)
 
 Scanned 2027-01-02. The same game rebuilt in Rust. These files are on [the release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0).

@@ -24,13 +24,13 @@ and the browser made it heavy to download and set up. The C++ version has no bro
 | Linux AppImage | | about 6 MB |
 
 **Rust too (experimental).** The same game has also been rebuilt in Rust for Linux and Windows. Those builds are on
-[the same 0.4 release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0), are newer and less tested than the C++ ones, and have [their own source](https://github.com/theStyleWithin/Offline-waifu-lifu/tree/82e020a883fbe6f4467081fba2f4096ea10de85e).
+[the 0.4.1 release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/v0.4.1), are newer and less tested than the C++ ones, and have [their own source](https://github.com/theStyleWithin/Offline-waifu-lifu/tree/bf8407d5d6f9bf68a8591fd1c26c2b6606a77512).
 
-**Where it stands.** [C++ 0.4 is out as an experimental release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0). All testing of it was simulated:
+**Where it stands.** [C++ 0.4.1 is out as an experimental release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/v0.4.1). All testing of it was simulated:
 nothing has run on a real Windows computer, Switch, PS4 or Steam Deck, except that version 0.1 ran on a real
 Switch. Some antivirus scanners flag its Linux and Windows files; see
 [the scan results](docs/VIRUS_SCANS.md) before downloading. Version 3.1.0 remains the one to rely on.
-Video in visual novels does not play yet. The source for the 0.4 files is [here](https://github.com/theStyleWithin/Offline-waifu-lifu/tree/588d6845a55a4bd13080be7cf77ad46647f98dbb); the `native/` folder
+Video in visual novels does not play yet. The source for the 0.4 files is [here](https://github.com/theStyleWithin/Offline-waifu-lifu/tree/50e359166f26090f1e160cea7ff35e4b0089da54); the `native/` folder
 in the main branch still holds an earlier version.
 
 **Your game.** On Linux and Windows, the C++ version copies your profiles over the first time it starts and leaves
@@ -126,7 +126,7 @@ A short test novel made with Sudo Make Visual Novel and imported into the game.
 ## Download
 
 The files in the table below are from [version 3.1.0](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/v3.1.0). The experimental C++ and Rust files are on
-[the 0.4 release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0). `SHA256SUMS` on a release lets you check a download.
+[the 0.4.1 release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/v0.4.1). `SHA256SUMS` on a release lets you check a download.
 Antivirus results for the C++ builds are in [`docs/VIRUS_SCANS.md`](docs/VIRUS_SCANS.md).
 
 | System | File |
