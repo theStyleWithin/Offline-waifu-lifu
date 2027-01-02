@@ -1,0 +1,614 @@
+wait
+wait
+wait
+a
+wait
+wait
+wait
+tap 90 399
+wait
+wait
+wait
+shot @OUT@/50-battle-ready.bmp
+where
+tap 652 115
+wait
+wait
+wait
+shot @OUT@/51-battle.bmp
+where
+tap 294 474
+wait
+wait
+wait
+shot @OUT@/52-battle-struck.bmp
+where
+tap 824 474
+wait
+wait
+wait
+shot @OUT@/53-battle-fled.bmp
+where
+tap 314 519
+wait
+wait
+wait
+tap 90 224
+wait
+wait
+wait
+wait
+wait
+tap 354 28
+wait
+wait
+wait
+tap 635 390
+wait
+wait
+wait
+shot @OUT@/54-farm-plot.bmp
+where
+tap 1135 442
+wait
+wait
+wait
+shot @OUT@/55-farm-home.bmp
+where
+a
+wait
+wait
+wait
+shot @OUT@/56-inside.bmp
+where
+tap 958 143
+wait
+wait
+wait
+tap 244 334
+wait
+wait
+wait
+shot @OUT@/57-furnished.bmp
+where
+tap 728 558
+wait
+wait
+wait
+shot @OUT@/57b-watching.bmp
+where
+tap 1190 28
+wait
+wait
+wait
+shot @OUT@/58-farm-back.bmp
+where
+tap 974 28
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/59-next-day.bmp
+where
+tap 978 74
+wait
+wait
+wait
+shot @OUT@/60-store.bmp
+where
+tap 470 28
+wait
+wait
+wait
+tap 635 390
+wait
+wait
+wait
+shot @OUT@/61-free.bmp
+where
+tap 90 259
+wait
+wait
+wait
+tap 304 105
+wait
+wait
+wait
+type Quest
+start
+wait
+wait
+wait
+tap 876 68
+wait
+tap 234 320
+wait
+tap 298 320
+wait
+tap 361 320
+wait
+tap 276 68
+wait
+wait
+wait
+tap 298 320
+wait
+wait
+wait
+tap 1120 238
+wait
+wait
+wait
+tap 640 129
+wait
+wait
+wait
+shot @OUT@/62a-who.bmp
+where
+tap 1120 111
+wait
+wait
+wait
+tap 1120 218
+wait
+wait
+wait
+shot @OUT@/62b-foe.bmp
+where
+tap 576 68
+wait
+wait
+wait
+tap 234 320
+wait
+wait
+wait
+shot @OUT@/62-story-ready.bmp
+where
+tap 720 28
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/63-story-play.bmp
+where
+tap 300 219
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/64-story-battle.bmp
+where
+tap 284 479
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/64b-struck.bmp
+where
+tap 1119 479
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/64c-fled.bmp
+where
+tap 1058 28
+wait
+wait
+wait
+tap 260 28
+wait
+wait
+wait
+tap 767 231
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/65-share.bmp
+where
+tap 1130 622
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/66-exported.bmp
+where
+tap 900 231
+wait
+wait
+wait
+shot @OUT@/67-eject-ask.bmp
+where
+tap 805 416
+wait
+wait
+wait
+shot @OUT@/68-format.bmp
+where
+tap 336 129
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/69-ejected.bmp
+where
+tap 840 201
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/70-insert.bmp
+where
+b
+wait
+wait
+wait
+tap 90 294
+wait
+wait
+wait
+tap 304 111
+wait
+wait
+wait
+type Tale
+start
+wait
+wait
+wait
+tap 304 622
+wait
+wait
+wait
+type Hello {mood}.
+start
+wait
+wait
+wait
+tap 536 622
+wait
+wait
+wait
+tap 1120 168
+wait
+wait
+wait
+type Wave back
+start
+wait
+wait
+wait
+shot @OUT@/70b-vn-choice-edit.bmp
+where
+tap 720 28
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+a
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+a
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/70c-vn-choice.bmp
+where
+tap 1023 25
+wait
+wait
+wait
+shot @OUT@/70d-vn-slots.bmp
+where
+tap 640 140
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/70e-vn-saved.bmp
+where
+tap 1119 25
+wait
+wait
+wait
+shot @OUT@/70f-vn-load.bmp
+where
+b
+wait
+wait
+wait
+start
+wait
+wait
+wait
+tap 640 495
+wait
+wait
+wait
+shot @OUT@/70g-vn-settings.bmp
+where
+b
+wait
+wait
+wait
+tap 582 25
+wait
+wait
+wait
+shot @OUT@/70h-vn-back.bmp
+where
+tap 260 28
+wait
+wait
+wait
+tap 821 184
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/71-vn-share.bmp
+where
+tap 1213 31
+wait
+wait
+wait
+tap 974 184
+wait
+wait
+wait
+tap 805 416
+wait
+wait
+wait
+tap 336 129
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/72-vn-ejected.bmp
+where
+tap 90 364
+wait
+wait
+wait
+shot @OUT@/73-games.bmp
+where
+tap 288 240
+wait
+wait
+wait
+wait
+shot @OUT@/74-opponent.bmp
+where
+tap 307 145
+wait
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/75-game0.bmp
+where
+tap 851 563
+wait
+tap 851 407
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/76-chess-moved.bmp
+where
+tap 314 538
+wait
+wait
+wait
+tap 805 416
+wait
+wait
+wait
+shot @OUT@/77-after0.bmp
+where
+tap 90 364
+wait
+wait
+wait
+tap 521 145
+wait
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/75-game1.bmp
+where
+tap 314 538
+wait
+wait
+wait
+tap 805 416
+wait
+wait
+wait
+shot @OUT@/77-after1.bmp
+where
+tap 90 364
+wait
+wait
+wait
+tap 735 145
+wait
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/75-game2.bmp
+where
+tap 314 538
+wait
+wait
+wait
+tap 805 416
+wait
+wait
+wait
+shot @OUT@/77-after2.bmp
+where
+tap 90 364
+wait
+wait
+wait
+tap 949 145
+wait
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/75-game3.bmp
+where
+tap 314 538
+wait
+wait
+wait
+tap 805 416
+wait
+wait
+wait
+shot @OUT@/77-after3.bmp
+where
+tap 90 364
+wait
+wait
+wait
+tap 1163 145
+wait
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/75-game4.bmp
+where
+tap 865 313
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+left
+wait
+wait
+x
+wait
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/76b-stack-playing.bmp
+where
+b
+wait
+wait
+wait
+shot @OUT@/76c-stack-paused.bmp
+where
+tap 314 538
+wait
+wait
+wait
+tap 805 416
+wait
+wait
+wait
+shot @OUT@/77-after4.bmp
+where
+tap 90 364
+wait
+wait
+wait

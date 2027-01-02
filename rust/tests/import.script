@@ -1,0 +1,25 @@
+wait
+tap 640 124
+type Bo
+start
+wait
+tap 90 539
+wait
+tap 560 298
+wait
+tap 650 84
+wait
+where
+tap 616 136
+wait
+tap 650 138
+wait
+tap 805 416
+wait
+where
+tap 90 119
+wait
+wait
+wait
+wait
+shot @OUT@

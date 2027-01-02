@@ -1,0 +1,32 @@
+[package]
+name = "offline-waifu-life"
+version = "0.4.0"
+edition = "2021"
+license-file = "../LICENSE"
+publish = false
+
+[dependencies]
+sdl2 = { version = "0.38", features = ["unsafe_textures"] }
+rquickjs = "0.15"
+serde_json = "1"
+ab_glyph = "0.2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+flate2 = "1"
+crc32fast = "1"
+lewton = "0.10"
+claxon = "0.4"
+hound = "3.5"
+nanomp3 = "0.2"
+
+[features]
+# One .exe with everything inside, which keeps its saves beside itself.
+portable = []
+
+# The Windows .exe needs no DLL beside it.
+[target.'cfg(windows)'.dependencies]
+sdl2 = { version = "0.38", features = ["unsafe_textures", "static-link"] }
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1

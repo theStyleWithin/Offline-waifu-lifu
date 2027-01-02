@@ -1,0 +1,44 @@
+tap 640 124
+type Tess
+start
+tap 90 504
+tap 279 75
+tap 845 80
+type Ada
+start
+tap 354 489
+tap 303 206
+wait
+tap 845 489
+wait
+tap 279 75
+tap 845 80
+type Bea
+start
+tap 354 489
+tap 515 206
+wait
+tap 845 160
+tap 944 129
+wait
+tap 845 489
+wait
+tap 90 49
+wait
+tap 941 662
+wait
+tap 941 662
+wait
+tap 941 662
+wait
+tap 941 662
+wait
+where
+tap 90 224
+wait
+wait
+wait
+wait
+tap 90 49
+wait
+wait

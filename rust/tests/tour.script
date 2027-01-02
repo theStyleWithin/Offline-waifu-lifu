@@ -1,0 +1,222 @@
+wait
+wait
+wait
+a
+wait
+wait
+wait
+tap 90 434
+wait
+wait
+wait
+shot @OUT@/20-quests.bmp
+where
+tap 90 469
+wait
+wait
+wait
+shot @OUT@/21-wheels.bmp
+where
+tap 90 399
+wait
+wait
+wait
+shot @OUT@/22-battle.bmp
+where
+tap 90 224
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/23-town.bmp
+where
+tap 635 330
+wait
+wait
+wait
+shot @OUT@/24-town-plot.bmp
+where
+b
+wait
+wait
+wait
+tap 354 28
+wait
+wait
+wait
+shot @OUT@/25-farm.bmp
+where
+tap 470 28
+wait
+wait
+wait
+shot @OUT@/26-free.bmp
+where
+tap 90 259
+wait
+wait
+wait
+shot @OUT@/27-story.bmp
+where
+tap 304 105
+wait
+wait
+wait
+type Quest
+start
+wait
+wait
+wait
+shot @OUT@/28-story-edit.bmp
+where
+tap 234 320
+wait
+tap 297 320
+wait
+tap 360 320
+wait
+shot @OUT@/29-story-painted.bmp
+where
+tap 271 68
+wait
+wait
+wait
+tap 234 320
+wait
+wait
+wait
+shot @OUT@/30-story-tile.bmp
+where
+tap 1120 91
+wait
+wait
+wait
+shot @OUT@/31-story-fight.bmp
+where
+tap 260 28
+wait
+wait
+wait
+shot @OUT@/32-story-list.bmp
+where
+tap 90 294
+wait
+wait
+wait
+shot @OUT@/33-vn.bmp
+where
+tap 304 111
+wait
+wait
+wait
+type Tale
+start
+wait
+wait
+wait
+shot @OUT@/34-vn-edit.bmp
+where
+tap 304 622
+wait
+wait
+wait
+type Hello there, traveller.
+start
+wait
+wait
+wait
+shot @OUT@/35-vn-line.bmp
+where
+tap 878 28
+wait
+wait
+wait
+shot @OUT@/36-vn-people.bmp
+where
+b
+wait
+wait
+wait
+tap 720 28
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/37-vn-title.bmp
+where
+a
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+wait
+shot @OUT@/38-vn-say.bmp
+where
+start
+wait
+wait
+wait
+shot @OUT@/39-vn-menu.bmp
+where
+a
+wait
+wait
+wait
+b
+wait
+wait
+wait
+shot @OUT@/40-vn-menu-save.bmp
+where
+tap 90 364
+wait
+wait
+wait
+b
+wait
+tap 90 364
+wait
+wait
+wait
+shot @OUT@/41-games.bmp
+where
