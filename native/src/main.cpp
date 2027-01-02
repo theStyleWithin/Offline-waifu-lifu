@@ -489,7 +489,7 @@ int main(int, char**) {
   window = SDL_CreateWindow("Offline Waifu Life", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 1920, 1080, 0);
   renderer = window ? SDL_CreateSoftwareRenderer(SDL_GetWindowSurface(window)) : nullptr;
 #else
-  window = SDL_CreateWindow("Offline Waifu Life", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ui::W, ui::H, SDL_WINDOW_SHOWN);
+  window = SDL_CreateWindow("Offline Waifu Life", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ui::W, ui::H, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
   renderer = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : nullptr;
   if (window && !renderer) renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
 #endif
