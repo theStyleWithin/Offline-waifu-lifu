@@ -3,10 +3,10 @@
 Every file offered for download can be checked before you run it. These are the scans done so far, on
 [VirusTotal](https://www.virustotal.com), which runs a file past many antivirus engines at once.
 
-## Newest build (not released)
+## C++ 0.4 as released
 
-Built and scanned 2027-01-02 (UTC). **The three desktop files are flagged.** These files cannot be downloaded
-from this project yet.
+Built and scanned 2027-01-02 (UTC). These are the files on [the release](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0).
+**The three desktop files are flagged.**
 
 | File | Engines that flagged it | SHA-256 |
 |---|---|---|
@@ -77,7 +77,7 @@ What was checked afterwards:
 alarm is the likely explanation, but it is **not confirmed**, and the checks above cannot rule out a problem
 in the compiler or the libraries used.
 
-## Scan results: C++ 0.4
+## Scan results: earlier C++ 0.4 builds, not released
 
 | File | Version | Engines that flagged it | Scanned | SHA-256 |
 |---|---|---|---|---|

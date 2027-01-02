@@ -13,8 +13,7 @@ What has helped:
   that set out to lose data or leak a name.
 - **Saying what was not tested.** Simulated input is not a person holding a controller.
 
-The features below are for the next build. Their code is on a work branch. They are **not in the main branch
-or any download yet**.
+The features below are in [C++ 0.4](https://github.com/theStyleWithin/Offline-waifu-lifu/releases/tag/native-v0.4.0). Their code is [on a work branch](https://github.com/theStyleWithin/Offline-waifu-lifu/tree/588d6845a55a4bd13080be7cf77ad46647f98dbb), not in the main branch.
 
 ## How to run the checks
 
@@ -61,7 +60,7 @@ All of it simulated on Linux. **No real Steam Deck, controller, touch screen or 
 | Zip backups, profile eject and return, cartridge eject and insert | Passing in normal use |
 | **Damaged or unusual situations around eject and delete** | **Failed three times; deletion fixes held on the fourth try** |
 
-## Open items (not yet safe for real saves)
+## Open items (back up before trusting it with real saves)
 
 - The file deletion problems were fixed, and deleting and ejecting were checked by clicking through the
   screens of the C++ game. Cartridge eject was not clicked through.
@@ -70,7 +69,7 @@ All of it simulated on Linux. **No real Steam Deck, controller, touch screen or 
   still carries some risk there.
 - The swapped-cartridge check will not stop a deliberately forged file.
 
-A rule for the next build: the game never deletes, moves or changes the player's own files or folders.
+A rule for the game: the game never deletes, moves or changes the player's own files or folders.
 
 ## Known limits
 
